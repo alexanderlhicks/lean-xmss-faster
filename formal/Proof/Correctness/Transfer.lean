@@ -1,0 +1,211 @@
+module
+
+public import Proof.Correctness.Rom
+public import Proof.Correctness.Fixed
+public import Proof.Public.Eager
+public import Model.Correctness
+
+@[expose] public section
+
+/-!
+# Correctness over the random permutation
+
+Under a fixed permutation the scheme is the scheme over a fixed hash (`simulate_fixed_keygen`, …),
+so a signature that the signer returns verifies (`Gen.verify_signTries`), and the correctness game
+rejects only when the signer returns nothing. The game of `failScheme`, against the adversary of the
+correctness game, is won exactly then (`forgeryGame_failScheme`); over the random permutation it is
+won with probability at most `(q + Vc) · δ + Q² / 2^509` (`advantageAtMost_of_romBoundAdv`), so the
+correctness game rejects at most as often (`correct_of_delta`).
+-/
+
+open OracleComp OracleSpec ENNReal
+
+namespace leanXmss.Correctness
+
+open Model Transfer Transfer.SufCma Spec Spec.Gen Calls
+
+/-! ### Keccak-256 under a fixed permutation -/
+
+theorem MonadMap.absorbWith {M M' : Type → Type} [Monad M] [Monad M'] [LawfulMonad M]
+    [LawfulMonad M'] (φ : Gen.MonadMap M M') (π : KeccakState → M KeccakState) (first : UInt8) :
+    ∀ n s d, φ.app (Keccak.absorbWith π first n s d) =
+      Keccak.absorbWith (fun x ↦ φ.app (π x)) first n s d
+  | 0, _, _ => rfl
+  | n + 1, s, d => by
+    simp only [Keccak.absorbWith, φ.app_bind, Keccak.absorbBlockWith, MonadMap.absorbWith φ π first n]
+
+theorem MonadMap.keccak256With {M M' : Type → Type} [Monad M] [Monad M'] [LawfulMonad M]
+    [LawfulMonad M'] (φ : Gen.MonadMap M M') (π : KeccakState → M KeccakState) (d : Bytes) :
+    φ.app (Keccak.keccak256With π d) = Keccak.keccak256With (fun x ↦ φ.app (π x)) d := by
+  simp only [Keccak.keccak256With, φ.app_bind, φ.app_pure, MonadMap.absorbWith]
+
+/-- Keccak-256 under a fixed permutation. -/
+def keccakOf (σ : Equiv.Perm KeccakState) (d : Bytes) : Id Bytes :=
+  Keccak.digestBytes (Keccak.keccak256With (m := Id) (fun s ↦ pure (σ s)) d).run
+
+theorem keccakOf_length (σ : Equiv.Perm KeccakState) (d : Bytes) : N ≤ (keccakOf σ d).run.length := by
+  change N ≤ (Keccak.digestBytes _).length
+  rw [digestBytes_length]
+  decide
+
+theorem simulate_keccak (σ : Equiv.Perm KeccakState) (d : Bytes) :
+    simulateQ (permutationImpl σ) (keccak256 d) = (pureMap ProbComp).app (keccakOf σ d) := by
+  rw [Spec.keccak256, simulateQ_map, simulateQ_keccak256With]
+  have h : (fun x ↦ simulateQ (permutationImpl σ) (queryPermutation x)) =
+      fun x ↦ (pureMap ProbComp).app (pure (σ x) : Id KeccakState) := by
+    funext x
+    rw [queryPermutation, simulateQ_spec_query]
+    rfl
+  rw [h, ← MonadMap.keccak256With (pureMap ProbComp)]
+  rfl
+
+theorem simulate_fixed_kh (σ : Equiv.Perm KeccakState) :
+    (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) =
+      fun d ↦ (pureMap ProbComp).app (keccakOf σ d) :=
+  funext (simulate_keccak σ)
+
+theorem simulate_fixed_keygen (σ : Equiv.Perm KeccakState) (seed : Bytes) :
+    simulateQ (permutationImpl σ) (Spec.keygen seed) = pure (keygen (keccakOf σ) seed).run := by
+  rw [keygen_eq]
+  refine ((simulateMap (permutationImpl σ)).keygen keccak256 seed).trans ?_
+  change keygen (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) seed = _
+  rw [simulate_fixed_kh]
+  exact ((pureMap ProbComp).keygen (keccakOf σ) seed).symm
+
+theorem simulate_fixed_signTries (σ : Equiv.Perm KeccakState) (sk : SecretKey) (e : ℕ) (m : Bytes) :
+    simulateQ (permutationImpl σ) (Spec.signTries sk e m) =
+      pure (signTries (keccakOf σ) sk e m).run := by
+  rw [signTries_eq]
+  refine ((simulateMap (permutationImpl σ)).signTries keccak256 sk e m).trans ?_
+  change signTries (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) sk e m = _
+  rw [simulate_fixed_kh]
+  exact ((pureMap ProbComp).signTries (keccakOf σ) sk e m).symm
+
+theorem simulate_fixed_verify (σ : Equiv.Perm KeccakState) (pk m sig : Bytes) :
+    simulateQ (permutationImpl σ) (Spec.verify pk m sig) =
+      pure (verify (keccakOf σ) pk m sig).run := by
+  rw [verify_eq]
+  refine ((simulateMap (permutationImpl σ)).verify keccak256 pk m sig).trans ?_
+  change verify (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) pk m sig = _
+  rw [simulate_fixed_kh]
+  exact ((pureMap ProbComp).verify (keccakOf σ) pk m sig).symm
+
+/-! ### The two games under a fixed permutation -/
+
+/-- The signer's result under a fixed permutation, for a seed, a leaf index and a message. -/
+def fixedSign (σ : Equiv.Perm KeccakState) (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
+    Option Bytes :=
+  (signTries (keccakOf σ) (keygen (keccakOf σ) f.1.toList).run.2 f.2.1 f.2.2.toList).run.1
+
+theorem correctnessGame_fixed (σ : Equiv.Perm KeccakState)
+    (A : OracleComp RandomPermutationOracles (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN)) :
+    simulateQ (permutationImpl σ) (correctnessGame scheme A) =
+      simulateQ (permutationImpl σ) A >>= fun f ↦ pure (match fixedSign σ f with
+        | some sig => (verify (keccakOf σ) (keygen (keccakOf σ) f.1.toList).run.1 f.2.2.toList sig).run
+        | none => false) := by
+  unfold correctnessGame
+  simp only [simulateQ_bind]
+  refine bind_congr fun f ↦ ?_
+  obtain ⟨seed, e, m⟩ := f
+  change simulateQ (permutationImpl σ) (Spec.keygen seed.toList) >>= _ = _
+  rw [simulate_fixed_keygen, pure_bind]
+  unfold fixedSign
+  dsimp only
+  generalize (keygen (keccakOf σ) seed.toList).run = keys
+  rcases keys with ⟨pk, sk⟩
+  dsimp only
+  change simulateQ (permutationImpl σ) (Spec.sign sk e m.toList) >>= _ = _
+  rw [← signTries_fst, simulateQ_map, simulate_fixed_signTries, map_pure, pure_bind]
+  generalize (signTries (keccakOf σ) sk e m.toList).run = r
+  rcases r with ⟨_ | sig, t⟩
+  · rfl
+  · exact simulate_fixed_verify σ _ _ _
+
+theorem signFails_fixed (σ : Equiv.Perm KeccakState)
+    (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
+    simulateQ (permutationImpl σ) (simulateQ schemeHashOverPermutation (signFails f)) =
+      pure (fixedSign σ f).isNone := by
+  rw [signFails, simulateQ_map, simulateQ_bind, simulate_keygen]
+  simp only [simulate_signTries]
+  rw [simulateQ_map, simulateQ_bind, simulate_fixed_keygen, pure_bind, simulate_fixed_signTries,
+    map_pure]
+  rfl
+
+/-! ### The adversary of the correctness game in the game of `failScheme` -/
+
+/-- An adversary without a signing oracle as one that does not use it. -/
+def embedImpl : QueryImpl RandomPermutationOracles
+    (OracleComp (RandomPermutationOracles + (Unit →ₒ Unit))) :=
+  fun t ↦ liftM ((RandomPermutationOracles + (Unit →ₒ Unit)).query (.inl t))
+
+theorem run_embed {α : Type} (sign : Unit → OracleComp RandomPermutationOracles Unit)
+    (A : OracleComp RandomPermutationOracles α) :
+    (simulateQ (QueryImpl.ofLift RandomPermutationOracles
+        (WriterT (QueryLog (Unit →ₒ Unit)) (OracleComp RandomPermutationOracles)) +
+      QueryImpl.withLogging sign) (simulateQ embedImpl A)).run = (fun a ↦ (a, [])) <$> A := by
+  induction A using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    rw [simulateQ_bind, simulateQ_spec_query, simulateQ_bind]
+    simp only [embedImpl, simulateQ_spec_query, WriterT.run_bind', ih]
+    have h : ((QueryImpl.ofLift RandomPermutationOracles
+        (WriterT (QueryLog (Unit →ₒ Unit)) (OracleComp RandomPermutationOracles)) +
+          QueryImpl.withLogging sign) (Sum.inl t)).run =
+        (fun u ↦ (u, (∅ : QueryLog (Unit →ₒ Unit)))) <$>
+          (liftM (RandomPermutationOracles.query t) : OracleComp RandomPermutationOracles _) := rfl
+    rw [h, bind_map_left, map_bind]
+    refine bind_congr fun u ↦ ?_
+    simp
+
+/-- The game of `failScheme` against the adversary of the correctness game. -/
+theorem forgeryGame_failScheme
+    (A : OracleComp RandomPermutationOracles (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN)) :
+    forgeryGame failScheme.overPermutation (fun _ ↦ simulateQ embedImpl A) =
+      A >>= fun f ↦ simulateQ schemeHashOverPermutation (signFails f) := by
+  unfold forgeryGame
+  simp only [SchemeWithHash.overPermutation, failScheme, simulateQ_pure, pure_bind, run_embed,
+    bind_map_left, Bool.true_and, bind_pure]
+  rfl
+
+/-- The game of `failScheme` over the random permutation: won with probability at most
+`(q + Vc) · δ + Q² / 2^509`. -/
+theorem failGame_le (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) (q : ℕ)
+    (A : OracleComp RandomPermutationOracles (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN))
+    (hA : QueryCostAtMost A permutationCallCost q) :
+    Pr{let b ← runWithRandomPermutation (A >>= fun f ↦
+        simulateQ schemeHashOverPermutation (signFails f))}[b = true] ≤
+      ((q + Vc : ℕ) : ℝ≥0∞) * δ + ((0 + (q + 0 * 0) + Vc : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
+  have h := advantageAtMost_of_romBoundAdv failScheme (romBoundAdv_failScheme δ hδ) (K := 0)
+    (fun _ ↦ by
+      show QueryCostAtMost (simulateQ schemeHashOverPermutation (pure ((), ()))) _ 0
+      rw [simulateQ_pure]
+      exact isWeightBound_pure _ _ 0)
+    (s := 0) (fun _ _ ↦ by
+      show QueryCostAtMost (simulateQ schemeHashOverPermutation (pure ())) _ 0
+      rw [simulateQ_pure]
+      exact isWeightBound_pure _ _ 0)
+    (V := Vc) (fun _ f ↦ signFails_cost f) q (fun _ ↦ simulateQ embedImpl A)
+    (fun _ ↦ isWeightBound_simulateQ embedImpl permutationCallCost adversaryPermutationCost
+      (fun t ↦ isWeightBound_query _ (Sum.inl t)) hA)
+    (fun _ ↦ isWeightBound_simulateQ embedImpl (fun _ ↦ 0) signingRequestCost
+      (fun t ↦ isWeightBound_query _ (Sum.inl t)) (QueryCostAtMost.zero_weight A))
+  rwa [forgeryGame_failScheme] at h
+
+/-- **Correctness from the share of rejected answers**: for an adversary of `q` calls of `π` and
+`π⁻¹`, the correctness game rejects with probability at most `(q + Vc) · δ + Q² / 2^509`, when
+`rho ^ 2^31 ≤ δ`. -/
+theorem correct_of_delta (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
+    Correct scheme fun q ↦
+      ((q + Vc : ℕ) : ℝ≥0∞) * δ + ((0 + (q + 0 * 0) + Vc : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
+  intro q A hA
+  refine le_trans ?_ (failGame_le δ hδ q A hA)
+  refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
+  rw [correctnessGame_fixed, simulateQ_bind]
+  simp only [signFails_fixed]
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun f ↦ ?_
+  rcases h : fixedSign σ f with _ | sig
+  · simp
+  · have hv := verify_signTries (keccakOf σ) (keccakOf_length σ) f.1.toList f.2.1 f.2.2.toList sig h
+    simp [hv]
+
+end leanXmss.Correctness

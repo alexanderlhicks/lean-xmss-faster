@@ -1,0 +1,37 @@
+{
+ "forge": "1.9.0",
+ "solc": "0.8.33",
+ "verifier": "LeanXmss",
+ "n": 18,
+ "height": 32,
+ "wots": [
+  72,
+  4,
+  147
+ ],
+ "signature_bytes": 1894,
+ "calldata_bytes": 2084,
+ "hash_calls": 103,
+ "permutations": 120,
+ "execution_gas": 16329,
+ "execution_gas_of_each_vector": [
+  16205,
+  16182,
+  16194,
+  16194
+ ],
+ "execution_gas_sample": {
+  "signatures": 1024,
+  "least": 16089,
+  "mean": 16209,
+  "largest": 16329
+ },
+ "verifier_sha256": "9a1a7581ee368a97e0a06aedfa5e278177ed1f63777421375410b96aff6f63ae",
+ "test_sha256": "b1a94100591b70c80ae20309cf8d6c2d1c1751ad92616d607e8069dd663ddb5e",
+ "calldata_zero_bytes_of_each_vector": [
+  130,
+  125,
+  121,
+  124
+ ]
+}
