@@ -89,7 +89,7 @@ theorem modelAdversary_own (adversary : leanXmss.Generic.Security.Adversary) (q 
 /-- The real game's whole hash calls at own count `q` and a request per leaf index. -/
 def realGameCalls (q : Nat) : Nat := keygenQueries + (q + leanXmss.Generic.lifetime * realSignCalls) + realVerifyCalls
 
-/-- **The bound at the adversary's own count**: the model's `(2q + 278) / 2^144` (both lanes), and
+/-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^144` (both lanes), and
 the two seed-elimination terms, each at most the game's hash calls over `2^256`. -/
 noncomputable def romAdversaryBound (q : Nat) : ℝ≥0∞ :=
   ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) +

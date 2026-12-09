@@ -13,7 +13,7 @@ section
 The pieces for bounding the forgery probability by the adversary's own hash calls rather than by
 the whole game's: a static bound on a computation's hash queries (`IsQueryBoundP`) bounds its calls
 in the random-oracle simulation (`hashQueryBound_of_isQueryBoundP`), and the verifier makes at most
-`verifyHashCalls` of them (`verify_hashQueryBound`).
+`verifyHashCalls` of them (`total_verify`).
 -/
 
 open OracleComp OracleSpec
@@ -196,12 +196,6 @@ theorem isQueryBoundP_liftM_of_total {α : Type} (computation : HC α) (n : Nat)
   have hall : IsQueryBoundP computation (fun _ => True) n :=
     (isQueryBound_congr (fun _ _ => by simp) (fun _ _ => by simp)).mp h
   exact IsQueryBoundP.liftComp_subSpec (q := IsWorldHashQuery) (fun _ => iff_of_true trivial (by rfl)) hall
-
-theorem verify_hashQueryBound (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
-    (signature : Signature) (cache : QueryCache HashSpec) :
-    HashQueryBound (Concrete.scheme.verify publicKey leafIndex message signature) cache verifyHashCalls :=
-  hashQueryBound_of_isQueryBoundP _ _
-    (isQueryBoundP_liftM_of_total _ _ (total_verify publicKey leafIndex message signature)) cache
 
 end VerifyBound
 

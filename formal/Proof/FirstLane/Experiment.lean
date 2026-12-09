@@ -365,6 +365,53 @@ theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound
           exact (OracleComp.isQueryBoundP_pure
             (p := FirstLaneOracleSimulation.IsHazardQuery) _ 0).mono (by omega)
 
+/-- A hash input the first lane can charge: an encoding input, a chain input or a leaf input
+under the parameter. Merkle node inputs, the seed derivations' and the seed's are never hazards. -/
+def FirstLaneHazardInput (parameter : PublicParameter) (input : HashInput) : Prop :=
+  (encodingInputLeafIndex? parameter input).isSome ∨ ProbeCapableInput parameter input
+
+noncomputable instance (parameter : PublicParameter) :
+    DecidablePred (FirstLaneHazardInput parameter) :=
+  Classical.decPred _
+
+/-- A query of the oracle world that is a hash query of an input satisfying `p`. -/
+def OnHash (p : HashInput → Prop) : OracleWorld.Domain → Prop
+  | .inl _ => False
+  | .inr input => p input
+
+noncomputable instance (p : HashInput → Prop) : DecidablePred (OnHash p) :=
+  Classical.decPred _
+
+open scoped Classical in
+/-- The first lane's charge for a hash query: one for an input it can charge, none otherwise. -/
+noncomputable def firstLaneHazardCost (parameter : PublicParameter) :
+    OracleWorld.Domain → Nat
+  | .inl _ => 0
+  | .inr input => if FirstLaneHazardInput parameter input then 1 else 0
+
+open scoped Classical in
+theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound_of_input
+    (high : GlobalChainValueIndex → Residual)
+    (secretKey : SecretKey) (input : HashInput)
+    (state : GlobalCausalHashState) :
+    (globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state)
+      |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
+        (if FirstLaneHazardInput secretKey.parameter input then 1 else 0) := by
+  by_cases hhazard : FirstLaneHazardInput secretKey.parameter input
+  · rw [ite_eq_left hhazard]
+    exact globalFirstLaneAttackerHashQueryFromHigh_hazardBound high secretKey input state
+  rw [ite_eq_right hhazard]
+  have hencoding : encodingInputLeafIndex? secretKey.parameter input = none := by
+    cases h : encodingInputLeafIndex? secretKey.parameter input with
+    | none => rfl
+    | some _ => exact absurd (Or.inl (by rw [h]; rfl)) hhazard
+  have hcapable : ¬ProbeCapableInput secretKey.parameter input := fun h => hhazard (Or.inr h)
+  rw [globalFirstLaneAttackerHashQueryFromHighRun_eq_none high secretKey input state hencoding]
+  have h := globalCausalAttackerHashQueryFromHigh_isProbeQueryBoundP_of_probeCapable high secretKey
+    input state
+  rw [ite_eq_right hcapable] at h
+  exact globalFirstLaneLiftRevealProbe_hazardBound _ 0 h
+
 theorem globalFirstLaneEncodingHashQuery_hazardBound
     (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) (state : GlobalCausalHashState) :
@@ -462,12 +509,32 @@ theorem globalFirstLaneOracleExecution_hazardBound
       exact globalFirstLaneAttackerHashQueryFromHigh_hazardBound
         (globalChainValueHighTableOfEdges edgeHigh) keyView.secretKey input state
 
+theorem globalFirstLaneOracleExecution_hazardBound_of_input
+    (input : OracleWorld.Domain) (state : GlobalCausalHashState) :
+    (globalFirstLaneOracleExecution keyView edgeHigh input state)
+      |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
+        (firstLaneHazardCost keyView.secretKey.parameter input) := by
+  cases input with
+  | inl n =>
+      exact globalFirstLaneUniformImpl_hazardBound n state
+  | inr input =>
+      exact globalFirstLaneAttackerHashQueryFromHigh_hazardBound_of_input
+        (globalChainValueHighTableOfEdges edgeHigh) keyView.secretKey input state
+
 theorem globalFirstLaneOracleImpl_hazardBound
     (input : OracleWorld.Domain) (state : GlobalCausalHashState) :
     ((globalFirstLaneOracleImpl keyView edgeHigh input).run state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
         (if input matches .inr _ then 1 else 0) :=
   globalFirstLaneOracleExecution_hazardBound keyView edgeHigh input state
+
+/-- The first-lane oracle charges a hash query only when the first lane can charge its input. -/
+theorem globalFirstLaneOracleImpl_hazardBound_of_input
+    (input : OracleWorld.Domain) (state : GlobalCausalHashState) :
+    ((globalFirstLaneOracleImpl keyView edgeHigh input).run state)
+      |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
+        (firstLaneHazardCost keyView.secretKey.parameter input) :=
+  globalFirstLaneOracleExecution_hazardBound_of_input keyView edgeHigh input state
 
 theorem globalFirstLaneSigningImpl_hazardBound
     (request : SigningSpec.Domain) (state : GlobalCausalHashState) :

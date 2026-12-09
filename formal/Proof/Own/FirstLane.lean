@@ -10,8 +10,10 @@ section
 # The first lane at the adversary's own budget
 
 `Proof/FirstLane/Bound.lean`'s coupling charges only the adversary's direct hash queries
-(`directHashActionCost`). Its budget here is the adversary's own hash queries plus the final
-verification's (`verifyHashCalls`), so the first lane's bound counts no call of the signer.
+(`directHashActionCost`) and the final verification's queries the first lane can charge. Its budget
+here is the adversary's own hash queries plus the verification's charge (`verifierHazardCalls`: the
+digest, the chain steps and the leaf, never the Merkle nodes), so the first lane's bound counts no
+call of the signer.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -19,18 +21,114 @@ open OracleComp.ProgramLogic.Relational
 
 namespace leanXmss.Security.CappedChain
 
+/-! ## The verifier's charge in the first lane -/
+
+/-- The first lane's charge on the verifier: its digest, its chains' remaining
+`verificationChainHashes = 69` steps and its leaf; its Merkle nodes are never hazards. -/
+def verifierHazardCalls : Nat := 1 + (verificationChainHashes + 1)
+
+theorem verifierHazardCalls_eq : verifierHazardCalls = 71 := by
+  simp [verifierHazardCalls, verificationChainHashes, numChains, chainLength, winternitzBits,
+    targetSum]
+
+/-- A Merkle node input is never one the first lane charges. -/
+theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (level : MerkleLevel)
+    (node : MerkleNode) (payload : HashInput) :
+    ¬FirstLaneHazardInput parameter (tweakableHashInput parameter (.merkle level node) payload) := by
+  rintro (hencoding | hchain | hleaf)
+  · obtain ⟨leafIndex, hleafIndex⟩ := Option.isSome_iff_exists.mp hencoding
+    obtain ⟨input, hinput⟩ := exists_encodingInput_of_encodingInputLeafIndex?_eq_some _ _ _ hleafIndex
+    have := domain_eq_of_tweakableHashInput_eq parameter hinput
+    cases this
+  · obtain ⟨probe, hprobe⟩ := Option.isSome_iff_exists.mp hchain
+    unfold globalChainInputProbe? at hprobe
+    split at hprobe
+    · rename_i h
+      have := domain_eq_of_tweakableHashInput_eq parameter h.choose_spec
+      simp [ChainKey.chainDomain] at this
+    · cases hprobe
+  · obtain ⟨data, hdata⟩ := Option.isSome_iff_exists.mp hleaf
+    have h := (globalLeafInputData?_eq_some_iff parameter _ data).mp hdata
+    have := domain_eq_of_tweakableHashInput_eq parameter h
+    simp [ChainKey.leafDomain] at this
+
+local notation "HC" => OracleComp HashSpec
+
+attribute [local irreducible] treeHeight in
+theorem authenticationRoot_hazardBound (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (signature : Signature) :
+    ∀ (levels : Nat) (leaf : Digest),
+      IsQueryBoundP (Concrete.authenticationRoot parameter leafIndex signature levels leaf : HC Digest)
+        (FirstLaneHazardInput parameter) 0
+  | 0, _ => isQueryBoundP_pure _ _ _
+  | levels + 1, leaf => by
+      rw [Concrete.authenticationRoot.eq_2]
+      refine isQueryBoundP_bind (n := 0) (m := 0)
+        (authenticationRoot_hazardBound parameter leafIndex signature levels leaf) fun current _ => ?_
+      unfold Concrete.authenticationNodeHash
+      split
+      · have hnode : ∀ (level : MerkleLevel) (node : MerkleNode) (left right : Digest),
+            IsQueryBoundP (Concrete.nodeHash parameter level node left right : HC Digest)
+              (FirstLaneHazardInput parameter) 0 := by
+          intro level node left right
+          unfold Concrete.nodeHash Concrete.tweakableHash
+          rw [Concrete.oracleHash, HasQuery.instOfMonadLift_query, isQueryBoundP_query_bind_iff]
+          have hnot := not_firstLaneHazardInput_merkle parameter level node
+            (Concrete.nodePayload left right)
+          refine ⟨Or.inl hnot, fun _ => ?_⟩
+          rw [ite_eq_right hnot]
+          simp
+        split
+        · exact hnode _ _ _ _
+        · exact hnode _ _ _ _
+      · exact isQueryBoundP_pure _ _ _
+
+/- The tree's height and the chain count, unfolded to literals, unroll the verifier under `whnf`. -/
+attribute [local irreducible] treeHeight numChains in
+/-- **The verifier's charge in the first lane**: at most `verifierHazardCalls` of its hash queries
+are inputs the first lane can charge. -/
+theorem verify_firstLaneHazardBound (publicKey : PublicKey) (leafIndex : LeafIndex)
+    (message : Message) (signature : Signature) :
+    IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature)
+      (OnHash (FirstLaneHazardInput publicKey.parameter)) verifierHazardCalls := by
+  have hhc : IsQueryBoundP (Concrete.verify publicKey leafIndex message signature : HC Bool)
+      (FirstLaneHazardInput publicKey.parameter) verifierHazardCalls := by
+    unfold Concrete.verify
+    refine isQueryBoundP_bind (n := 1) (m := verificationChainHashes + 1)
+      (by unfold Concrete.encodingHash; exact (total_tweakableHash _ _ _).isQueryBoundP)
+      (fun digest _ => ?_)
+    split
+    · rename_i encoding hdecode
+      have hvalid := (TargetSum.decodeDigest_eq_some_iff.mp hdecode).2
+      have hchains : IsTotalQueryBound
+          (Concrete.recoverEndpoints publicKey.parameter leafIndex encoding signature : HC _)
+          verificationChainHashes := by
+        rw [← TargetSum.verificationWork_eq encoding hvalid]
+        exact total_sequenceFin_sum _ _ fun chain => total_chainWalk _ _ _ _ _ _
+      refine isQueryBoundP_bind (n := verificationChainHashes) (m := 1) (hchains.isQueryBoundP)
+        (fun _ _ => ?_)
+      refine isQueryBoundP_bind (n := 1) (m := 0)
+        (by unfold Concrete.leafHash; exact (total_tweakableHash _ _ _).isQueryBoundP)
+        (fun _ _ => ?_)
+      unfold Concrete.verifyAfterLeaf
+      exact isQueryBoundP_bind (n := 0) (m := 0)
+        (authenticationRoot_hazardBound _ _ _ _ _) fun _ _ => isQueryBoundP_pure _ _ _
+    · exact isQueryBoundP_pure _ _ _
+  exact IsQueryBoundP.liftComp_subSpec (fun _ => Iff.rfl) hhc
+
+
 /-- One adversary query spends its cost from the own budget. -/
 theorem ownBudget_step (input : (OracleWorld + SigningSpec).Domain)
     (next : (OracleWorld + SigningSpec).Range input → OracleComp (OracleWorld + SigningSpec) Forgery)
     (remaining : Nat)
-    (h : verifyHashCalls ≤ remaining ∧
+    (h : verifierHazardCalls ≤ remaining ∧
       IsQueryBoundP (liftM ((OracleWorld + SigningSpec).query input) >>= next) IsAdvHashAction
-        (remaining - verifyHashCalls))
+        (remaining - verifierHazardCalls))
     (answer : (OracleWorld + SigningSpec).Range input) :
     directHashActionCost input ≤ remaining ∧
-      (verifyHashCalls ≤ remaining - directHashActionCost input ∧
+      (verifierHazardCalls ≤ remaining - directHashActionCost input ∧
         IsQueryBoundP (next answer) IsAdvHashAction
-          (remaining - directHashActionCost input - verifyHashCalls)) := by
+          (remaining - directHashActionCost input - verifierHazardCalls)) := by
   obtain ⟨hV, hq⟩ := h
   rw [isQueryBoundP_query_bind_iff] at hq
   obtain ⟨hcan, hnext⟩ := hq
@@ -55,8 +153,8 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
     (hrightSupport : right.1.1 ∈ support
       trajectoryProgrammedGlobalChainKeygen)
     (hown : IsQueryBoundP (adversary.main left.publicKey) IsAdvHashAction
-      (countLimit - verifyHashCalls))
-    (hV : verifyHashCalls ≤ countLimit)
+      (countLimit - verifierHazardCalls))
+    (hV : verifierHazardCalls ≤ countLimit)
     (hlimits : countLimit ≤ hitLimit) :
     RelTriple
       (sourceGlobalExactTracedDetailedExecution adversary left)
@@ -98,7 +196,7 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
   let Budget := fun
     (rest : OracleComp (OracleWorld + SigningSpec) Forgery)
     (remaining : Nat) (_state : SourceExactTracedState) =>
-      verifyHashCalls ≤ remaining ∧ IsQueryBoundP rest IsAdvHashAction (remaining - verifyHashCalls)
+      verifierHazardCalls ≤ remaining ∧ IsQueryBoundP rest IsAdvHashAction (remaining - verifierHazardCalls)
   let leftFinish := fun (forgery : Forgery)
     (initial : SourceExactTracedState) => do
       let verified ← (simulateQ sourceSigningTracedVerifierImpl
@@ -142,10 +240,15 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
     (by
       intro forgery spent remaining state firstState history hremaining
         hstates hcount hacct htotal
-      have hverifyBound :
-          HashQueryBound (Concrete.scheme.verify left.publicKey forgery.leafIndex forgery.message
-            forgery.signature) state.1.1.1 remaining :=
-        (verify_hashQueryBound _ _ _ _ _).mono hremaining.1
+      have hparameter : left.publicKey.parameter = right.1.1.secretKey.parameter := by
+        rw [hrel.1.toStable.1.2.1]
+        exact keygen_parameter_eq right.1.1.keyResult
+          (trajectoryProgrammedGlobalChainKeygen_support_keyResult right.1.1 hrightSupport)
+      have hverifyBound : IsQueryBoundP (Concrete.scheme.verify left.publicKey forgery.leafIndex
+            forgery.message forgery.signature)
+          (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) remaining := by
+        rw [← hparameter]
+        exact (verify_firstLaneHazardBound _ _ _ _).mono hremaining.1
       have hverifier :=
         relTriple_sourceExact_firstLane_verifier_boundedHit countLimit hitLimit
           spent remaining left right hrel hleftSupport hrightSupport
@@ -257,10 +360,10 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
 
 theorem relTriple_sourceGlobalExact_firstLane_program_boundedHit
     (q hitLimit : Nat) (adversary : Adversary) (hown : OwnHashBound adversary q)
-    (hlimits : q + verifyHashCalls ≤ hitLimit) :
+    (hlimits : q + verifierHazardCalls ≤ hitLimit) :
     RelTriple (sourceGlobalExactTracedProgram adversary)
       (globalFirstLaneExactCoupledProgram adversary)
-      (SourceFirstLaneExactBoundedProgramRelation (q + verifyHashCalls) hitLimit) := by
+      (SourceFirstLaneExactBoundedProgramRelation (q + verifierHazardCalls) hitLimit) := by
   unfold sourceGlobalExactTracedProgram globalFirstLaneExactCoupledProgram
   apply relTriple_bind
     (relTriple_with_support
@@ -272,7 +375,7 @@ theorem relTriple_sourceGlobalExact_firstLane_program_boundedHit
       hrightSupport
   apply relTriple_bind
     (relTriple_sourceExact_firstLane_detailedExecution_boundedHit
-      (q + verifyHashCalls) hitLimit adversary left right hrel
+      (q + verifierHazardCalls) hitLimit adversary left right hrel
         hleftSupport hrightViewSupport (by simpa using hown left.publicKey)
         (Nat.le_add_left _ _) hlimits)
   intro leftExecution rightExecution hexecution
@@ -284,10 +387,10 @@ verification's and the forgery's probes. -/
 theorem exactFirstLane_probability_le (q : Nat) (adversary : Adversary)
     (hown : OwnHashBound adversary q) :
     Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningExactFirstLaneBadEventOccurs x] ≤
-      ((q + verifyHashCalls + forgeryProbeCount : Nat) : ENNReal) /
+      ((q + verifierHazardCalls + forgeryProbeCount : Nat) : ENNReal) /
         ((2 ^ digestBits : Nat) : ENNReal) := by
   rw [cappedExactFirstLane_probability_eq_sourceGlobalExact]
-  let fuel := q + verifyHashCalls + forgeryProbeCount
+  let fuel := q + verifierHazardCalls + forgeryProbeCount
   calc
     _ ≤ Pr{let x ← globalFirstLaneExactCoupledProgram adversary}[(GlobalFirstLaneExactCoupledEnforcedHit fuel) x] := by
       apply prEvent_le_of_relTriple
@@ -296,7 +399,7 @@ theorem exactFirstLane_probability_le (q : Nat) (adversary : Adversary)
             q fuel adversary hown (by simp [fuel])))
       intro left right hrelation hevent
       exact sourceWinningExactFirstLane_implies_coupled_enforcedHit
-        (q + verifyHashCalls) fuel adversary left right
+        (q + verifierHazardCalls) fuel adversary left right
           hrelation.2.1 hrelation.2.2 hrelation.1 (by simp [fuel]) hevent
     _ = Pr{let x ← globalFirstLaneExactPublicEagerExperiment adversary}[(GlobalFirstLaneExactPublicEnforcedHit fuel) x] :=
       coupled_enforcedHit_probability_eq_public_eager fuel adversary

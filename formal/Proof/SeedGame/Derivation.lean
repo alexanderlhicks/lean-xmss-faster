@@ -166,29 +166,44 @@ theorem rndInput_ne_keygen (parameter parameter' : PublicParameter) (seed : Mast
 
 /-! ## Seed hits -/
 
-theorem seedHit_of_prefix {parameter : PublicParameter} {fields : TweakFields} {seed : MasterSeed}
-    {rest : HashInput} :
-    DerivationSeedHit (paddedBytes parameter ++ fieldBytes fields ++ (bytesLE 32 seed ++ rest)) seed := by
-  simp [DerivationSeedHit, List.drop_append, List.take_append]
+theorem typeByte_eq (parameter : PublicParameter) (fields : TweakFields) (rest : HashInput) :
+    (paddedBytes parameter ++ fieldBytes fields ++ rest).getD 39 0 =
+      UInt8.ofBitVec (fields.step ++ fields.tag) := by
+  simp [paddedBytes, fieldBytes, bytesLE, List.getD_eq_getElem?_getD]
 
-theorem seedHit_of_prefix' {parameter : PublicParameter} {fields : TweakFields} {seed : MasterSeed} :
-    DerivationSeedHit (paddedBytes parameter ++ fieldBytes fields ++ bytesLE 32 seed) seed := by
-  have := seedHit_of_prefix (parameter := parameter) (fields := fields) (seed := seed) (rest := [])
-  rwa [List.append_nil] at this
+theorem seedHit_of_prefix {parameter : PublicParameter} {fields : TweakFields} {seed : MasterSeed}
+    {rest : HashInput} (htype : UInt8.ofBitVec (fields.step ++ fields.tag) = 0 ∨
+      UInt8.ofBitVec (fields.step ++ fields.tag) = 5 ∨
+      UInt8.ofBitVec (fields.step ++ fields.tag) = 7) :
+    DerivationSeedHit (paddedBytes parameter ++ fieldBytes fields ++ (bytesLE 32 seed ++ rest)) seed := by
+  refine ⟨?_, by simp [List.drop_append, List.take_append]⟩
+  unfold DerivationAddressType
+  rw [typeByte_eq]
+  exact htype
 
 theorem paramInput_seedHit (seed : MasterSeed) : DerivationSeedHit (paramInput seed) seed := by
   rw [paramInput_eq]
-  exact seedHit_of_prefix
+  exact seedHit_of_prefix (Or.inr (Or.inl (by
+    show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 5) = 5
+    decide)))
 
 theorem otsInput_seedHit (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) :
     DerivationSeedHit (otsInput parameter seed pos) seed := by
+  have h := seedHit_of_prefix (parameter := parameter)
+    (fields := tweakFields 0 0 pos.2.val pos.1.val) (seed := seed) (rest := [])
+    (Or.inl (by
+      show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 0) = 0
+      decide))
+  rw [List.append_nil] at h
   rw [otsInput_eq]
-  exact seedHit_of_prefix'
+  exact h
 
 theorem rndInput_seedHit (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
     DerivationSeedHit (rndInput parameter seed request) seed := by
   rw [rndInput_eq]
-  exact seedHit_of_prefix
+  exact seedHit_of_prefix (Or.inr (Or.inr (by
+    show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 7) = 7
+    decide)))
 
 end leanXmss.Security.Bridge
 end

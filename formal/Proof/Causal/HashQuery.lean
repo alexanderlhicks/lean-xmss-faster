@@ -358,6 +358,59 @@ theorem globalCausalAttackerHashQueryFromHigh_isProbeQueryBoundP
       exact globalCausalHashQuery_run_isProbeQueryBoundP input
         (globalCausalRecordedState secretKey input state)
 
+/-- A hash input that can probe a hidden chain value: a chain input or a leaf input under the
+parameter. Every other input's causal query makes no probe
+(`globalCausalAttackerHashQueryFromHigh_isProbeQueryBoundP_of_probeCapable`). -/
+def ProbeCapableInput (parameter : PublicParameter) (input : HashInput) : Prop :=
+  (globalChainInputProbe? parameter input).isSome ∨ (globalLeafInputData? parameter input).isSome
+
+theorem globalFilteredCausalAttackerHashPlan_probeThenFresh_capable
+    (secretKey : SecretKey) (input : HashInput) (state : GlobalCausalHashState)
+    (index : GlobalChainValueIndex) (target : Digest)
+    (hplan : globalFilteredCausalAttackerHashPlan secretKey input state =
+      .probeThenFresh index target) :
+    ProbeCapableInput secretKey.parameter input := by
+  unfold globalFilteredCausalAttackerHashPlan at hplan
+  split at hplan
+  · cases hplan
+  · cases hprobe : globalChainInputProbe? secretKey.parameter input with
+    | some _ => exact Or.inl (by rw [hprobe]; rfl)
+    | none =>
+        rw [hprobe] at hplan
+        right
+        simp only [globalFilteredCausalUncachedAttackerHashPlan,
+          globalFilteredCausalLeafHashPlan] at hplan
+        cases hleaf : globalLeafInputData? secretKey.parameter input with
+        | some _ => rfl
+        | none => simp [hleaf] at hplan
+
+open scoped Classical in
+/-- The causal query of an input makes a probe only if the input can probe. -/
+theorem globalCausalAttackerHashQueryFromHigh_isProbeQueryBoundP_of_probeCapable
+    (high : GlobalChainValueIndex → Residual)
+    (secretKey : SecretKey) (input : HashInput)
+    (state : GlobalCausalHashState) :
+    (globalCausalAttackerHashQueryFromHigh high secretKey input).run state
+      |>.IsQueryBoundP RevealProbeOracleSimulation.IsProbeQuery
+        (if ProbeCapableInput secretKey.parameter input then 1 else 0) := by
+  split_ifs with hcapable
+  · exact globalCausalAttackerHashQueryFromHigh_isProbeQueryBoundP high secretKey input state
+  rw [globalCausalAttackerHashQueryFromHigh_run]
+  generalize hplan :
+    globalFilteredCausalAttackerHashPlan secretKey input state = plan
+  cases plan with
+  | cached output => simp
+  | redirect output => simp
+  | fresh =>
+      exact globalCausalHashQuery_run_isProbeQueryBoundP input
+        (globalCausalRecordedState secretKey input state)
+  | reveal index =>
+      exact globalCausalRevealHashQueryFromHigh_isProbeQueryBoundP high
+        secretKey input state index
+  | probeThenFresh index target =>
+      exact absurd (globalFilteredCausalAttackerHashPlan_probeThenFresh_capable secretKey input
+        state index target hplan) hcapable
+
 theorem relTriple_programmed_globalFilteredHashQuery_cached
     (left : ProgrammedGlobalChainKeygenView)
     (right : KeygenViewWithBaseHigh)

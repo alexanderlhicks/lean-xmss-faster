@@ -26,8 +26,8 @@ section
 action trace, run in the first-lane oracle. It erases to the causal simulation's traced execution
 (`globalHighDirectTracedDetailedExecution`, `globalFirstLaneErase_exactTracedDetailedExecution`),
 and each adversary query costs at most its `directHashActionCost` in hazards, the verifier's at most
-one (`globalFirstLaneExactTracedMappedAdversaryImpl_hazardBound`,
-`globalFirstLaneExactTracedVerifierImpl_hazardBound`). Along its eager trace, every encoding action
+its input's `firstLaneHazardCost` (`globalFirstLaneExactTracedMappedAdversaryImpl_hazardBound`,
+`globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input`). Along its eager trace, every encoding action
 the game's encoding trace records is among the first-lane trace's encoding actions
 (`globalFirstLaneExactTracedMappedAdversaryImpl_query_trace_sublist`), and its valid signed leaf
 indices form a sublist of the signing log's
@@ -2199,17 +2199,18 @@ theorem globalFirstLaneExactTracedMappedAdversaryImpl_hazardBound
     simpa [directHashActionCost] using
       globalFirstLaneExactTracedSigningImpl_hazardBound keyView request state
 
-theorem globalFirstLaneExactTracedVerifierImpl_hazardBound
+/-- The verifier's query costs a hazard only when the first lane can charge its input. -/
+theorem globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input
     (input : OracleWorld.Domain)
     (state : GlobalHighDirectTracedState) :
     ((globalFirstLaneExactTracedVerifierImpl keyView edgeHigh input).run state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
-        (if input matches .inr _ then 1 else 0) := by
+        (firstLaneHazardCost keyView.secretKey.parameter input) := by
   rw [globalFirstLaneExactTracedVerifierImpl_run_eq_map]
   rw [map_eq_bind_pure_comp]
   apply OracleComp.isQueryBoundP_bind
-    (n := if input matches .inr _ then 1 else 0) (m := 0)
-    (globalFirstLaneOracleImpl_hazardBound keyView edgeHigh input
+    (n := firstLaneHazardCost keyView.secretKey.parameter input) (m := 0)
+    (globalFirstLaneOracleImpl_hazardBound_of_input keyView edgeHigh input
       state.causalState)
   intro result _hresult
   exact OracleComp.isQueryBoundP_pure

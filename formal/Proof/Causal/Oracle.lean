@@ -1,6 +1,6 @@
 module
 
-public import Proof.Causal.Coverage
+public import Proof.Causal.Primary
 
 section
 
@@ -17,7 +17,7 @@ oracle queries, from the key generation `globalHighDirectKeygen` samples. The pr
 `Proof/Causal/Coverage.lean` projects onto that computation run
 against `eagerTraceImpl` on the base table, with the trace it logs; so its public trace is the
 direct one followed by the forgery's probes
-(`globalHighMonitoredPublicProjection_eq_append_direct`), `forgeryProbeCount` of them
+(`globalHighMonitoredPublicProjection_eq_append_direct`), at most `forgeryProbeCount` of them
 (`observedProbeCount_globalHighDirectForgeryPrimaryProbeTrace`). `Proof/FirstLane/Experiment.lean`
 builds on it.
 -/
@@ -289,7 +289,7 @@ theorem observedProbeCount_globalForgeryPrimaryProbeTrace
     (result : ((((PublicKey × SecretKey) × QueryCache HashSpec) ×
       (GameOutcome × QueryCache HashSpec)) × AttackerActionTrace)) :
     RevealProbeOracleSimulation.observedProbeCount
-      (globalForgeryPrimaryProbeTrace result) = forgeryProbeCount := by
+      (globalForgeryPrimaryProbeTrace result) ≤ forgeryProbeCount := by
   have hcount : ∀ trace : RevealProbeOracleSimulation.ActionTrace
       GlobalChainValueIndex,
       (∀ action ∈ trace, ∃ index target, action = .probe index target) →
@@ -304,13 +304,13 @@ theorem observedProbeCount_globalForgeryPrimaryProbeTrace
         apply ih
         intro candidate hcandidate
         exact hprobes candidate (by simp [hcandidate])
-  rw [hcount _ (globalForgeryPrimaryProbeTrace_all_probes result),
-    globalForgeryPrimaryProbeTrace_length]
+  rw [hcount _ (globalForgeryPrimaryProbeTrace_all_probes result)]
+  exact globalForgeryPrimaryProbeTrace_length_le result
 
 theorem observedProbeCount_globalHighDirectForgeryPrimaryProbeTrace
     (result : GlobalHighDirectResult) :
     RevealProbeOracleSimulation.observedProbeCount
-        (globalHighDirectForgeryPrimaryProbeTrace result) = forgeryProbeCount := by
+        (globalHighDirectForgeryPrimaryProbeTrace result) ≤ forgeryProbeCount := by
   unfold globalHighDirectForgeryPrimaryProbeTrace
   exact observedProbeCount_globalForgeryPrimaryProbeTrace _
 

@@ -15,7 +15,7 @@ query keeps `SourceFirstLaneExactGoodStateRelation` and charges its `directHashA
 hazards, or produces a combined hit (`relTriple_sourceExact_firstLane_action`), and the final
 verification couples the same way within its hash query bound
 (`relTriple_sourceExact_firstLane_verifier_boundedHit`). A winning exact first-lane event on a
-related pair, with the forgery's `forgeryProbeCount` probes appended, is then a combined hit on the
+related pair, with the forgery's probes (at most `forgeryProbeCount`) appended, is then a combined hit on the
 trace cut at the fuel (`sourceWinningExactFirstLane_implies_coupled_enforcedHit`). The coupled
 program's public projection is distributed as the eager experiment
 (`coupled_enforcedHit_probability_eq_public_eager`), whose capped hit has probability at most
@@ -27,11 +27,6 @@ open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
 namespace leanXmss.Security.CappedChain
-
-theorem verifierHashQueryCost_eq_if (input : OracleWorld.Domain) :
-    verifierHashQueryCost input =
-      (if input matches .inr _ then 1 else 0) := by
-  rcases input with n | hashInput <;> rfl
 
 def globalFirstLaneExactFullProjection {α : Type}
     (chainPrefix : RevealProbeOracleSimulation.ActionTrace
@@ -515,12 +510,12 @@ theorem relTriple_sourceExact_firstLane_verifier_action
             firstLaneResult.1.2 (trace ++ firstLaneResult.2) ∧
           FirstLaneOracleSimulation.hazardCount
               (trace ++ firstLaneResult.2) ≤
-            used + verifierHashQueryCost input) ∨
+            used + firstLaneHazardCost right.1.1.secretKey.parameter input) ∨
         (FirstLaneOracleSimulation.CombinedHit right.1.2
             (trace ++ firstLaneResult.2) ∧
           FirstLaneOracleSimulation.hazardCount
               (trace ++ firstLaneResult.2) ≤
-            used + verifierHashQueryCost input)) := by
+            used + firstLaneHazardCost right.1.1.secretKey.parameter input)) := by
   let highState := globalStateOfFirstLane firstLaneState trace
   have hsourceHigh : GlobalSigningMonitoredTracedStateRelation left right.1
       (sourceExactSigningProjection leftState) highState := hstate.1
@@ -538,23 +533,22 @@ theorem relTriple_sourceExact_firstLane_verifier_action
   obtain ⟨highResult, hsourceResult, hhighResult⟩ := hglued
   obtain ⟨hprojection, hhighSupport, hfirstLaneSupport⟩ := hhighResult
   have hfragmentCount : FirstLaneOracleSimulation.hazardCount
-      firstLaneResult.2 ≤ verifierHashQueryCost input := by
+      firstLaneResult.2 ≤ firstLaneHazardCost right.1.1.secretKey.parameter input := by
     apply FirstLaneOracleSimulation.simulate_eagerTrace_support_hazardCount_le
       right.1.2
       ((globalFirstLaneExactTracedVerifierImpl right.1.1 right.2 input).run
         (GlobalHighDirectTracedState.mk highState.1.causal highState.2))
-      (verifierHashQueryCost input) _ firstLaneResult hfirstLaneSupport
+      (firstLaneHazardCost right.1.1.secretKey.parameter input) _ firstLaneResult hfirstLaneSupport
     change ((globalFirstLaneExactTracedVerifierImpl right.1.1 right.2 input
       ).run (GlobalHighDirectTracedState.mk highState.1.causal
         highState.2)).IsQueryBoundP
-        FirstLaneOracleSimulation.IsHazardQuery (verifierHashQueryCost input)
-    rw [verifierHashQueryCost_eq_if]
-    exact globalFirstLaneExactTracedVerifierImpl_hazardBound right.1.1
+        FirstLaneOracleSimulation.IsHazardQuery (firstLaneHazardCost right.1.1.secretKey.parameter input)
+    exact globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input right.1.1
       right.2 input
         (GlobalHighDirectTracedState.mk highState.1.causal highState.2)
   have htotalCount : FirstLaneOracleSimulation.hazardCount
       (trace ++ firstLaneResult.2) ≤
-        used + verifierHashQueryCost input := by
+        used + firstLaneHazardCost right.1.1.secretKey.parameter input := by
     rw [FirstLaneOracleSimulation.hazardCount_append]
     omega
   have hfragmentValid :=
@@ -612,7 +606,8 @@ theorem relTriple_sourceExact_firstLane_verifier_boundedHit {α : Type _}
       trajectoryProgrammedGlobalChainKeygen)
     (computation : OracleComp OracleWorld α)
     (leftState : SourceExactTracedState)
-    (hbound : HashQueryBound computation leftState.1.1.1 fuel)
+    (hbound : IsQueryBoundP computation
+      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) fuel)
     (firstLaneState : GlobalHighDirectTracedState)
     (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hstate : SourceFirstLaneExactGoodStateRelation left right.1 leftState
@@ -643,17 +638,25 @@ theorem relTriple_sourceExact_firstLane_verifier_boundedHit {α : Type _}
   have hgeneric := relTriple_simulateQ_bind_bounded_firstLane right.1.2
     sourceExactTracedVerifierImpl
     (globalFirstLaneExactTracedVerifierImpl right.1.1 right.2)
-    leftFinish rightFinish verifierHashQueryCost
+    leftFinish rightFinish (firstLaneHazardCost right.1.1.secretKey.parameter)
     (SourceFirstLaneExactGoodStateRelation left right.1)
     (fun _state _spent => True)
-    (fun rest remaining state => HashQueryBound rest state.1.1.1 remaining)
+    (fun rest remaining _state => IsQueryBoundP rest
+      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) remaining)
     (by
-      intro input next remaining state result hrest hresult
-      have hr : (result.1, result.2.1.1.1) ∈ support ((romImpl input).run state.1.1.1) := by
-        rw [← sourceExactTracedVerifierImpl_cache_projection, support_map]
-        exact ⟨result, hresult, rfl⟩
-      have h := hashQueryBound_query_bind input next state.1.1.1 remaining hrest _ hr
-      cases input <;> simpa [verifierHashQueryCost] using h)
+      intro input next remaining state result hrest _hresult
+      rw [isQueryBoundP_query_bind_iff] at hrest
+      obtain ⟨hcan, hnext⟩ := hrest
+      have h := hnext result.1
+      rcases input with n | hashInput
+      · simp only [OnHash, firstLaneHazardCost] at hcan h ⊢
+        simpa using h
+      · by_cases hhazard : FirstLaneHazardInput right.1.1.secretKey.parameter hashInput
+        · have hpos : 0 < remaining := hcan.resolve_left (not_not.mpr hhazard)
+          simp only [OnHash, firstLaneHazardCost, hhazard, ite_true] at h ⊢
+          exact ⟨hpos, h⟩
+        · simp only [OnHash, firstLaneHazardCost, hhazard, ite_false] at hcan h ⊢
+          exact ⟨Nat.zero_le _, by simpa using h⟩)
     (by
       intro spent input state firstState history hstates hprefix _haccounted
       apply relTriple_post_mono
@@ -1342,18 +1345,19 @@ theorem sourceWinningExactFirstLane_good_implies_public_combinedHit
 theorem observedProbeCount_exactForgeryPrimaryProbeTrace
     (result : GlobalExactTracedResult) :
     RevealProbeOracleSimulation.observedProbeCount
-      (globalHighDirectExactForgeryPrimaryProbeTrace result) = forgeryProbeCount := by
+      (globalHighDirectExactForgeryPrimaryProbeTrace result) ≤ forgeryProbeCount := by
   unfold globalHighDirectExactForgeryPrimaryProbeTrace
   exact observedProbeCount_globalHighDirectForgeryPrimaryProbeTrace _
 
 theorem hazardCount_appendGlobalFirstLaneExactPublicTrace
     (result : GlobalFirstLaneExactPublicEagerResult) :
     FirstLaneOracleSimulation.hazardCount
-      (appendGlobalFirstLaneExactPublicTrace result).2.2 =
+      (appendGlobalFirstLaneExactPublicTrace result).2.2 ≤
     FirstLaneOracleSimulation.hazardCount result.2.2 + forgeryProbeCount := by
+  have hprobes := observedProbeCount_exactForgeryPrimaryProbeTrace result.2.1
   simp [appendGlobalFirstLaneExactPublicTrace,
-    FirstLaneOracleSimulation.hazardCount_append,
-    observedProbeCount_exactForgeryPrimaryProbeTrace]
+    FirstLaneOracleSimulation.hazardCount_append]
+  omega
 
 noncomputable def globalFirstLaneExactCoupledPublicProjection
     (result : GlobalFirstLaneExactCoupledProgramResult) :
@@ -1391,9 +1395,10 @@ theorem sourceWinningExactFirstLane_good_implies_public_enforcedHit
       left right hleftSupport hrightSupport hkey ⟨hgood.1, hgood.2.1⟩ hevent
   have hcount : FirstLaneOracleSimulation.hazardCount
       (globalFirstLaneExactCoupledPublicProjection right).2.2 ≤ fuel := by
-    rw [globalFirstLaneExactCoupledPublicProjection,
-      hazardCount_appendGlobalFirstLaneExactPublicTrace]
-    dsimp only [globalFirstLaneExactCoupledProjection]
+    have happend := hazardCount_appendGlobalFirstLaneExactPublicTrace
+      (globalFirstLaneExactCoupledProjection right)
+    rw [globalFirstLaneExactCoupledPublicProjection]
+    dsimp only [globalFirstLaneExactCoupledProjection] at happend ⊢
     omega
   unfold GlobalFirstLaneExactCoupledEnforcedHit
   rw [FirstLaneOracleSimulation.enforceHazardTrace_eq_self_of_count_le

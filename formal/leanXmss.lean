@@ -21,6 +21,7 @@ public import Proof.Causal.Costs
 public import Proof.Causal.Coverage
 public import Proof.Causal.HashQuery
 public import Proof.Causal.Oracle
+public import Proof.Causal.Primary
 public import Proof.Causal.Setup
 public import Proof.Causal.SourceTrace
 public import Proof.Causal.State

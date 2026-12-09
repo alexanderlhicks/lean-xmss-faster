@@ -18,14 +18,16 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXmss.Security
 
-/-- The model's constant: the verification's calls in each lane and lane 1's forgery probes. -/
-def ownModelSlack : Nat := 2 * verifyHashCalls + CappedChain.forgeryProbeCount
+/-- The model's constant: lane 1's charge on the verification (`CappedChain.verifierHazardCalls`)
+and its forgery probes, and lane 2's charge on the verification (`verifyHashCalls`). -/
+def ownModelSlack : Nat :=
+  CappedChain.verifierHazardCalls + CappedChain.forgeryProbeCount + verifyHashCalls
 
-theorem ownModelSlack_eq : ownModelSlack = 278 := by
-  rw [ownModelSlack, verifyHashCalls_eq]
-  simp [CappedChain.forgeryProbeCount, numChains]
+theorem ownModelSlack_eq : ownModelSlack = 223 := by
+  rw [ownModelSlack, verifyHashCalls_eq, CappedChain.verifierHazardCalls_eq]
+  simp [CappedChain.forgeryProbeCount, targetSum, chainLength, winternitzBits]
 
-/-- **The model at the adversary's own count**: `(2q + 278) / 2^144`. -/
+/-- **The model at the adversary's own count**: `(2q + 223) / 2^144`. -/
 theorem concreteScheme_security (q : Nat) (adversary : Adversary) (hown : OwnHashBound adversary q) :
     forgeAdvantage Concrete.scheme adversary ≤
       ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) := by
@@ -35,7 +37,8 @@ theorem concreteScheme_security (q : Nat) (adversary : Adversary) (hown : OwnHas
       (hasSecondLaneBound q adversary hown hq)).trans ?_
     rw [← ENNReal.add_div, show digestBits = 144 from rfl]
     refine ENNReal.div_le_div ?_ le_rfl
-    exact_mod_cast (show q + verifyHashCalls + CappedChain.forgeryProbeCount + (q + verifyHashCalls) ≤
+    exact_mod_cast (show q + CappedChain.verifierHazardCalls + CappedChain.forgeryProbeCount +
+        (q + verifyHashCalls) ≤
       2 * q + ownModelSlack by simp only [ownModelSlack]; omega)
   · calc forgeAdvantage Concrete.scheme adversary ≤ 1 := prEvent_le_one _
       _ = ((2 ^ 144 : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
