@@ -3,19 +3,15 @@ module
 public import Model.RandomPermutationModel
 public import Proof.Generic.DigestBytes
 
+public import Proof.Transfer.TwoHashes
 @[expose] public section
 
 /-!
 # The sponge over byte states
 
-The definitions the proofs of the random-permutation model are written in: the sponge over a
-permutation of a state `(Dg × E) × C` (digest part, rest of the rate, capacity) with a padding and
-its decoder (`spongeWith`, `Padding`); the Keccak state as `200` bytes, `32 + 104 + 64` (`KState`,
-byte `8i + k` byte `k` of lane `i`), its blocks and Keccak-256's padding (`keccakPadding`); the real
-world of the indifferentiability game (`realGame`), the model's oracles on byte states (`KSpecB`,
-`permCallsB`, `runKB`); and the simulator's bookkeeping replayed from a transcript of permutation
-queries (`pathsOf`). The statement's own model is on lanes (`KState` of
-`Model/RandomPermutationModel.lean`); `Proof/Transfer/Lanes.lean` relates the two.
+The sponge over a permutation with a padding (`spongeWith`), the Keccak state as 200 bytes with the
+padding of Keccak-256 and SHAKE256 (`xofPadding`), the real world of the indifferentiability game
+(`realGame`), and the hash queries in a transcript of permutation queries (`pathsOf`).
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -25,11 +21,16 @@ set_option linter.unusedSectionVars false
 
 namespace leanXmss.Transfer
 
-open leanXmss.Model
+open Model
 
-/-! ## The sponge over a permutation; Keccak-256's state, blocks and padding -/
+/-- The rate of a Keccak state, its first 136 bytes: a block of the sponge's output. -/
+abbrev RateBytes := Vector UInt8 136
 
-/-- Byte vectors XOR bytewise: absorbing a block XORs it into the state. -/
+/-- The 104 bytes of a block after the Keccak-256 digest. -/
+abbrev ExtBytes := Vector UInt8 104
+
+/-! ## The sponge over a permutation; the Keccak state, its blocks and the two paddings -/
+
 instance (n : ℕ) : XorOp (Vector UInt8 n) where
   xor a b := Vector.zipWith (· ^^^ ·) a b
 
@@ -38,19 +39,15 @@ variable {Dg E C Msg : Type} [XorOp Dg] [XorOp E]
 /-- The state of a sponge with digest part `Dg`, rest of the rate `E` and capacity `C`. -/
 abbrev SpState (Dg E C : Type) := (Dg × E) × C
 
-/-- The digest part of a state: the first component of the rate. -/
 abbrev SpState.out (s : SpState Dg E C) : Dg := s.1.1
 
-/-- XOR on the rate, componentwise. -/
 def rxor (a b : Dg × E) : Dg × E := (a.1 ^^^ b.1, a.2 ^^^ b.2)
 
-/-- Absorbing a block: XOR it into the rate, keep the capacity. -/
 def absorb (s : SpState Dg E C) (B : Dg × E) : SpState Dg E C := (rxor s.1 B, s.2)
 
 /-- The block that takes the state `s` to the state `x` with the same capacity. -/
 def blockTo (s x : SpState Dg E C) : Dg × E := rxor s.1 x.1
 
-/-- Absorb the blocks `bs` from the state `s`: XOR each into the rate and permute with `π`. -/
 def absorbAll {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState Dg E C)) :
     SpState Dg E C → List (Dg × E) → m (SpState Dg E C)
   | s, [] => pure s
@@ -59,139 +56,192 @@ def absorbAll {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState 
     absorbAll π y bs
 
 
-/-- A sponge padding: messages to lists of blocks, with a decoder. The statement uses only `pad`
-and `unpad`; the laws (`Padding.Lawful`: the decoder recognises exactly the paddings, which are
-nonempty) are proved for `keccakPadding` in `common`. -/
+/-- Absorb the blocks `bs` from the state `s`, and collect the state after every block. -/
+def absorbStates {m : Type → Type} [Monad m] (π : SpState Dg E C → m (SpState Dg E C)) :
+    SpState Dg E C → List (Dg × E) → m (List (SpState Dg E C))
+  | _, [] => pure []
+  | s, B :: bs => do
+    let y ← π (absorb s B)
+    let ys ← absorbStates π y bs
+    pure (y :: ys)
+
+/-- A sponge padding: messages to lists of blocks, with a decoder. -/
 structure Padding (Msg Blk : Type) where
-  /-- The padded message, as a list of blocks. -/
   pad : Msg → List Blk
-  /-- The decoder: the message whose padding is the given block list, if any. -/
   unpad : List Blk → Option Msg
+  /-- The messages whose digests the sponge of a message outputs (several for an extendable one). -/
+  outs : Msg → List Msg
 
-/-- **The sponge.** Absorb the padded message from the initial state `iv` with `π`, and output the
-digest part of the final state. -/
+/-- The digests of the messages of `outs msg`, read off the states after each block of `pad msg`. -/
+def readOuts {Msg : Type} (P : Padding Msg (Dg × E)) (iv : SpState Dg E C)
+    (states : List (SpState Dg E C)) (msg : Msg) : List Dg :=
+  (P.outs msg).map fun m' ↦ SpState.out (states.getD ((P.pad m').length - 1) iv)
+
+/-- The sponge: absorb `pad msg` from `iv` with `π` and output the digests of `outs msg`. -/
 def spongeWith {Msg : Type} {m : Type → Type} [Monad m] (P : Padding Msg (Dg × E))
-    (iv : SpState Dg E C) (π : SpState Dg E C → m (SpState Dg E C)) (msg : Msg) : m Dg :=
-  SpState.out <$> absorbAll π iv (P.pad msg)
+    (iv : SpState Dg E C) (π : SpState Dg E C → m (SpState Dg E C)) (msg : Msg) : m (List Dg) :=
+  (fun states ↦ readOuts P iv states msg) <$> absorbStates π iv (P.pad msg)
 
-/-- The rate bytes of the Keccak state after the digest: bytes 32 to 135. -/
-abbrev KRest := Vector UInt8 104
+/-- The rate bytes after the output part: none. -/
+abbrev KRest := Vector UInt8 0
 
-/-- The capacity of the Keccak state: bytes 136 to 199 (512 bits). -/
 abbrev KCap := Vector UInt8 64
 
-/-- The Keccak-f[1600] state as 200 bytes, split into digest, rest of the rate and capacity.
-Byte `i` of the state is byte `i % 8` of lane `i / 8`, little-endian, as in `keccak_hash`. -/
-abbrev KState := SpState DigestBytes KRest KCap
+/-- The Keccak-f[1600] state as 200 bytes: byte `i` is byte `i % 8` of lane `i / 8`. -/
+abbrev KState := SpState RateBytes KRest KCap
 
-/-- A Keccak-256 block: the 136 rate bytes. -/
-abbrev KBlock := DigestBytes × KRest
+abbrev KBlock := RateBytes × KRest
 
-/-- The 200 bytes of a Keccak state, in order. -/
 def KState.toBytes (s : KState) : List UInt8 := s.1.1.toList ++ s.1.2.toList ++ s.2.toList
 
-/-- The Keccak state of 200 bytes (missing bytes read as zero). -/
 def KState.ofBytes (bs : List UInt8) : KState :=
-  ((Vector.ofFn fun i : Fin 32 ↦ bs.getD i 0, Vector.ofFn fun i : Fin 104 ↦ bs.getD (32 + i) 0),
+  ((Vector.ofFn fun i : Fin 136 ↦ bs.getD i 0, Vector.ofFn fun i : Fin 0 ↦ bs.getD (136 + i) 0),
     Vector.ofFn fun i : Fin 64 ↦ bs.getD (136 + i) 0)
 
-/-- The all-zero initial state. -/
-def KState.zero : KState := ((Vector.replicate 32 0, Vector.replicate 104 0), Vector.replicate 64 0)
+def KState.zero : KState := ((Vector.replicate 136 0, Vector.replicate 0 0), Vector.replicate 64 0)
 
-/-- The block of the 136 bytes `bs` (missing bytes read as zero). -/
 def KBlock.ofBytes (bs : List UInt8) : KBlock :=
-  (Vector.ofFn fun i : Fin 32 ↦ bs.getD i 0, Vector.ofFn fun i : Fin 104 ↦ bs.getD (32 + i) 0)
+  (Vector.ofFn fun i : Fin 136 ↦ bs.getD i 0, Vector.ofFn fun i : Fin 0 ↦ bs.getD (136 + i) 0)
 
-/-- The 136 bytes of a block. -/
 def KBlock.toBytes (B : KBlock) : List UInt8 := B.1.toList ++ B.2.toList
 
-/-- The padded message: `msg ‖ 0x01 ‖ 0^* ‖ 0x80`, with `0x01` and `0x80` merged into `0x81` when
-`msg` leaves one byte in its last block; the length is the next multiple of 136. -/
-def keccakPadBytes (msg : List UInt8) : List UInt8 :=
-  if msg.length % 136 = 135 then msg ++ [0x81]
-  else msg ++ [0x01] ++ List.replicate (134 - msg.length % 136) 0 ++ [0x80]
+/-- The padded message `msg ‖ first ‖ 0^* ‖ 0x80`, up to the next multiple of 136 bytes; `first`
+(`0x01` for Keccak-256, `0x1F` for SHAKE256) and `0x80` merge into one byte when one is left. -/
+def padBytes (first : UInt8) (msg : List UInt8) : List UInt8 :=
+  if msg.length % 136 = 135 then msg ++ [first ^^^ 0x80]
+  else msg ++ [first] ++ List.replicate (134 - msg.length % 136) 0 ++ [0x80]
 
-/-- Split a byte list into 136-byte blocks. -/
 def toBlocks : List UInt8 → List KBlock
   | [] => []
   | b :: bs => KBlock.ofBytes ((b :: bs).take 136) :: toBlocks ((b :: bs).drop 136)
 termination_by l => l.length
 decreasing_by simp only [List.length_drop, List.length_cons]; omega
 
-/-- The bytes of a block list. -/
 def blocksToBytes (β : List KBlock) : List UInt8 := β.flatMap KBlock.toBytes
 
 /-- Undo the padding of a padded byte list (arbitrary on other inputs). -/
 def stripPad (bs : List UInt8) : List UInt8 :=
   match bs.reverse with
-  | 0x81 :: rest => rest.reverse
-  | _ :: rest => (((rest.dropWhile (· = 0)).drop 1)).reverse
+  | b :: rest => if b = 0x80 then ((rest.dropWhile (· = 0)).drop 1).reverse else rest.reverse
   | [] => []
 
-/-- The Keccak-256 padding of a message into blocks. -/
-def keccakPad (msg : List UInt8) : List KBlock := toBlocks (keccakPadBytes msg)
+/-- The first padding byte of a padded byte list (arbitrary on other inputs). -/
+def padFirstOf (bs : List UInt8) : UInt8 :=
+  match bs.reverse with
+  | b :: rest => if b = 0x80 then (rest.dropWhile (· = 0)).headD 0 else b ^^^ 0x80
+  | [] => 0
 
-/-- The Keccak-256 decoder: strip the padding, and accept when it pads back. -/
-def keccakUnpad (β : List KBlock) : Option (List UInt8) :=
-  let msg := stripPad (blocksToBytes β)
-  if keccakPad msg = β then some msg else none
+/-- A hash input: `.inl msg` is the Keccak-256 input `msg`, `.inr msg` the SHAKE256 input `msg`. -/
+abbrev HashInput := List UInt8 ⊕ List UInt8
 
+def HashInput.bytes : HashInput → List UInt8
+  | .inl msg => msg
+  | .inr msg => msg
 
-/-- **The Keccak-256 padding**, with its decoder. -/
-def keccakPadding : Padding (List UInt8) KBlock := ⟨keccakPad, keccakUnpad⟩
+def HashInput.first : HashInput → UInt8
+  | .inl _ => 0x01
+  | .inr _ => 0x1F
 
-/-! ## Keccak-256 over the random permutation -/
+def dualPad (m : HashInput) : List KBlock := toBlocks (padBytes m.first m.bytes)
 
-/-- A hash `Msg → Dg` as an oracle. -/
+/-- The decoder: strip the padding, read the function off its first byte, check by padding back. -/
+def dualUnpad (β : List KBlock) : Option HashInput :=
+  let bytes := blocksToBytes β
+  let msg := stripPad bytes
+  if padFirstOf bytes = 0x01 then
+    if dualPad (.inl msg) = β then some (.inl msg) else none
+  else if padFirstOf bytes = 0x1F then
+    if dualPad (.inr msg) = β then some (.inr msg) else none
+  else none
+
+def dualPadding : Padding HashInput KBlock := ⟨dualPad, dualUnpad, fun m ↦ [m]⟩
+
+/-! ## The squeezing phase: SHAKE256's output, block by block -/
+
+/-- The zero block: squeezing one more block of output is absorbing it. -/
+def zeroBlock : KBlock := (Vector.replicate 136 0, Vector.replicate 0 0)
+
+/-- A sponge input: `.inl msg` for Keccak-256, `.inr (msg, i)` for block `i` of SHAKE256. -/
+abbrev XofInput := List UInt8 ⊕ (List UInt8 × ℕ)
+
+/-- The blocks of an input: the padded message, then `i` zero blocks for `.inr (msg, i)`. -/
+def xofPad : XofInput → List KBlock
+  | .inl msg => dualPad (.inl msg)
+  | .inr (msg, i) => dualPad (.inr msg) ++ List.replicate i zeroBlock
+
+/-- The decoder: decode the blocks before the trailing zero blocks as a padded message. -/
+def xofUnpad (β : List KBlock) : Option XofInput :=
+  let core := (β.reverse.dropWhile (· == zeroBlock)).reverse
+  match dualUnpad core with
+  | some (.inl msg) => if β.length = core.length then some (.inl msg) else none
+  | some (.inr msg) => some (.inr (msg, β.length - core.length))
+  | none => none
+
+/-- The states whose rate a hash query reads: one for Keccak-256, blocks `0` to `i` for SHAKE256. -/
+def xofOuts : XofInput → List XofInput
+  | .inl msg => [.inl msg]
+  | .inr (msg, i) => (List.range (i + 1)).map fun j ↦ .inr (msg, j)
+
+/-- The padding of the two functions with SHAKE256's squeezing phase. -/
+def xofPadding : Padding XofInput KBlock := ⟨xofPad, xofUnpad, xofOuts⟩
+
+/-- The permutation calls of a hash query: one per block absorbed or read after the first. -/
+def XofInput.calls : XofInput → ℕ
+  | .inl msg => msg.length / 136 + 1
+  | .inr (msg, i) => msg.length / 136 + 1 + i
+
+/-! ## A block: a Keccak-256 digest and 104 more bytes -/
+
+def RateBytes.digest (w : RateBytes) : DigestBytes := Vector.ofFn fun i : Fin 32 ↦ w[i.val]
+
+def RateBytes.ext (w : RateBytes) : ExtBytes := Vector.ofFn fun i : Fin 104 ↦ w[32 + i.val]
+
+def RateBytes.join (d : DigestBytes) (x : ExtBytes) : RateBytes :=
+  Vector.ofFn fun i : Fin 136 ↦ if h : i.val < 32 then d[i.val] else x[i.val - 32]
+
+/-! ## The hash over the random permutation -/
+
 abbrev roSpec (Msg Dg : Type) : OracleSpec Msg := Msg →ₒ Dg
 
-/-- The distinguisher's oracles: uniform coins, the hash `H : Msg → Dg`, and the permutation
-`π` and its inverse. -/
-abbrev dSpec (Msg Dg St : Type) := unifSpec + (roSpec Msg Dg + permutationOracleSpec St)
+/-- The distinguisher's oracles: coins, the hash `H` (the digests of the `outs`), `π` and `π⁻¹`. -/
+abbrev dSpec (Msg Dg St : Type) := unifSpec + (roSpec Msg (List Dg) + permutationOracleSpec St)
 
 variable [DecidableEq Dg] [DecidableEq E] [DecidableEq C] [DecidableEq Msg]
   [Fintype Dg] [Fintype E] [Fintype C]
   [SampleableType Dg] [SampleableType E] [SampleableType C]
   (P : Padding Msg (Dg × E)) (iv : SpState Dg E C)
 
-/-- The real world: coins forwarded, `H` the sponge over the lazy random permutation, `π` and
-`π⁻¹` the lazy random permutation. -/
+/-- The real world: `H` is the sponge over the lazy random permutation behind `π` and `π⁻¹`. -/
 noncomputable def realImpl (P : Padding Msg (Dg × E)) (iv : SpState Dg E C) :
     QueryImpl (dSpec Msg Dg (SpState Dg E C)) (StateT (PermutationEdges (SpState Dg E C)) ProbComp)
   | .inl n => liftM (unifSpec.query n : ProbComp (Fin (n + 1)))
   | .inr (.inl m) => (spongeWith P iv (fun x ↦ lazyRandomPermutation (.forward x)) m :
-      StateT (PermutationEdges (SpState Dg E C)) ProbComp Dg)
+      StateT (PermutationEdges (SpState Dg E C)) ProbComp (List Dg))
   | .inr (.inr q) => lazyRandomPermutation q
 
-/-- **The real world** run of a distinguisher, from the empty permutation. -/
 noncomputable def realGame (P : Padding Msg (Dg × E)) (iv : SpState Dg E C) {α : Type}
     (D : OracleComp (dSpec Msg Dg (SpState Dg E C)) α) : ProbComp α :=
   (simulateQ (realImpl P iv) D).run' []
 
-/-- **The oracles of the random-permutation model on byte states**: coins, Keccak-256 `H`, `π`
-and `π⁻¹` (`RandomPermutationOracles` of the statement, its states read as bytes). -/
-abbrev KSpecB := dSpec (List UInt8) DigestBytes KState
+/-- The oracles of the random-permutation model on byte states: coins, the hash `H`, `π`, `π⁻¹`. -/
+abbrev KSpecB := dSpec XofInput RateBytes KState
 
-/-- Calls of the permutation, on byte states (`permutationCallCost`). -/
 def permCallsB : KSpecB.Domain → ℕ
   | .inl _ => 0
-  | .inr (.inl m) => m.length / 136 + 1
+  | .inr (.inl m) => m.calls
   | .inr (.inr _) => 1
 
-/-- A game on byte states, run against the lazily sampled random permutation, Keccak-256 the
-sponge over it (`runK` of the statement, its states read as bytes). -/
+/-- A game on byte states, run against the lazily sampled random permutation. -/
 noncomputable def runKB {α : Type} (G : OracleComp KSpecB α) : ProbComp α :=
-  realGame keccakPadding KState.zero G
+  realGame xofPadding KState.zero G
 
-/-- The simulator's state: the edges it has answered, newest first, and the rooted states with
-their paths, newest first, ending with the initial state and the empty path. -/
+/-- The simulator's state. -/
 structure SimState (Dg E C : Type) where
   /-- The answered edges `(x, π x)`, newest first. -/
   edges : PermutationEdges (SpState Dg E C)
   /-- The rooted states with their block paths, newest first. -/
   chains : List (SpState Dg E C × List (Dg × E))
 
-/-- The initial simulator state: no edges, and the initial state rooted at the empty path. -/
 def SimState.init (iv : SpState Dg E C) : SimState Dg E C := ⟨[], [(iv, [])]⟩
 
 /-- The rooted state whose capacity is that of `x`, with its path: the first such chain. -/
@@ -199,9 +249,8 @@ def chainOf (VC : List (SpState Dg E C × List (Dg × E))) (x : SpState Dg E C) 
     Option (SpState Dg E C × List (Dg × E)) :=
   VC.find? fun p ↦ decide (p.1.2 = x.2)
 
-/-! ## The Keccak-256 evaluations a transcript of permutation queries contains -/
+/-! ## The hash evaluations a transcript of permutation queries contains -/
 
-/-- One step of the simulator's bookkeeping, replayed from a query and its answer. -/
 def replayStep (σ : SimState Dg E C) :
     PermutationQuery (SpState Dg E C) × SpState Dg E C → SimState Dg E C
   | (.forward x, y) =>
@@ -216,43 +265,23 @@ def replayStep (σ : SimState Dg E C) :
     | some _ => σ
     | none => ⟨(x, y) :: σ.edges, σ.chains⟩
 
-/-- The simulator's bookkeeping replayed from a transcript of permutation queries and answers,
-oldest first. -/
+/-- The simulator's bookkeeping replayed from a transcript of permutation queries, oldest first. -/
 def replay (log : List (PermutationQuery (SpState Dg E C) × SpState Dg E C)) : SimState Dg E C :=
   log.foldl replayStep (SimState.init iv)
 
-/-- The hash queries whose whole sponge paths a simulator state has rooted, with the digests of
-the paths' ends. -/
+/-- The hash queries whose whole sponge paths a simulator state has rooted, with their digests. -/
 def simPaths (σ : SimState Dg E C) : List (Msg × Dg) :=
   σ.chains.filterMap fun p ↦ (P.unpad p.2).map fun m ↦ (m, p.1.1.1)
 
-/-- **The hash queries of a permutation transcript**: the messages whose whole padded sponge path
-the transcript (oldest first) contains as a chain of forward queries from the initial state,
-each with the digest part of the path's last answer. -/
+/-- The hash queries of a permutation transcript: the messages whose whole padded sponge path it
+contains as a chain of forward queries from the initial state, each with its digest. -/
 def pathsOf (log : List (PermutationQuery (SpState Dg E C) × SpState Dg E C)) : List (Msg × Dg) :=
   simPaths P (replay iv log)
 
 /-! ## A digest's bytes as a number -/
 
-/-- A byte as its residue modulo `256`. -/
-def uInt8EquivFin : UInt8 ≃ Fin 256 where
-  toFun b := b.toFin
-  invFun f := UInt8.ofFin f
-  left_inv _ := rfl
-  right_inv _ := rfl
+section SufCma
 
-namespace SufCma
-
-/-- **The digest bytes as a bit vector**, little endian: byte `i` is bits `8 i … 8 i + 7`;
-the statement's schemes read Keccak-256's digest so
-(`leanXmss.HashSig.OverPermutation.keccakHash`, `digestBytesEquivBitVec_apply`). -/
-def digestBytesEquivBitVec : DigestBytes ≃ BitVec 256 :=
-  (arrayVectorEquivFin UInt8 32).trans <|
-    (Equiv.arrowCongr (Equiv.refl _) uInt8EquivFin).trans <|
-      finFunctionFinEquiv.trans <| (finCongr (show 256 ^ 32 = 2 ^ 256 by norm_num)).trans
-        ⟨BitVec.ofFin, BitVec.toFin, fun _ ↦ rfl, fun _ ↦ rfl⟩
-
-/-- The little-endian number of a list of bytes is the sum of its bytes' weights. -/
 theorem foldr_bytes_eq_sum : ∀ l : List UInt8,
     l.foldr (fun b acc ↦ b.toNat + 256 * acc) 0 =
       ∑ i ∈ Finset.range l.length, (l.getD i 0).toNat * 256 ^ i
@@ -266,8 +295,6 @@ theorem foldr_bytes_eq_sum : ∀ l : List UInt8,
     refine Finset.sum_congr rfl fun i _ ↦ ?_
     ring
 
-/-- **`digestBytesEquivBitVec` is the bytes' little-endian number**, the fold the statement's
-`keccakHash` reads. -/
 theorem digestBytesEquivBitVec_apply (d : DigestBytes) :
     digestBytesEquivBitVec d =
       BitVec.ofNat 256 (d.toList.foldr (fun b acc ↦ b.toNat + 256 * acc) 0) := by

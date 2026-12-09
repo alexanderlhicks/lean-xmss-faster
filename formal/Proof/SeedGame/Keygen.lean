@@ -19,28 +19,46 @@ namespace leanXmss.Security.Bridge
 
 open Seeded DeterministicSigning
 
-/-! ## Chain starts from per-chain derivations -/
+/-! ## Chain starts from a key's derivation -/
 
-/-- The derivation outputs of a table, as their residuals and their digests: the digest of
-derivation `(key, i)` starts chain `i` of `key`; its residual is never read. -/
-def outputsEquiv (K : Type) :
-    (K × ChainIndex → HashOutput) ≃ (K × ChainIndex → Residual) × (K → ChainIndex → Digest) where
-  toFun outputs := (fun pos => (Rom.hashOutputEquivDigestPair (outputs pos)).1,
-    fun key chain => (Rom.hashOutputEquivDigestPair (outputs (key, chain))).2)
-  invFun parts pos := Rom.hashOutputEquivDigestPair.symm (parts.1 pos, parts.2 pos.1 pos.2)
-  left_inv outputs := by
-    funext pos
-    exact Rom.hashOutputEquivDigestPair.symm_apply_apply (outputs pos)
-  right_inv parts := by
-    refine Prod.ext (funext fun pos => ?_) (funext fun key => funext fun chain => ?_)
-    · exact congrArg Prod.fst (Rom.hashOutputEquivDigestPair.apply_symm_apply (parts.1 pos, _))
-    · exact congrArg Prod.snd (Rom.hashOutputEquivDigestPair.apply_symm_apply (_, parts.2 key chain))
+/-- The chain starts a key's derivation answer gives: chain `i` starts at its bits `144 i`. -/
+def startsOf (output : HashOutput) : ChainIndex → Digest :=
+  fun chain => output.extractLsb' (144 * chain.val) 144
 
-/-- The chain starts of a derivation table: the digests of its outputs. -/
-def secretsOf (K : Type) (outputs : K × ChainIndex → HashOutput) : K → ChainIndex → Digest :=
-  (outputsEquiv K outputs).2
+theorem startsOf_injective : Function.Injective startsOf := by
+  intro x y h
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  have hj' : j < 144 * 72 := by unfold hashOutputBits at hj; omega
+  have hc := congrArg (fun f => (f ⟨j / 144, by unfold numChains; omega⟩).getLsbD (j % 144)) h
+  simp only [startsOf] at hc
+  unfold digestBits at hc
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb'] at hc
+  have h1 : j % 144 < 144 := Nat.mod_lt _ (by decide)
+  have h2 : 144 * (j / 144) + j % 144 = j := Nat.div_add_mod j 144
+  simpa [h1, h2] using hc
 
-theorem secret_eq (d : Derivations) : d.secret = secretsOf LeafIndex d.ots := rfl
+theorem card_starts : Fintype.card HashOutput = Fintype.card (ChainIndex → Digest) := by
+  simp only [Fintype.card_bitVec, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin]
+  rw [← pow_mul]
+  congr 1
+  unfold hashOutputBits digestBits numChains
+  rfl
+
+theorem startsOf_bijective : Function.Bijective startsOf :=
+  (Fintype.bijective_iff_injective_and_card startsOf).mpr ⟨startsOf_injective, card_starts⟩
+
+/-- The chain starts of a derivation table. -/
+def secretsOf (outputs : LeafIndex → HashOutput) : LeafIndex → ChainIndex → Digest :=
+  fun key => startsOf (outputs key)
+
+theorem secret_eq (d : Derivations) : d.secret = secretsOf d.ots := by
+  funext key chain
+  exact secretOf_chains _ _
+
+theorem secretsOf_bijective : Function.Bijective secretsOf :=
+  (Equiv.arrowCongr (Equiv.refl LeafIndex) (Equiv.ofBijective startsOf startsOf_bijective)).bijective
 
 /-! ## Samplers -/
 
@@ -59,36 +77,20 @@ theorem evalDist_samplePublicParameter_bind {γ : Type} (F : PublicParameter →
   evalDist_bind_of_map truncateHash
     (Rom.evalDist_truncate_uniformHashOutput.trans evalDist_samplePublicParameter.symm) F
 
-/-- The digests of uniform derivation outputs are uniform chain starts: the marginal of a uniform
-table under `outputsEquiv`, its residuals discarded. -/
+/-- The chain starts of uniform derivation outputs are uniform. -/
 theorem evalDist_sampleSecret_bind {γ : Type} (F : (LeafIndex → ChainIndex → Digest) → ProbComp γ) :
-    (Concrete.sampleSecret >>= F) =ᵈ (sampleOts >>= fun b => F (secretsOf LeafIndex b)) := by
-  refine evalDist_bind_of_map (secretsOf LeafIndex) ?_ F
+    (Concrete.sampleSecret >>= F) =ᵈ (sampleOts >>= fun b => F (secretsOf b)) := by
+  refine evalDist_bind_of_map secretsOf ?_ F
   let := otsSampleable
-  let : SampleableType (LeafIndex × ChainIndex → Residual) := SampleableType.ofFintype _
   let : SampleableType (LeafIndex → ChainIndex → Digest) := SampleableType.ofFintype _
-  rw [show sampleOts = $ᵗ (OtsPos → HashOutput) from rfl]
+  rw [show sampleOts = $ᵗ (LeafIndex → HashOutput) from rfl]
   have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (α := OtsPos → HashOutput) (outputsEquiv LeafIndex).bijective
-  have hpair := evalDist_independent_uniform_pair (α := LeafIndex × ChainIndex → Residual)
-    (β := LeafIndex → ChainIndex → Digest)
+    (α := LeafIndex → HashOutput) secretsOf_bijective
   have hsecret : Concrete.sampleSecret =ᵈ ($ᵗ (LeafIndex → ChainIndex → Digest)) := by
     unfold Concrete.sampleSecret
     exact EvalDistEq.of_forall_prEvent_eq fun p =>
       SampleableType.prEvent_uniformSample_inst_irrel (α := LeafIndex → ChainIndex → Digest) _ _ p
-  refine EvalDistEq.trans ?_ hsecret.symm
-  calc
-    _ =ᵈ (Prod.snd <$> (outputsEquiv LeafIndex <$> ($ᵗ (OtsPos → HashOutput)))) := by
-      simp only [Functor.map_map]; rfl
-    _ =ᵈ (Prod.snd <$> ($ᵗ ((LeafIndex × ChainIndex → Residual) × (LeafIndex → ChainIndex → Digest)))) :=
-      h.map _
-    _ =ᵈ (Prod.snd <$> (do
-        let high ← $ᵗ (LeafIndex × ChainIndex → Residual)
-        let low ← $ᵗ (LeafIndex → ChainIndex → Digest)
-        pure (high, low))) := hpair.symm.map _
-    _ =ᵈ _ := by
-      simp only [map_bind, bind_pure_comp, Functor.map_map, id_map']
-      exact evalDist_uniform_discard (A := LeafIndex × ChainIndex → Residual) _
+  exact h.trans hsecret.symm
 
 theorem evalDist_drop_randomizers {γ : Type} (X : ProbComp γ) :
     (sampleRandomizerOutputs >>= fun _ => X) =ᵈ (X) :=
@@ -130,7 +132,7 @@ theorem run_lift_hash_bind {α β : Type} (c : OracleComp HashSpec α) (next : �
 noncomputable def keyCont {β : Type} (H : PublicKey → leanXmss.Security.SecretKey → QueryCache HashSpec → ProbComp β)
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
     (p : Digest × QueryCache HashSpec) : ProbComp β :=
-  H ⟨p.1, parameter⟩ (Concrete.precomputedSecretKey parameter secret p.2) p.2
+  H ⟨p.1, parameter⟩ (Concrete.precomputedSecretKey parameter p.1 secret p.2) p.2
 
 /-- The prepared model key over a uniform table has the model's key distribution. -/
 theorem evalDist_keygen {β : Type} (H : PublicKey → leanXmss.Security.SecretKey → QueryCache HashSpec → ProbComp β) :
@@ -140,13 +142,13 @@ theorem evalDist_keygen {β : Type} (H : PublicKey → leanXmss.Security.SecretK
   have hlogged : ∀ (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest),
       ((simulateQ randomOracle (Concrete.honestKeygen parameter secret :
           OracleComp HashSpec Digest).withQueryLog).run ∅ >>= fun r =>
-        H ⟨r.1.1, parameter⟩ (Concrete.precomputedSecretKey parameter secret
+        H ⟨r.1.1, parameter⟩ (Concrete.precomputedSecretKey parameter r.1.1 secret
           (hashCacheOfLog r.1.2)) r.2) =ᵈ
       ((simulateQ randomOracle (Concrete.honestKeygen parameter secret :
           OracleComp HashSpec Digest)).run ∅ >>= keyCont H parameter secret) :=
     fun parameter secret => evalDist_logged _
       fun (res : Digest) cacheOfLog cache =>
-      H ⟨res, parameter⟩ (Concrete.precomputedSecretKey parameter secret cacheOfLog) cache
+      H ⟨res, parameter⟩ (Concrete.precomputedSecretKey parameter res secret cacheOfLog) cache
   have hleft : ∀ d : Derivations, ((simulateQ randomOracle (honestRun d).withQueryLog).run ∅ >>= fun p =>
       H (modelPublicKey d p.1) (modelSecretKey d p.1) p.2) =ᵈ
         ((simulateQ randomOracle (honestRun d)).run ∅ >>= keyCont H d.parameter d.secret) :=

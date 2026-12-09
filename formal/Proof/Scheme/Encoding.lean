@@ -53,14 +53,15 @@ theorem digestEncoding_injective : Function.Injective digestEncoding := by
   apply BitVec.eq_of_getLsbD_eq
   intro bit hbit
   have hbelow144 : bit < 144 := by simpa [digestBits] using hbit
-  let chain : ChainIndex := ⟨bit / winternitzBits, by
-    change bit / 2 < 72
+  let chain : ChainIndex := ⟨4 * (bit / 8) + (3 - bit % 8 / 2), by
+    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 72
     omega⟩
   let offsetBit := bit % winternitzBits
   have hoffsetBit : offsetBit < winternitzBits := Nat.mod_lt bit (by decide)
   have hoffset : digitOffset chain + offsetBit = bit := by
     unfold digitOffset
-    change 2 * (bit / 2) + bit % 2 = bit
+    change 8 * ((4 * (bit / 8) + (3 - bit % 8 / 2)) / 4) + 6 -
+      2 * ((4 * (bit / 8) + (3 - bit % 8 / 2)) % 4) + bit % 2 = bit
     omega
   have hextract :
       left.extractLsb' (digitOffset chain) winternitzBits =

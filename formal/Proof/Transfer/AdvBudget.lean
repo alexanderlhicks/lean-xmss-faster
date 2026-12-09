@@ -1,54 +1,53 @@
 module
 
-public import Proof.Transfer.WithHash
+public import Proof.Transfer.OnPaths
+public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.PiOnly
 public import Proof.Transfer.Linear
-public import Proof.Transfer.StaticSwap
 
 section
 
 @[expose] public section
 
 /-!
-# The statement's SUF-CMA game and leanXMSS are the hash-query forms, the hash over `π`
+# The SUF-CMA game is the two-hash form, the hashes over `π`
 
-The statement's signature schemes hash with Keccak-256 over the permutation they are given
-(`leanXmss.HashSig.OverPermutation.keccakHash`); the proofs' forms query a hash (`leanXmss.Transfer.WithHash`). With the
-model's permutation `π`, the statement's algorithms are the hash-query ones with each query
-answered by Keccak-256 over `π` (`SufCma.schemeHashOverPermutation`):
-
-* `SufCma.SchemeWithHash.overPermutation`: a hash-query scheme with its queries so answered, a
-  scheme of the statement's game, whose game is the hash-query one
-  (`SufCma.forgeryGame_overPermutation`);
-* `leanXmss.Generic.RandomPermutationModel.scheme_eq`: the statement's leanXMSS is `schemeWithHashFromSeed`
-  (`schemeWithHash` with the seed as the key) so answered, each
-  algorithm by its simulation lemma (`simulateQ_verifyWithHash`, …).
+A two-hash scheme with its hashes over `π` is a scheme of the SUF-CMA game of
+`Proof/Transfer/SufCma.lean`, whose game is the two-hash one (`forgeryGame_overPermutation`).
 -/
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer.SufCma
+namespace leanXmss.Transfer
 
-open leanXmss.Model
+open Model
 
-variable {Seed PK SK Req Resp F : Type}
+variable {R₁ R₂ K Seed PK SK Req Resp F : Type} (e₁ : DigestBytes ≃ R₁) (len : K → ℕ)
+  (rd : K → List UInt8 → R₂)
 
-/-- **A hash-query scheme over `π`**: its algorithms with each hash query answered by Keccak-256
-over `π` (`schemeHashOverPermutation`). -/
-def SchemeWithHash.overPermutation (S : SchemeWithHash Seed PK SK Req Resp F) :
-    Scheme Seed PK SK Req Resp F where
-  sampleSeed := S.sample
-  generateKeys seed := simulateQ schemeHashOverPermutation (S.keygen seed)
-  sign sk r := simulateQ schemeHashOverPermutation (S.sign sk r)
-  verify pk f := simulateQ schemeHashOverPermutation (S.verify pk f)
-  winningCondition := S.win
-
-/-- The statement's game of a hash-query scheme over `π` is its hash-query game. -/
-theorem forgeryGame_overPermutation (S : SchemeWithHash Seed PK SK Req Resp F)
+theorem forgeryGame_overPermutation (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) :
-    forgeryGame S.overPermutation main = forgeryGameWithHash S main := rfl
+    SufCma.forgeryGame (S.overPermutation e₁ len rd) main = forgeryGameWithHash e₁ len rd S main :=
+  rfl
 
-end leanXmss.Transfer.SufCma
+/-- The permutation calls of a hash query over `π`, SHAKE256 being read to `len k` bytes. -/
+def hashPermutationCost (len : K → ℕ) : List UInt8 ⊕ (List UInt8 × K) → ℕ
+  | .inl m => m.length / 136 + 1
+  | .inr (m, k) => m.length / 136 + 1 + (len k - 1) / 136
+
+theorem twoHashOverPermutation_cost (t : List UInt8 ⊕ (List UInt8 × K)) :
+    QueryCostAtMost (twoHashOverPermutation e₁ len rd t) permutationCallCost
+      (hashPermutationCost len t) := by
+  rcases t with m | ⟨m, k⟩
+  · exact isWeightBound_map _ (isWeightBound_map _ (keccak256With_cost m))
+  · exact isWeightBound_map _ (shake256With_cost m (len k))
+
+theorem simulateQ_twoHashOverPermutation_cost {β : Type} {X : OracleComp (TwoHashSpec R₁ R₂ K) β}
+    {Q : ℕ} (h : QueryCostAtMost X (hashPermutationCost len) Q) :
+    QueryCostAtMost (simulateQ (twoHashOverPermutation e₁ len rd) X) permutationCallCost Q :=
+  isWeightBound_simulateQ _ _ _ (twoHashOverPermutation_cost e₁ len rd) h
+
+end leanXmss.Transfer
 
 end
 
@@ -59,22 +58,11 @@ section
 @[expose] public section
 
 /-!
-# SUF-CMA security at the adversary's own count
+# SUF-CMA security at the adversary's own count, with two hash functions
 
-The game's `AdvantageAtMost` charges an adversary for its own calls of `π` and `π⁻¹` only: key
-generation, the signer's answers and the forgery's verification are the game's. This file moves a
-random-oracle bound of the same shape (`RomBoundAdv`: at most `q` hash calls of the adversary itself
-and at most `maxRequests` signing requests, success at most `bound q`) to the model:
-
-* the kept-key and static-swap forms of a scheme win as often as the scheme against
-  every adversary (`KeptKey.prob_romExperiment_eq`, `StaticSwap.success_eq`), so the bound passes
-  to them unchanged (`KeptKey.romBoundAdv`, `StaticSwap.romBoundAdv`);
-* `advantageAtMost_of_romBoundAdv`: the adversary, read with the Keccak-256 oracle (`embedS`), on
-  bytes (`relabelS`) and with its permutation queries answered by the indifferentiability simulator
-  (`romAdv`), is a ROM adversary with the same own calls and the same requests
-  (`romAdvOf_advHashCalls`, `romAdvOf_requestCalls`); the sponge's indifferentiability costs
-  `Q² / 2^509` for the game's total `Q` of permutation calls, which worst-case bounds on key
-  generation, the signer and the verifier bound (`forgeryGame_cost`).
+A random-oracle bound at the adversary's own count (`RomBoundAdv`) gives a bound on the advantage over
+`π` (`advantageAtMost_of_romBoundAdv`), plus the sponges' indifferentiability term `Q² / 2^509` for the
+game's permutation calls `Q`.
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -83,13 +71,13 @@ open scoped ENNReal
 
 namespace leanXmss.Transfer
 
-open leanXmss.Model
+open Model
+open SufCma (adversaryPermutationCost signingRequestCost)
 
 section Weight
 
 variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} {α : Type}
 
-/-- **A weight's bound scales.** -/
 theorem _root_.leanXmss.Model.QueryCostAtMost.mul_weight {oa : OracleComp spec α} {w : ι → ℕ} {a : ℕ} (k : ℕ)
     (h : QueryCostAtMost oa w a) : QueryCostAtMost oa (fun t ↦ k * w t) (k * a) := by
   induction oa using OracleComp.inductionOn generalizing a with
@@ -100,7 +88,6 @@ theorem _root_.leanXmss.Model.QueryCostAtMost.mul_weight {oa : OracleComp spec �
     rw [← Nat.mul_sub]
     exact ih u (h.2 u)
 
-/-- **Weight bounds through a writer simulation.** -/
 theorem isWeightBound_run_simulateQ_writer {L : Type} [EmptyCollection L] [Append L]
     [LawfulAppend L] (impl : QueryImpl spec (WriterT L (OracleComp spec'))) (w : ι → ℕ)
     (w' : ι' → ℕ) (hstep : ∀ t, QueryCostAtMost (impl t).run w' (w t))
@@ -116,20 +103,18 @@ theorem isWeightBound_run_simulateQ_writer {L : Type} [EmptyCollection L] [Appen
 
 end Weight
 
-namespace SufCma
+section SufCma
 
-variable {Seed PK SK Req Resp F : Type}
+variable {R₁ R₂ K Seed PK SK Req Resp F : Type} [SampleableType R₁] [SampleableType R₂]
 
 /-! ## The bound at the adversary's own count, in the random-oracle model -/
 
-/-- An adversary's own hash calls: a call of `H` one; a coin and a signing request nothing. -/
-def advHashCalls : World.Domain ⊕ Req → ℕ
+def advHashCalls : (ℕ ⊕ (List UInt8 ⊕ List UInt8)) ⊕ Req → ℕ
   | .inl (.inl _) => 0
   | .inl (.inr _) => 1
   | .inr _ => 0
 
-/-- An adversary's signing requests: one each. -/
-def requestCalls : World.Domain ⊕ Req → ℕ
+def requestCalls : (ℕ ⊕ (List UInt8 ⊕ List UInt8)) ⊕ Req → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
@@ -137,52 +122,37 @@ def requestCalls : World.Domain ⊕ Req → ℕ
 at most `q` hash calls and at most `maxRequests` signing requests on every path, whatever the
 answers, wins with probability at most `bound q`. Key generation, the signer's answers and the
 forgery's verification are not charged to `q`. -/
-def RomBoundAdv (S : SchemeWithHash Seed PK SK Req Resp F) (bound : ℕ → ℝ≥0∞) (maxRequests : ℕ) :
-    Prop :=
-  ∀ q (main : PK → OracleComp (World + (Req →ₒ Resp)) F),
+def RomBoundAdv (cut : K → R₂ → R₂) (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    (bound : ℕ → ℝ≥0∞) (maxRequests : ℕ) : Prop :=
+  ∀ q (main : PK → OracleComp (World R₁ R₂ + (Req →ₒ Resp)) F),
     (∀ pk, QueryCostAtMost (main pk) advHashCalls q) →
     (∀ pk, QueryCostAtMost (main pk) requestCalls maxRequests) →
-      Pr{let r ← romExperiment S main}[r.1 = true] ≤ bound q
-
-/-- **The bound passes to the kept-key scheme**, which wins as often against every adversary. -/
-theorem KeptKey.romBoundAdv {D SK' : Type} {S : SchemeWithHash Seed PK SK Req Resp F}
-    (K : KeptKey S D SK') (hK : K.Reruns) {bound : ℕ → ℝ≥0∞} {maxRequests : ℕ}
-    (h : RomBoundAdv S bound maxRequests) : RomBoundAdv K.scheme bound maxRequests := by
-  intro q main hq hr
-  rw [K.prob_romExperiment_eq hK main]
-  exact h q main hq hr
-
-/-- **The bound passes through a static swap**, whose two schemes win as often against every
-adversary. -/
-theorem StaticSwap.romBoundAdv {SK₁ SK₂ : Type} {S₁ : SchemeWithHash Seed PK SK₁ Req Resp F}
-    {S₂ : SchemeWithHash Seed PK SK₂ Req Resp F} (K : StaticSwap S₁ S₂) (P : List UInt8 → Prop)
-    [DecidablePred P] [Fintype {d // P d}] (hk₁ : ∀ seed, QueriesIn P (S₁.keygen seed))
-    (hk₂ : ∀ seed, QueriesIn P (S₂.keygen seed)) (hs₁ : ∀ sk r, QueriesIn P (S₁.sign sk r))
-    (hs₂ : ∀ seed r, QueriesIn P (S₂.sign (K.keep seed) r)) {bound : ℕ → ℝ≥0∞}
-    {maxRequests : ℕ} (h : RomBoundAdv S₁ bound maxRequests) : RomBoundAdv S₂ bound maxRequests := by
-  intro q main hq hr
-  rw [K.success_eq P hk₁ hk₂ hs₁ hs₂ main]
-  exact h q main hq hr
+      Pr{let r ← romExperiment cut S main}[r.1 = true] ≤ bound q
 
 /-! ## The adversary's calls through its readings -/
 
-/-- The adversary's own calls with the hash oracle: `H`, `π` and `π⁻¹` one each. -/
 def advCallsH : KSpecH.Domain ⊕ Req → ℕ
-  | .inl t => oracleCalls t
+  | .inl t => permCallsH t
   | .inr _ => 0
 
-/-- Its signing requests with the hash oracle. -/
 def requestCallsH : KSpecH.Domain ⊕ Req → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
-/-- The adversary's own calls on bytes. -/
 def advCallsB : KSpecB.Domain ⊕ Req → ℕ
-  | .inl t => oracleCallsB t
+  | .inl t => permCallsB t
   | .inr _ => 0
 
-/-- Its signing requests on bytes. -/
 def requestCallsB : KSpecB.Domain ⊕ Req → ℕ
+  | .inl _ => 0
+  | .inr _ => 1
+
+def advCallsM : (ℕ ⊕ ((List UInt8 ⊕ (List UInt8 × K)) ⊕ XofInput)) ⊕ Req → ℕ
+  | .inl (.inl _) => 0
+  | .inl (.inr _) => 1
+  | .inr _ => 0
+
+def requestCallsM : (ℕ ⊕ ((List UInt8 ⊕ (List UInt8 × K)) ⊕ XofInput)) ⊕ Req → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
@@ -190,7 +160,7 @@ theorem embedS_advCalls (t : RandomPermutationOracles.Domain ⊕ Req) :
     QueryCostAtMost (embedS (Resp := Resp) t) advCallsH (adversaryPermutationCost t) := by
   rcases t with (n | q) | r <;> simp only [embedS, embed, simulateQ_spec_query] <;>
     exact (isWeightBound_query _ _).mono (by
-      simp [advCallsH, oracleCalls, adversaryPermutationCost, permutationCallCost])
+      simp [advCallsH, permCallsH, adversaryPermutationCost, permutationCallCost])
 
 theorem embedS_requests (t : RandomPermutationOracles.Domain ⊕ Req) :
     QueryCostAtMost (embedS (Resp := Resp) t) requestCallsH (signingRequestCost t) := by
@@ -201,12 +171,13 @@ theorem relabelS_advCalls (t : KSpecH.Domain ⊕ Req) :
     QueryCostAtMost (relabelS (Resp := Resp) t) advCallsB (advCallsH t) := by
   rcases t with (n | m | q) | r
   · simp only [relabelS, relabel, simulateQ_spec_query]
-    exact (isWeightBound_query _ _).mono (by simp [advCallsB, oracleCallsB, advCallsH, oracleCalls])
-  · simp only [relabelS, relabel, simulateQ_spec_query]
-    exact (isWeightBound_query _ _).mono (by simp [advCallsB, oracleCallsB, advCallsH, oracleCalls])
+    exact (isWeightBound_query _ _).mono (by simp [advCallsB, permCallsB, advCallsH, permCallsH])
   · simp only [relabelS, relabel, simulateQ_map, simulateQ_spec_query]
     exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
-      simp [advCallsB, oracleCallsB, advCallsH, oracleCalls]))
+      simp [advCallsB, permCallsB, advCallsH, permCallsH]))
+  · simp only [relabelS, relabel, simulateQ_map, simulateQ_spec_query]
+    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
+      simp [advCallsB, permCallsB, advCallsH, permCallsH]))
   · simp only [relabelS]
     exact (isWeightBound_query _ _).mono (by simp [advCallsB, advCallsH])
 
@@ -215,89 +186,130 @@ theorem relabelS_requests (t : KSpecH.Domain ⊕ Req) :
   rcases t with (n | m | q) | r
   · simp only [relabelS, relabel, simulateQ_spec_query]
     exact (isWeightBound_query _ _).mono (by simp [requestCallsB, requestCallsH])
-  · simp only [relabelS, relabel, simulateQ_spec_query]
-    exact (isWeightBound_query _ _).mono (by simp [requestCallsB, requestCallsH])
+  · simp only [relabelS, relabel, simulateQ_map, simulateQ_spec_query]
+    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
+      simp [requestCallsB, requestCallsH]))
   · simp only [relabelS, relabel, simulateQ_map, simulateQ_spec_query]
     exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
       simp [requestCallsB, requestCallsH]))
   · simp only [relabelS]
     exact (isWeightBound_query _ _).mono (by simp [requestCallsB, requestCallsH])
 
-variable (e : DigestBytes ≃ BitVec 256)
+variable (e₁ : DigestBytes ≃ R₁) {nb n₂ : ℕ} (R : XofReading R₂ K 136 nb n₂)
 
-/-- The transfer's oracles read in the scheme's: a hash call is an own hash call. -/
-theorem ofKS_advHashCalls (t : KRom.Domain) :
-    QueryCostAtMost (ofKS (Req := Req) (Resp := Resp) e t) advHashCalls (romCalls t) := by
+theorem ofKS_advCallsM (t : KRom.Domain) :
+    QueryCostAtMost (ofKS (R₁ := R₁) (R₂ := R₂) (K := K) (Req := Req) (Resp := Resp) t) (advCallsM (K := K))
+      (romCalls t) := by
   rcases t with n | m
   · simp only [ofKS]
-    exact (isWeightBound_query _ _).mono (by simp [advHashCalls, romCalls])
+    exact (isWeightBound_query _ _).mono (by simp [advCallsM, romCalls])
   · simp only [ofKS]
-    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [advHashCalls, romCalls]))
+    exact (isWeightBound_query _ _).mono (by simp [advCallsM, romCalls])
 
-/-- The transfer's oracles make no signing request. -/
-theorem ofKS_requestCalls (t : KRom.Domain) :
-    QueryCostAtMost (ofKS (Req := Req) (Resp := Resp) e t) requestCalls 0 := by
+theorem ofKS_requestCallsM (t : KRom.Domain) :
+    QueryCostAtMost (ofKS (R₁ := R₁) (R₂ := R₂) (K := K) (Req := Req) (Resp := Resp) t) requestCallsM 0 := by
   rcases t with n | m
   · simp only [ofKS]
-    exact (isWeightBound_query _ _).mono (by simp [requestCalls])
+    exact (isWeightBound_query _ _).mono (by simp [requestCallsM])
   · simp only [ofKS]
-    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [requestCalls]))
+    exact (isWeightBound_query _ _).mono (by simp [requestCallsM])
 
-theorem simAdv_advHashCalls (t : KSpecB.Domain ⊕ Req) (s : SimState DigestBytes KRest KCap) :
-    QueryCostAtMost ((simAdv (Req := Req) (Resp := Resp) e t).run s) advHashCalls (advCallsB t) := by
+theorem simAdvM_advCallsM (t : KSpecB.Domain ⊕ Req) (s : SimState RateBytes KRest KCap) :
+    QueryCostAtMost ((simAdvM (R₁ := R₁) (R₂ := R₂) (K := K) (Req := Req) (Resp := Resp) t).run s)
+      advCallsM (advCallsB t) := by
   rcases t with t | r
-  · exact isWeightBound_simulateQ _ _ _ (ofKS_advHashCalls e) (isWeightBound_idealImpl t s)
+  · exact isWeightBound_simulateQ _ _ _ ofKS_advCallsM (isWeightBound_idealImpl t s)
   · show QueryCostAtMost ((fun a ↦ (a, s)) <$>
-      (liftM ((World + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
-    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [advHashCalls, advCallsB]))
+      (liftM ((Mixed R₁ R₂ K + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
+    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [advCallsM, advCallsB]))
 
-theorem simAdv_requestCalls (t : KSpecB.Domain ⊕ Req) (s : SimState DigestBytes KRest KCap) :
-    QueryCostAtMost ((simAdv (Req := Req) (Resp := Resp) e t).run s) requestCalls
-      (requestCallsB t) := by
+theorem simAdvM_requestCallsM (t : KSpecB.Domain ⊕ Req) (s : SimState RateBytes KRest KCap) :
+    QueryCostAtMost ((simAdvM (R₁ := R₁) (R₂ := R₂) (K := K) (Req := Req) (Resp := Resp) t).run s)
+      requestCallsM (requestCallsB t) := by
   rcases t with t | r
-  · exact isWeightBound_simulateQ _ (fun _ ↦ 0) _ (ofKS_requestCalls e)
+  · exact isWeightBound_simulateQ _ (fun _ ↦ 0) _ ofKS_requestCallsM
       (QueryCostAtMost.zero_weight _)
   · show QueryCostAtMost ((fun a ↦ (a, s)) <$>
-      (liftM ((World + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
+      (liftM ((Mixed R₁ R₂ K + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
     exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
-      simp [requestCalls, requestCallsB]))
+      simp [requestCallsM, requestCallsB]))
 
-/-- The statement's adversary read as a ROM adversary. -/
+theorem toNS_advHashCalls (t : (Mixed R₁ R₂ K).Domain ⊕ Req)
+    (c : Priv (List UInt8) (List UInt8) ExtBytes 136 nb n₂) :
+    QueryCostAtMost ((toNS (Req := Req) (Resp := Resp) e₁ R t).run c) advHashCalls
+      (advCallsM t) := by
+  rcases t with t | r
+  · have ht := isWeightBound_mixedToNarrow (wideSplit e₁) R t c
+    rw [narrowCalls_eq] at ht
+    show QueryCostAtMost (simulateQ (fun u ↦
+        liftM ((World R₁ R₂ + (Req →ₒ Resp)).query (.inl u)) :
+        QueryImpl (World R₁ R₂) (OracleComp (World R₁ R₂ + (Req →ₒ Resp))))
+          ((toN e₁ R t).run c)) advHashCalls (advCallsM (.inl t))
+    refine isWeightBound_simulateQ _ hashCalls advHashCalls
+      (fun u ↦ (isWeightBound_query advHashCalls (.inl u)).mono (by
+        rcases u with n | m <;> simp [advHashCalls, hashCalls])) (ht.mono ?_)
+    rcases t with n | m <;> simp [advCallsM, mixedCalls]
+  · show QueryCostAtMost ((fun a ↦ (a, c)) <$>
+      (liftM ((World R₁ R₂ + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
+    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by simp [advHashCalls, advCallsM]))
+
+theorem toNS_requestCalls (t : (Mixed R₁ R₂ K).Domain ⊕ Req)
+    (c : Priv (List UInt8) (List UInt8) ExtBytes 136 nb n₂) :
+    QueryCostAtMost ((toNS (Req := Req) (Resp := Resp) e₁ R t).run c) requestCalls
+      (requestCallsM t) := by
+  rcases t with t | r
+  · show QueryCostAtMost (simulateQ (fun u ↦
+        liftM ((World R₁ R₂ + (Req →ₒ Resp)).query (.inl u)) :
+        QueryImpl (World R₁ R₂) (OracleComp (World R₁ R₂ + (Req →ₒ Resp))))
+          ((toN e₁ R t).run c)) requestCalls 0
+    exact isWeightBound_simulateQ _ (fun _ ↦ 0) requestCalls
+      (fun u ↦ (isWeightBound_query requestCalls (.inl u)).mono (by simp [requestCalls]))
+      (QueryCostAtMost.zero_weight _)
+  · show QueryCostAtMost ((fun a ↦ (a, c)) <$>
+      (liftM ((World R₁ R₂ + (Req →ₒ Resp)).query (.inr r)) : OracleComp _ _)) _ _
+    exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
+      simp [requestCalls, requestCallsM]))
+
+/-- The statement's adversary read as a ROM adversary of the two random oracles. -/
 noncomputable def romAdvOf (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) :
-    PK → OracleComp (World + (Req →ₒ Resp)) F :=
-  romAdv e fun pk ↦ simulateQ relabelS (simulateQ embedS (main pk))
+    PK → OracleComp (World R₁ R₂ + (Req →ₒ Resp)) F :=
+  romAdv e₁ R fun pk ↦ simulateQ relabelS (simulateQ embedS (main pk))
 
-/-- **The ROM adversary makes the statement adversary's own calls.** -/
 theorem romAdvOf_advHashCalls
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (q : ℕ) (pk : PK)
     (h : QueryCostAtMost (main pk) adversaryPermutationCost q) :
-    QueryCostAtMost (romAdvOf e main pk) advHashCalls q := by
+    QueryCostAtMost (romAdvOf e₁ R main pk) advHashCalls q := by
   have h1 := isWeightBound_simulateQ _ _ _ embedS_advCalls h
   have h2 := isWeightBound_simulateQ _ _ _ relabelS_advCalls h1
-  exact isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ (simAdv_advHashCalls e) h2 _)
+  have h3 : QueryCostAtMost (mixedAdv (R₁ := R₁) (R₂ := R₂) (K := K)
+      (fun pk ↦ simulateQ relabelS (simulateQ embedS (main pk))) pk) advCallsM q :=
+    isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ simAdvM_advCallsM h2 _)
+  exact isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ (toNS_advHashCalls e₁ R) h3 _)
 
-/-- **The ROM adversary makes the statement adversary's signing requests.** -/
 theorem romAdvOf_requestCalls
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (n : ℕ) (pk : PK)
     (h : QueryCostAtMost (main pk) signingRequestCost n) :
-    QueryCostAtMost (romAdvOf e main pk) requestCalls n := by
+    QueryCostAtMost (romAdvOf e₁ R main pk) requestCalls n := by
   have h1 := isWeightBound_simulateQ _ _ _ embedS_requests h
   have h2 := isWeightBound_simulateQ _ _ _ relabelS_requests h1
-  exact isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ (simAdv_requestCalls e) h2 _)
+  have h3 : QueryCostAtMost (mixedAdv (R₁ := R₁) (R₂ := R₂) (K := K)
+      (fun pk ↦ simulateQ relabelS (simulateQ embedS (main pk))) pk) requestCallsM n :=
+    isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ simAdvM_requestCallsM h2 _)
+  exact isWeightBound_map _ (isWeightBound_run_simulateQ _ _ _ (toNS_requestCalls e₁ R) h3 _)
 
 /-! ## The game's total permutation calls -/
 
 /-- **The game's permutation calls**: key generation's, the adversary's own, its requests' and the
 verification's, from worst-case bounds on each. -/
-theorem forgeryGame_cost (scheme : Scheme Seed PK SK Req Resp F)
+theorem forgeryGame_cost (scheme : SufCma.Scheme Seed PK SK Req Resp F)
     (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) {K s V q n : ℕ}
     (hK : ∀ seed, QueryCostAtMost (scheme.generateKeys seed) permutationCallCost K)
     (hs : ∀ sk r, QueryCostAtMost (scheme.sign sk r) permutationCallCost s)
     (hV : ∀ pk f, QueryCostAtMost (scheme.verify pk f) permutationCallCost V)
-    (hq : ∀ pk, QueryCostAtMost (main pk) adversaryPermutationCost q)
-    (hn : ∀ pk, QueryCostAtMost (main pk) signingRequestCost n) :
-    QueryCostAtMost (forgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
-  unfold forgeryGame
+    (hq : ∀ pk, QueryCostAtMost (main pk) SufCma.adversaryPermutationCost q)
+    (hn : ∀ pk, QueryCostAtMost (main pk) SufCma.signingRequestCost n) :
+    QueryCostAtMost (SufCma.forgeryGame scheme main) permutationCallCost (K + (q + s * n) + V) := by
+  unfold SufCma.forgeryGame
   have h0 := isWeightBound_liftM_probComp permutationCallCost (fun _ ↦ rfl) scheme.sampleSeed
   have hrest : ∀ keys : PK × SK, QueryCostAtMost (do
       let ((forgery, log) : F × QueryLog (Req →ₒ Resp)) ←
@@ -310,68 +322,87 @@ theorem forgeryGame_cost (scheme : Scheme Seed PK SK Req Resp F)
         ((q + s * n) + V) := by
     rintro ⟨pk, sk⟩
     have hw : QueryCostAtMost (main pk)
-        (fun t ↦ adversaryPermutationCost t + s * signingRequestCost t) (q + s * n) :=
+        (fun t ↦ SufCma.adversaryPermutationCost t + s * SufCma.signingRequestCost t) (q + s * n) :=
       (hq pk).add_weight ((hn pk).mul_weight s)
     have hphase := isWeightBound_run_simulateQ_writer
       (QueryImpl.ofLift RandomPermutationOracles
         (WriterT (QueryLog (Req →ₒ Resp)) (OracleComp RandomPermutationOracles)) +
         QueryImpl.withLogging (spec := Req →ₒ Resp) (scheme.sign sk))
-      (fun t ↦ adversaryPermutationCost t + s * signingRequestCost t) permutationCallCost
+      (fun t ↦ SufCma.adversaryPermutationCost t + s * SufCma.signingRequestCost t)
+      permutationCallCost
       (fun t ↦ by
         rcases t with t | r
         · show QueryCostAtMost ((fun u ↦ (u, (∅ : QueryLog (Req →ₒ Resp)))) <$>
             (liftM (RandomPermutationOracles.query t) : OracleComp _ _)) _ _
           exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
-            simp [adversaryPermutationCost, signingRequestCost]))
+            simp [SufCma.adversaryPermutationCost, SufCma.signingRequestCost]))
         · have h := isWeightBound_map (fun u ↦ (u, [(⟨r, u⟩ : (_ : Req) × Resp)])) (hs sk r)
-          simpa [adversaryPermutationCost, signingRequestCost] using h) hw
+          simpa [SufCma.adversaryPermutationCost, SufCma.signingRequestCost] using h) hw
     exact hphase.bind fun z ↦ (hV pk z.1).bind fun _ ↦ isWeightBound_pure _ _ 0
   have := h0.bind fun seed ↦ (hK seed).bind hrest
   refine this.mono (by omega)
 
 /-! ## The end theorem -/
 
-/-- **SUF-CMA security at the adversary's own count, from the random-oracle bound.** A scheme with
-the hash a query whose ROM experiment is won with probability at most `bound q` by every adversary
-making `q` hash calls itself and `maxRequests` signing requests, and whose key generation, signer
-and verifier over `π` make at most `K`, `s` per request and `V` permutation calls on every path,
-has over `π` the advantage `bound q + Q² / 2^509` against an adversary that itself makes `q` calls
-of `π` and `π⁻¹`, where `Q = K + (q + s · maxRequests) + V` is the game's total of permutation
-calls (the sponge's indifferentiability term). -/
-theorem advantageAtMost_of_romBoundAdv (S : SchemeWithHash Seed PK SK Req Resp F)
-    {bound : ℕ → ℝ≥0∞} {maxRequests K s V : ℕ}
-    (hrom : RomBoundAdv S bound maxRequests)
-    (hK : ∀ seed, QueryCostAtMost (S.overPermutation.generateKeys seed) permutationCallCost K)
-    (hs : ∀ sk r, QueryCostAtMost (S.overPermutation.sign sk r) permutationCallCost s)
-    (hV : ∀ pk f, QueryCostAtMost (S.overPermutation.verify pk f) permutationCallCost V) :
-    AdvantageAtMost S.overPermutation maxRequests fun q ↦
-      bound q + ((K + (q + s * maxRequests) + V : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  intro q main hq hn
-  set Q := K + (q + s * maxRequests) + V with hQdef
-  have hQ : QueryCostAtMost (forgeryGame S.overPermutation main) permutationCallCost Q :=
-    forgeryGame_cost _ main hK hs hV hq hn
-  -- the game with the hash oracle, then on bytes
-  let mainH : PK → OracleComp (KSpecH + (Req →ₒ Resp)) F := fun pk ↦ simulateQ embedS (main pk)
-  let mainB : PK → OracleComp (KSpecB + (Req →ₒ Resp)) F :=
-    fun pk ↦ simulateQ relabelS (mainH pk)
-  have hQH : QueryCostAtMost (rpmGameH S mainH) permCallsH Q := by
+/-- For an adversary whose game makes at most `Q` calls of `π` and `π⁻¹` on every path, the ROM
+adversary `romAdvOf e₁ R main` wins the ROM game with probability at least the statement's minus
+`Q² / 2^509`, and its experiment makes at most `Q` hash calls. -/
+theorem forgeryGame_le_rom (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (Q : ℕ)
+    (hQ : QueryCostAtMost (SufCma.forgeryGame (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
+    Pr{let b ← runWithRandomPermutation (SufCma.forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
+        Pr{let r ← romExperiment R.cut S (romAdvOf e₁ R main)}[r.1 = true] +
+          (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 ∧
+      ∀ r ∈ support (romExperiment R.cut S (romAdvOf e₁ R main)), r.2 ≤ Q := by
+  have hQH : QueryCostAtMost (rpmGameH e₁ R.len R.rd S fun pk ↦ simulateQ embedS (main pk))
+      permCallsH Q := by
     have h := hQ
     rw [forgeryGame_overPermutation, rpmGame_eq_expand, isWeightBound_expand_iff] at h
     exact h
-  have hQB : QueryCostAtMost (rpmGameB digestBytesEquivBitVec S mainB) permCallsB Q := by
-    have h := isWeightBound_relabel hQH
-    rwa [rpmGame_relabel] at h
-  have hprob : Pr{let b ← runWithRandomPermutation (forgeryGame S.overPermutation main)}[b = true]
-      = Pr{let b ← rpmExperimentB digestBytesEquivBitVec S mainB}[b = true] := by
+  have hprob :
+      Pr{let b ← runWithRandomPermutation (SufCma.forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] =
+        Pr{let b ← rpmExperimentH e₁ R.len R.rd S fun pk ↦ simulateQ embedS (main pk)}[b = true] := by
     rw [forgeryGame_overPermutation, rpmGame_eq_expand, runK_expand]
-    exact (rpmExperiment_relabel S mainH).prEvent_eq _
-  obtain ⟨h1, -⟩ := rpm_le_romB digestBytesEquivBitVec S mainB Q Q
-    (hQB.mono_weight oracleCallsB_le_permCallsB) hQB
-  have hrom' := hrom q (romAdvOf digestBytesEquivBitVec main)
-    (fun pk ↦ romAdvOf_advHashCalls _ main q pk (hq pk))
-    (fun pk ↦ romAdvOf_requestCalls _ main maxRequests pk (hn pk))
+    rfl
   rw [hprob]
-  exact h1.trans (add_le_add hrom' le_rfl)
+  exact rpm_le_romH e₁ R S _ Q hQH
+
+/-- A ROM bound `ε q` in the experiment's hash calls gives the bound `ε Q + Q² / 2^509` for every
+adversary of the statement's game whose game makes at most `Q` calls of `π` and `π⁻¹`. -/
+theorem rpm_bound (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F) (ε : ℕ → ℝ≥0∞)
+    (hrom : ∀ (q : ℕ) (main : PK → OracleComp (World R₁ R₂ + (Req →ₒ Resp)) F),
+      (∀ r ∈ support (romExperiment R.cut S main), r.2 ≤ q) →
+        Pr{let r ← romExperiment R.cut S main}[r.1 = true] ≤ ε q)
+    (main : PK → OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) F) (Q : ℕ)
+    (hQ : QueryCostAtMost (SufCma.forgeryGame (S.overPermutation e₁ R.len R.rd) main) permutationCallCost Q) :
+    Pr{let b ← runWithRandomPermutation (SufCma.forgeryGame (S.overPermutation e₁ R.len R.rd) main)}[b = true] ≤
+      ε Q + (Q ^ 2 : ℝ≥0∞) / 2 ^ 509 := by
+  obtain ⟨h1, h2⟩ := forgeryGame_le_rom e₁ R S main Q hQ
+  exact h1.trans (add_le_add (hrom Q _ h2) le_rfl)
+
+/-- **SUF-CMA security at the adversary's own count, from the random-oracle bound.** A two-hash
+scheme whose ROM experiment is won with probability at most `bound q` by every adversary making `q`
+hash calls itself and `maxRequests` signing requests, and whose key generation, signer and verifier
+over `π` make at most `K`, `s` per request and `V` permutation calls on every path, has over `π` the
+advantage `bound q + Q² / 2^509` against an adversary that itself makes `q` calls of `π` and `π⁻¹`,
+where `Q = K + (q + s · maxRequests) + V` is the game's total of permutation calls (the sponges'
+indifferentiability term). -/
+theorem advantageAtMost_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
+    {bound : ℕ → ℝ≥0∞} {maxRequests K s V : ℕ}
+    (hrom : RomBoundAdv R.cut S bound maxRequests)
+    (hK : ∀ seed, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).generateKeys seed)
+      permutationCallCost K)
+    (hs : ∀ sk r, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).sign sk r)
+      permutationCallCost s)
+    (hV : ∀ pk f, QueryCostAtMost ((S.overPermutation e₁ R.len R.rd).verify pk f)
+      permutationCallCost V) :
+    SufCma.AdvantageAtMost (S.overPermutation e₁ R.len R.rd) maxRequests fun q ↦
+      bound q + ((K + (q + s * maxRequests) + V : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
+  intro q main hq hn
+  obtain ⟨h1, -⟩ := forgeryGame_le_rom e₁ R S main _ (forgeryGame_cost _ main hK hs hV hq hn)
+  exact h1.trans (add_le_add (hrom q (romAdvOf e₁ R main)
+    (fun pk ↦ romAdvOf_advHashCalls e₁ R main q pk (hq pk))
+    (fun pk ↦ romAdvOf_requestCalls e₁ R main maxRequests pk (hn pk))) le_rfl)
 
 end SufCma
 

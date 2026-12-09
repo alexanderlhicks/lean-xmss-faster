@@ -24,7 +24,8 @@ open OracleComp OracleSpec ENNReal
 namespace leanXmss.Security
 
 theorem hashOutputBits_eq : hashOutputBits = residualBits + digestBits := by
-  decide
+  unfold hashOutputBits residualBits digestBits
+  rfl
 
 /-- A 256-bit oracle output viewed as a residual above a digest; `truncateHash` keeps the digest. -/
 def splitHashOutput (output : HashOutput) : BitVec (residualBits + digestBits) :=

@@ -25,7 +25,7 @@ noncomputable def OutcomeChainValueRevealed (cache : QueryCache HashSpec)
   outcome.verified = true ∧
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter
+        (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root
           outcome.forgery.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness)) = some encoding ∧
       outcome.forgery.signature.chainValue chain =
@@ -39,7 +39,7 @@ noncomputable def OutcomeChainValueHasKeygenOrigin (keygenCache finalCache : Que
   outcome.verified = true ∧
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache secretKey.parameter
+        (Concrete.CacheView.encodingHash finalCache secretKey.parameter secretKey.root
           outcome.forgery.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness)) = some encoding ∧
       (((encoding chain).val = 0 ∧
@@ -177,7 +177,7 @@ theorem chain_event_afterKeygen_revealed_or_collision
         exact ⟨le_rfl, by simpa only [hleafIndex] using hne,
           by simpa only [hleafIndex] using heq⟩
       have hforgedDecode' : TargetSum.decodeDigest
-          (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+          (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
             execution.1.forgery.leafIndex
             (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
           some forgedEncoding := by

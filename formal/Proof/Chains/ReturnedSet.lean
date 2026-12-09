@@ -58,7 +58,7 @@ theorem returnedChainValueCovered_contains_returned
     (request : SignRequest) (signature : Signature) (encoding : Encoding)
     (hreturned : SigningTranscript.Returned log request signature)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash cache secretKey.parameter secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some encoding) :
     (request.leafIndex, encoding chain) ∈
       ReturnedChainValueCovered cache secretKey log chain := by

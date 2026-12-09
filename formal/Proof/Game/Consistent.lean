@@ -84,7 +84,8 @@ theorem capped_detailed_execution_keygen_eval
       evalWithAnswerFn (Concrete.CacheReplay.answerFn execution.2)
         (Concrete.honestKeygen execution.1.secretKey.parameter execution.1.secretKey.chainStart :
           OracleComp HashSpec _) =
-        execution.1.publicKey.root := by
+        execution.1.publicKey.root ∧
+      execution.1.secretKey.root = execution.1.publicKey.root := by
   unfold detailedGameWithCache detailedGameCore at hmem
   rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
   obtain ⟨⟨⟨publicKey, secretKey⟩, keyCache⟩, hkeygen, hrest⟩ := hmem
@@ -119,7 +120,7 @@ theorem capped_detailed_execution_keygen_eval
       ((simulateQ randomOracle honest).run secretCache) := by
     rw [← withQueryLog_cache_projection, support_map]
     exact ⟨(treeResult, keyCache), hroot, rfl⟩
-  refine ⟨rfl, ?_⟩
+  refine ⟨rfl, ?_, rfl⟩
   exact Concrete.CacheReplay.eval_answerFn_largerCache_eq_of_mem_support honest secretCache
     keyCache finalCache treeResult.1 hroot' hkeyCacheLe
 
@@ -132,7 +133,7 @@ theorem capped_detailed_execution_key_components_consistent
       execution.1.publicKey.root = Concrete.CacheReplay.treeNode execution.2
         execution.1.secretKey.parameter execution.1.secretKey.chainStart treeHeight
         Concrete.rootNode := by
-  obtain ⟨hparameter, heval⟩ :=
+  obtain ⟨hparameter, heval, -⟩ :=
     capped_detailed_execution_keygen_eval adversary execution hmem
   rw [Concrete.CacheReplay.eval_honestKeygen] at heval
   exact ⟨hparameter, heval.symm⟩
@@ -162,12 +163,12 @@ theorem capped_detailed_execution_consistent_of_signing
       SigningTranscript.Returned execution.1.signingLog request signature →
       ∃ encoding,
         TargetSum.decodeDigest
-          (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
-            request.leafIndex (request.message, signature.randomness)) = some encoding ∧
+          (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root request.leafIndex (request.message, signature.randomness)) = some encoding ∧
         signature = Concrete.CacheReplay.signWithEncoding execution.2 execution.1.secretKey
           request.leafIndex signature.randomness encoding) :
     ConcreteOutcomeConsistent execution.2 execution.1 :=
   ⟨capped_detailed_execution_key_consistent adversary execution hmem,
+    (capped_detailed_execution_keygen_eval adversary execution hmem).2.2,
     capped_detailed_execution_verification_consistent adversary execution hmem, hsigning⟩
 
 end leanXmss.Security

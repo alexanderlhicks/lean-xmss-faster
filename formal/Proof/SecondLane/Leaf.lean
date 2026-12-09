@@ -213,7 +213,7 @@ theorem detailed_execution_verified_leaf_cached_as
     (hgame : execution ∈ support (detailedGameWithCache Concrete.scheme adversary))
     (encoding : Encoding) (hverified : execution.1.verified = true)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some encoding) :
@@ -249,7 +249,7 @@ theorem fresh_leaf_event_afterKeygen_orientation
         SigningTranscript.Returned execution.1.signingLog request signature ∧
           request.leafIndex = execution.1.forgery.leafIndex) ∧
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+        (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
           execution.1.forgery.leafIndex
           (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
           some forgedEncoding ∧
@@ -316,7 +316,7 @@ theorem same_leaf_badEvent_is_collision
     (hsignedValid : TargetSum.Valid signedEncoding)
     (hsignature : signature = Concrete.CacheReplay.signWithEncoding cache secretKey
       request.leafIndex signature.randomness signedEncoding)
-    (hevent : Concrete.SameLeafIndexBadEventOccurs cache secretKey.parameter request.leafIndex
+    (hevent : Concrete.SameLeafIndexBadEventOccurs cache secretKey.parameter secretKey.root request.leafIndex
       request.message forgedMessage signedEncoding forgedEncoding signature forgedSignature
       hsignedValid .leaf) :
     Wots.HasLeafCollision
@@ -345,7 +345,7 @@ theorem detailed_execution_returned_signature_eq
     (hgame : execution ∈ support (detailedGameWithCache Concrete.scheme adversary))
     (request : SignRequest) (signature : Signature) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         request.leafIndex (request.message, signature.randomness)) = some encoding)
     (hreturned : SigningTranscript.Returned execution.1.signingLog request signature) :
     signature = Concrete.CacheReplay.signWithEncoding execution.2 execution.1.secretKey
@@ -387,17 +387,17 @@ theorem same_leaf_witness_afterKeygen_orientation
     (request : SignRequest) (signature : Signature)
     (signedEncoding forgedEncoding : Encoding)
     (hsignedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         request.leafIndex (request.message, signature.randomness)) = some signedEncoding)
     (hforgedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         request.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some forgedEncoding)
     (hreturned : SigningTranscript.Returned execution.1.signingLog request signature)
     (hleafIndex : request.leafIndex = execution.1.forgery.leafIndex)
     (hleafEvent : Concrete.SameLeafIndexBadEventOccurs execution.2
-      execution.1.secretKey.parameter request.leafIndex request.message
+      execution.1.secretKey.parameter execution.1.secretKey.root request.leafIndex request.message
       execution.1.forgery.message signedEncoding forgedEncoding signature
       execution.1.forgery.signature
       (TargetSum.decodeDigest_eq_some_iff.mp hsignedDecode).2 .leaf) :
@@ -410,10 +410,10 @@ theorem same_leaf_witness_afterKeygen_orientation
   have hsignature := detailed_execution_returned_signature_eq adversary execution hgame
     request signature signedEncoding hsignedDecode hreturned
   have hdecodeLeafIndex := congrArg (fun leafIndex => TargetSum.decodeDigest
-    (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter leafIndex
+    (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root leafIndex
       (execution.1.forgery.message, execution.1.forgery.signature.randomness))) hleafIndex
   have hforgedDecode' : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some forgedEncoding := hdecodeLeafIndex.symm.trans hforgedDecode

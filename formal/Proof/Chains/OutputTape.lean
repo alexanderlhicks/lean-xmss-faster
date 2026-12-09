@@ -247,15 +247,15 @@ theorem outputGlobalChainTrajectoryMaterial_support_as_actual
 theorem outputGlobalChainTrajectoryMaterial_seedsMatch
     (parameter : PublicParameter) (material : GlobalChainTrajectoryMaterial)
     (hmaterial : material ∈ support
-      (outputGlobalChainTrajectoryMaterial parameter)) :
+      (outputGlobalChainTrajectoryMaterial parameter)) (root : Digest) :
     GlobalChainTableSeedsMatch
-      (startSecretKey parameter material.1)
+      (startSecretKey parameter root material.1)
       (globalChainTrajectoryMaterialTable material) := by
   have hactual := outputGlobalChainTrajectoryMaterial_support_as_actual
     parameter material hmaterial
   have htable := Concrete.allChainTrajectoriesFromCache_globalTable_eq
     parameter material.1 material.2 material.2.2 hactual le_rfl
-    (startSecretKey parameter material.1) rfl (startSecretKey_keyChainStart _ _)
+    (startSecretKey parameter root material.1) rfl (startSecretKey_keyChainStart _ _ _)
   intro key chain
   rw [globalChainTrajectoryMaterialTable, htable]
   simp [globalKeygenChainValueTable, keygenChainValueTable]
@@ -269,7 +269,7 @@ theorem Concrete.allChainTrajectoriesFromCache_edgesMatch
       (globalChainValueTableOfTrajectories result.1) := by
   have htable := Concrete.allChainTrajectoriesFromCache_globalTable_eq
     parameter start result result.2 hresult le_rfl
-    (startSecretKey parameter start) rfl (startSecretKey_keyChainStart _ _)
+    (startSecretKey parameter 0 start) rfl (startSecretKey_keyChainStart _ _ _)
   rw [htable]
   rintro ⟨chain, key, step⟩
   have hwarm := Concrete.allChainTrajectoriesFromCache_chainsWarm parameter start ∅ result hresult
@@ -293,7 +293,7 @@ theorem Concrete.allChainTrajectoriesFromCache_edgesMatch
           step.val _ step.isLt
       _ = globalChainTableEdgeTarget
           (globalKeygenChainValueTable result.2
-            (startSecretKey parameter start))
+            (startSecretKey parameter 0 start))
           (chain, key, step) := by
         simp only [globalChainTableEdgeTarget, globalKeygenChainValueTable, keygenChainValueTable,
           startSecretKey_keyChainStart, startSecretKey_parameter, chainStepNextDigit, Wots.walk,

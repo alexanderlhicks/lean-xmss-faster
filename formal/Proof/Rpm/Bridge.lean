@@ -1,6 +1,7 @@
 module
 
 public import Proof.Rom.Security
+public import Proof.Rpm.Cost
 
 section
 
@@ -9,13 +10,13 @@ section
 /-!
 # leanXMSS in the random-permutation model
 
-The ROM theorem at the adversary's own count (`Bridge.leanXmss_security`: at most `q` hash
-calls of the adversary itself and `lifetime` signing requests, success at most
-`Bridge.romAdversaryBound q`) is `leanXmss.Transfer.SufCma.RomBoundAdv` for the hash-query scheme
-(`romBoundAdv`), passes to the crate's key, the seed `S_0` kept (`romBoundAdvFromSeed`), and moves
-to the random-permutation model by `leanXmss.Transfer.SufCma.advantageAtMost_of_romBoundAdv`, which
-adds the sponge's indifferentiability term `Q² / 2^509` for the game's worst-case permutation calls
-`Q` (key generation, the signer and the verifier's from `leanXmss.Generic.Cost`).
+The ROM theorem at the adversary's own count (`Bridge.leanXmss_security`: at most `q` calls of
+either hash by the adversary itself and `lifetime` signing requests, success at most
+`Bridge.romAdversaryBound q`) is `leanXmss.Transfer.RomBoundAdv` for the hash-query scheme
+(`romBoundAdv`), and moves to the random-permutation model by
+`leanXmss.Transfer.advantageAtMost_of_romBoundAdv`, which adds the sponges' indifferentiability term
+`Q² / 2^509` for the game's worst-case permutation calls `Q` (key generation, the signer and the
+verifier's from `leanXmss.Generic.Cost`).
 -/
 open OracleComp OracleSpec ENNReal leanXmss.Model leanXmss.Transfer leanXmss.Transfer.SufCma
 
@@ -23,19 +24,6 @@ namespace leanXmss.Security
 
 /- A weight bound of a concrete game must not be unfolded: it recurses through the whole game. -/
 attribute [local irreducible] leanXmss.Model.QueryCostAtMost
-
-/-- The leanXMSS ROM experiment is the generic one. -/
-theorem experiment_eq_romExperiment
-    (main : leanXmss.HashSig.PublicKey →
-      OracleComp (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec) leanXmss.Generic.Forgery) :
-    leanXmss.Generic.Security.experiment ⟨main⟩ = romExperiment
-        leanXmss.Generic.RandomPermutationModel.schemeWithHash main := by
-  have h : leanXmss.Generic.Security.countedOracle = countedImpl := by
-    unfold leanXmss.Generic.Security.countedOracle countedImpl
-    congr 1
-  unfold leanXmss.Generic.Security.experiment romExperiment
-  rw [h]
-  rfl
 
 /-- A bound on a `0/1` weight is a bound on the number of queries it counts. -/
 theorem isQueryBoundP_of_costAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type}
@@ -57,40 +45,14 @@ theorem isQueryBoundP_of_costAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {�
       exact hk
 
 /-- **The ROM theorem at the adversary's own count, in the form of
-`leanXmss.Transfer.SufCma.RomBoundAdv`.** -/
-theorem romBoundAdv : RomBoundAdv leanXmss.Generic.RandomPermutationModel.schemeWithHash
-    Bridge.romAdversaryBound leanXmss.Generic.lifetime := by
+`leanXmss.Transfer.RomBoundAdv`.** -/
+theorem romBoundAdv :
+    RomBoundAdv leanXmss.Generic.xofReadingOf.cut
+      leanXmss.Generic.RandomPermutationModel.schemeWithHash Bridge.romAdversaryBound
+      leanXmss.Generic.lifetime := by
   intro q main hq _
-  rw [← experiment_eq_romExperiment]
   exact Bridge.leanXmss_security q ⟨main⟩
     (fun pk ↦ isQueryBoundP_of_costAtMost _ advHashCalls (by rintro ((_ | _) | _) <;> rfl) (hq pk))
-
-/-- leanXMSS's signer derives `S` again from the kept seed `S_0`: in the random-oracle model, after
-key generation's derivation of `S` and `P`, a cache hit that returns them. -/
-theorem keptKey_reruns : leanXmss.Generic.RandomPermutationModel.keptKey.Reruns := by
-  intro seed c z hz c' hc'
-  simp only [leanXmss.Generic.RandomPermutationModel.keptKey,
-    leanXmss.Generic.KeyGenerationAndSigning.deriveSchemeSeedKey] at hz
-  rw [liftM_bind, romRun_bind, mem_support_bind_iff] at hz
-  obtain ⟨w, hw, hz⟩ := hz
-  have hle : w.2 ≤ z.2 := le_of_mem_support_run _ _ hz
-  have hkey : z.1 = ⟨w.1, z.1.parameter⟩ := by
-    have h := (mem_support_liftM_world _ _).mp (KeptKey.fst_mem_support_romRun' hz)
-    simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at h
-    obtain ⟨parameter, -, h⟩ := h
-    rw [h]
-  simp only [leanXmss.Generic.RandomPermutationModel.keptKey,
-    leanXmss.Generic.KeyGenerationAndSigning.rederiveSchemeSeedKey, liftM_bind, romRun_bind,
-    run_rerun _ (noCoins_liftM _) c hw c' (le_trans hle hc'), pure_bind]
-  rw [← hkey]
-  rfl
-
-/-- The ROM theorem at the adversary's own count for the crate's secret key, the seed `S_0` and the
-public parameter, whose signer derives `S` again at each signature: those calls hit the random
-oracle's cache (`leanXmss.Transfer.SufCma.KeptKey`). -/
-theorem romBoundAdvFromSeed : RomBoundAdv leanXmss.Generic.RandomPermutationModel.schemeWithHashFromSeed
-    Bridge.romAdversaryBound leanXmss.Generic.lifetime :=
-  leanXmss.Generic.RandomPermutationModel.keptKey.romBoundAdv keptKey_reruns romBoundAdv
 
 open leanXmss.Generic.Cost.KeyGenerationAndSigning leanXmss.Generic.Cost.Verification in
 /-- **The bound in the random-permutation model** at the adversary's own `q` calls of `π` and `π⁻¹`
@@ -111,8 +73,9 @@ theorem leanXmss_rpm_security :
     AdvantageAtMost leanXmss.Generic.RandomPermutationModel.sufCmaScheme leanXmss.Generic.lifetime
       rpmBound := by
   apply leanXmss.Generic.RandomPermutationModel.advantageAtMost_of_overPermutation
-  exact advantageAtMost_of_romBoundAdv
-    leanXmss.Generic.RandomPermutationModel.schemeWithHashFromSeed romBoundAdvFromSeed
+  exact advantageAtMost_of_romBoundAdv leanXmss.Generic.keccakReading
+    leanXmss.Generic.xofReadingOf
+    leanXmss.Generic.RandomPermutationModel.schemeWithHash romBoundAdv
     (fun seed ↦ leanXmss.Generic.RandomPermutationModel.scheme_eq ▸
       leanXmss.Generic.Cost.sufCmaScheme_generateKeys_cost seed)
     (fun sk r ↦ leanXmss.Generic.RandomPermutationModel.scheme_eq ▸

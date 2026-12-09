@@ -4,12 +4,13 @@
     python3 evm/gen.py                 writes src/LeanXmss.sol and test/LeanXmss.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
-The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 18 bytes, zero-padded to 32 in
-every hash input; one tree of height 32 over WOTS+C one-time keys of 72 chains of length 4 whose digits sum to 147;
-messages of 36 bytes, signatures of 1,894 bytes. Every key and signature here is made and checked by xmss.py, run
-with pycryptodome's Keccak-256 in place of its pure-Python sponge. The keys are pruned (xmss.keygen_range: the
-reference signer's key over a range of leaf indices, the subtrees outside replaced by surrogate nodes): a verifier
-does not depend on the range, and the specification's key, over every leaf index, hashes 2^32 one-time keys.
+The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 18 bytes; every tweakable hash
+is Keccak-256(P || ADRSc || payload) truncated to 18 bytes, ADRSc FIPS 205's 22-byte compressed address; one tree of
+height 32 over WOTS+C one-time keys of 72 chains of length 4 whose digits sum to 147; messages of 36 bytes, signatures
+of 1,894 bytes. Every key and signature here is made and checked by xmss.py, run with pycryptodome's Keccak-256 and
+hashlib's SHAKE256 in place of its pure-Python sponge. The keys are pruned (xmss.keygen_range: the reference
+signer's key over a range of leaf indices, the subtrees outside replaced by surrogate nodes): a verifier does not
+depend on the range, and the specification's key, over every leaf index, hashes 2^32 one-time keys.
 
 src/LeanXmss.sol is the verifier, `verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig)`, in inline
 assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its code). The
@@ -28,9 +29,10 @@ the leaf indices 0 to 1023, the other over the last 1,024, below 2^32), logs the
 that tampered calls are rejected: a bit of every byte of the signature, every bit of its leaf index, every bit of
 the key and of the message (a bit of the low bytes of the key or of m1 reverts), other lengths, another offset, a
 call cut short; signatures whose digest has digits of sum one below and one above the target, which only the sum
-check rejects; and the valid signature against a key whose root differs in one bit, a bit in each of its bytes (a
-signature does not depend on the root: only the comparison with the root rejects it). It also checks the
-verifier's sum of the digits against a plain sum, on edge patterns.
+check rejects; and the valid signature against a key whose root differs in one bit, a bit in each of its bytes (the
+root enters the digest, so the sum check rejects these too; a bit of a sibling of the path, above, is rejected only
+by the comparison with the root). It also checks the verifier's sum of the digits against a plain sum, on edge
+patterns.
 
 The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500): it
 depends on the signature only through its digits (the target sum fixes the number of chain steps, not the tests
@@ -65,19 +67,25 @@ def counted(data):
     return K(data)
 
 
-# xmss.py's sponge, fast: its functions look the name up at every call
+# xmss.py's sponges, fast: its functions look the names up at every call
 xmss.keccak256 = counted
+xmss.shake256 = lambda data, length: hashlib.shake_256(data).digest(length)
 
-N, V, W, T, H, PAD, SIG = xmss.N, xmss.V, xmss.W, xmss.T, xmss.H, xmss.PAD, xmss.SIG
+N, V, W, T, H, SIG = xmss.N, xmss.V, xmss.W, xmss.T, xmss.H, xmss.SIG
 assert (N, V, W, T, H, xmss.MSG_LEN, SIG) == (scheme.N, scheme.CHAINS, scheme.CHAIN_LENGTH, scheme.TARGET_SUM,
                                                scheme.H, scheme.MESSAGE, scheme.SIZE)
 DB = W.bit_length() - 1             # bits of a digit
 PER = 8 // DB                       # digits per byte
-assert W == 1 << DB and V * DB == 8 * N and PAD == 32 and 32 < xmss.MSG_LEN <= 64
+assert W == 1 << DB and V * DB == 8 * N and 32 < xmss.MSG_LEN <= 64
 TAIL = xmss.MSG_LEN - 32           # 4: the bytes of the message in m1
 
 SIG_AT = scheme.CALLDATA_HEAD       # 0xc4: the signature in the calldata, where the ABI encoder puts it
 MASK = ((1 << 8 * N) - 1) << (256 - 8 * N)          # the 18 bytes of a value at the start of its word
+
+
+def digit(d, i):
+    """Digit i of the word d, as xmss.digits reads the digest: two bits, the most significant digit of a byte first."""
+    return (d >> (256 - DB * (i + 1))) & (W - 1)
 
 
 def ones(lane, count, at=0):
@@ -109,8 +117,8 @@ def digit_sum():
 
 
 def plain_sum(d):
-    """The sum of the digits of the first 8 N bytes of `d`, one by one, as xmss.digits reads them."""
-    return sum(xmss.digits(d.to_bytes(32, "big")[:N]))
+    """The sum of the V digits of `d`, one by one, as xmss.digits reads them."""
+    return sum(digit(d, i) for i in range(V))
 
 
 def digit_patterns():
@@ -128,163 +136,147 @@ def digit_patterns():
         yield int.from_bytes(K(b"digits" + i.to_bytes(4, "big")), "big")
 
 
-def places():
-    """The Yul expression of Q from `le` (le4(e) at the top of a word) and the same in Python: byte k of Q, from
-    the top, is 0x30 + 0x20 (bit k of e), the place of the value at level k + 1 of the path. x, the 4 bytes of `le`
-    as a number, has byte g of e at bits 24 - 8g; one multiplication puts copies of x 56 bits apart and the mask keeps
-    byte g in the low byte of region g, the bits 192 - 64g to 255 - 64g; a second fills the region with it (no
-    region overflows); the mask 0x0102040810204080 keeps in its byte j, from the bottom, bit 7 - j of byte g, which
-    is bit 8g + 7 - j = k of e; adding 0x7f to each byte (no carry) moves it to the byte's top bit, the shift by 2
-    to 0x20, which is added to 0x30 (no carry)."""
+def places(left, right):
+    """The Yul expression of Q from `e` (the leaf index, a number below 2^32) and the same in Python: byte k of Q
+    from the bottom, `byte(31 - k, Q)`, is `left` + (right - left) (bit k of e), the place of the value at level
+    k + 1 of the path. One multiplication puts copies of e 56 bits apart (they do not overlap) and the mask keeps
+    byte g of e in the low byte of region g, the bits 64g to 64g + 63; a second fills the region with it (no region
+    overflows); the mask 0x8040201008040201 keeps in its byte r, from the bottom, bit r of byte g, which is bit
+    8g + r = k of e; adding 0x7f to each byte (no carry) moves it to the byte's top bit, the shift by 7 to its
+    bottom bit, the product by right - left (no carry) makes it 0 or right - left, to which `left` is added (no
+    carry)."""
     word = (1 << 256) - 1
-    spread, regions = sum(1 << (168 - 56 * g) for g in range(4)), sum(0xff << (192 - 64 * g) for g in range(4))
-    fill, select = 0x0101010101010101, int("0102040810204080" * 4, 16)
-    b7f, b80, b30 = int("7f" * 32, 16), int("80" * 32, 16), int("30" * 32, 16)
-    expr = ("add(shr(2, and(add(and(mul(and(mul(shr(224, le), %#x), %#x), %#x), %#x), %#x), %#x)), %#x)"
-            % (spread, regions, fill, select, b7f, b80, b30))
+    spread, regions = sum(1 << (56 * g) for g in range(4)), sum(0xff << (64 * g) for g in range(4))
+    fill, select = 0x0101010101010101, int("8040201008040201" * 4, 16)
+    b7f, b80, base = int("7f" * 32, 16), int("80" * 32, 16), int("%02x" % left * 32, 16)
+    assert 0 < right - left and right < 256
+    expr = ("add(mul(shr(7, and(add(and(mul(and(mul(e, %#x), %#x), %#x), %#x), %#x), %#x)), %#x), %#x)"
+            % (spread, regions, fill, select, b7f, b80, right - left, base))
 
-    def py(le):
-        x = (((le >> 224) * spread) & word & regions) * fill & word & select
-        return (((x + b7f) & word & b80) >> 2) + b30
+    def py(e):
+        x = ((e * spread) & word & regions) * fill & word & select
+        return ((((x + b7f) & word & b80) >> 7) * (right - left) + base) & word
     return expr, py
 
 
-def halve():
-    """The Yul expression of le4(x >> 1) from `l`, le4(x) at the top of a word, and the same in Python: each byte
-    shifted down by one, its top bit taken from the bottom bit of the byte after it (the next more significant)."""
-    m7f, m80 = 0x7f7f7f7f << 224, 0x80808080 << 224
-    word = (1 << 256) - 1
-    return ("or(and(shr(1, l), %#x), and(shl(15, l), %#x))" % (m7f, m80),
-            lambda l: ((l >> 1) & m7f) | ((l << 15) & word & m80))
+def address_word(typ, keypair=0, word2=0, word3=0):
+    """xmss.adrs as the top 22 bytes of a word."""
+    return int.from_bytes(xmss.adrs(typ, keypair, word2, word3), "big") << 80
 
 
 def verifier_source():
     """The Solidity source of the verifier: inline assembly, loops unrolled.
 
-    Memory: every hash input is pad(P) | ADRS | payload, so P (the word of the calldata, its low bytes zero) stays
-    at 0x00, the 16-byte address at 0x20 and the payload from 0x30, in words: a chain step hashes P, its address,
-    the value at 0x30 and the chain index at 0x50 (16 bytes, the index in the first), 0x60 bytes; a node two words,
-    at 0x30 and 0x50, 0x70 bytes; a one-time key its 72 chain ends, at 0x30 + 32 i, 0x930 bytes; the digest the
-    36-byte message, m0 at 0x30 and m1 at 0x50, and R after it, at 0x54, 0x74 bytes.
+    Memory: every tweakable hash input is P | ADRSc | payload, P (18 bytes) at 0x00, the 22-byte address at 0x12
+    and the payload from 0x28: a chain step hashes 0x3a bytes (one value), a node 0x4c (two). P is the word of the
+    calldata, its low bytes zero, stored at 0. An address is written whole as the top 22 bytes of a word at 0x12,
+    whose 10 low bytes fall on the payload's first bytes: it is written before its payload. Its fields (xmss.adrs,
+    big-endian) are the type at bits 176 to 183, the key pair at 144 to 175, word 2 at 112 to 143 and word 3 at 80
+    to 111; the layer and the tree are zero. A chain's index is its word 2, set by `mstore8` at 0x23, and a step
+    its word 3, set by `mstore8` at 0x27: the address of the chains, (CHAIN, e) with zero words, is written once,
+    and nothing else writes the bytes 0x20 to 0x27 before the path.
 
-    A value of 18 bytes is padded with 14 zero bytes. A hash is masked to its 18 bytes and stored as a word; a value
-    of the calldata (R, a chain value, a sibling) is copied, 18 bytes, to a place whose padding is already zero:
-    memory not written before, or the words at 0x30 and 0x50, whose bytes 18 to 31 are written only by masked words
-    and by `mstore(0x40, 0)` (the address, a word at 0x20, writes zeros at 0x30 to 0x3f). An address is written
-    before the payload's first word, which writes over the 16 bytes after it; the step of a chain, the only byte of
-    its address that changes, by `mstore8` at 0x27. Its fields are le4(lo) at the top 4 bytes, le3(hi) (here the
-    level of a node, or 0) at bits 200 to 223, the type plus 32 times the step at bits 192 to 199. `le`, le4(e) at
-    the top of a word, is the first word of the signature masked to its 4 bytes.
+    A hash value stays a 32-byte word whose first 18 bytes count: `mstore(0x28, h)` puts it where the next hash
+    reads it (the 14 bytes after it are past the hashed length), so no value is shifted or masked. A value of the
+    calldata (a chain value) is loaded as a word, its 14 bytes after it the next bytes of the signature, which
+    no hash reads either.
 
-    The digest: P, the address (MESSAGE, e), m0 at 0x30, m1 at 0x50, R at 0x54. The padding of R is the 28 low
-    bytes of m1 after it, zero, and 4 bytes not written before. (R at 0x54 to 0x65 is left after the digest; a chain
-    step reads up to 0x5f, which `mstore(0x40, 0)` clears, and the end of chain 1, a masked word at 0x50, writes
-    over the rest before the one-time key and the path read it.) Its digits are the first 144 bits of the
-    Keccak-256 output, 4 per byte, little-endian in the byte; their sum is taken in lanes over the whole code
-    (`digit_sum`), which the test checks against a plain sum.
+    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x12, 0x24, 0x36, 0x52 and 0x76, 0x7a bytes: R
+    (a word of the signature), P and the root are words written in that order, each over the tail of the one
+    before, then FRAME (28 bytes, a constant word), m0 at 0x52 over the frame's 4 zero bytes, and m1 with e after
+    its 4 bytes, one word at 0x72. Its digits are the first 144 bits of the Keccak-256 output, 4 per byte, the most
+    significant first in the byte; their sum is taken in lanes over the whole code (`digit_sum`), which the test
+    checks against a plain sum. P is then written back at 0, over R.
 
-    The chains: the address (CHAIN, e) is written once and the bytes 0x40 to 0x5f cleared, so the index of a chain
-    is one `mstore8` at 0x50. The digit of chain i is two bits of the digest, tested one at a time with a constant,
-    in words where a set bit sends the test to its `if` or `default` (solc jumps to the code a test selects when its
-    value is not zero, after an `iszero` when the code is a `case 0`): n3 = ~(d & (d >> 1)) has the low bit of a
-    digit clear iff the digit is 3 (the commonest, 44%), whose chain copies its value as its end after one test;
-    another chain copies its value to 0x30, tests the high bit of the digit in nd = ~d (a digit of 0 or 1 runs the
-    step 1, the test of the low bit before it the step 0), and runs the last step, 2, which gives the end: 1.85 tests
-    per chain on average, the digits weighted by their law in a codeword. The ends are stored at 0x30 + 32 i, the
-    input of the one-time key; those of chains 0 and 1 fall on the payload of a chain step, so they are computed
-    last, kept on the stack and stored after the chains, with the address (LEAF, e) at 0x20.
+    The one-time key's input, P | ADRSc(WOTS_PK, e) | the 72 chain ends, is a buffer at LEAF (after the scratch
+    space up to 0x5f; the digest input reaches into it, but the buffer is written after the digest): P, then its
+    address as a word at LEAF + 0x12, then the ends as words at LEAF + 0x28 + 18 i, in the order of i, each over
+    the tail of the one before (the last one's tail is past the hashed length).
 
-    The path: at level z (1 to 32) the value goes to 0x30 or 0x50, byte z - 1 of Q (`places`: 0x30 + 0x20 times
-    bit z - 1 of e), and the sibling to the other place (the place xor 0x60); the address (NODE, z, e >> z) is
-    le4(e >> z) at the top of a word, or-ed with the constant of the level. le4(e >> (8k + r)) is le4(e >> r) shifted
-    left k bytes: the eight le4(e >> r) (`halve`, from le) are stored as words at TABLES + 64 r, over the ends of the
-    one-time key, which are no longer needed, so that `mload(TABLES + 64 r + k)` reads it, its low bytes zero: the 3
-    bytes after each word, which k up to 3 reads, are padding of an end, zero.
+    The chains: the digit of chain i is two bits of the digest, tested one at a time with a constant, in words
+    where a set bit sends the test to its `if` or `default`: n3 = ~(d & (d >> 1)) has the low bit of a digit clear
+    iff the digit is 3 (the commonest, 44%), whose chain stores its value as its end after one test; another chain
+    writes its index and its value to the payload, tests the high bit of the digit in nd = ~d (a digit of 0 or 1
+    runs the step 1, the test of the low bit before it the step 0), and runs the last step, 2, whose hash is its
+    end: 1.85 tests per chain on average, the digits weighted by their law in a codeword (their entropy is 1.83
+    bits). A step writes its byte of the address, hashes and stores the hash at 0x28.
 
-    The 14 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: the computed
-    root, masked, is compared with the whole word root, P is hashed as it is, its low bytes as its padding, and m1
-    as it is, its low bytes as the padding of R."""
-    MSG, CHAIN, LEAF, NODE = xmss.MESSAGE, xmss.CHAIN, xmss.LEAF, xmss.NODE
-    VALUE, SECOND, STEP, PAIR = 0x30, 0x50, 0x60, 0x70      # the payload's words; the bytes of a step, of a node
-    RAND, DIGEST = SECOND + TAIL, SECOND + TAIL + PAD       # R in the digest's input; the bytes of the digest
-    END = lambda i: VALUE + 32 * i                          # the end of chain i in the one-time key's input
-    LEAF_LEN = END(V)
-    TABLES = END(2) + N                                     # le4(e >> r) at TABLES + 64 r, r < 8
-    assert END(2) >= PAIR and LEAF_LEN == PAD + 16 + PAD * V and W == 4 and PER == 4
-    assert DIGEST == PAD + 16 + xmss.MSG_LEN + PAD and RAND + N <= PAIR    # R in the word at 0x50, its padding after
-    for r in range(8):                                      # the 3 bytes after each table are padding of an end
-        assert all(N <= (TABLES + 64 * r + 32 + t - VALUE) % 32 for t in range(3)) and TABLES + 64 * r + 35 <= LEAF_LEN
-    assert max(CHAIN + 32 * (W - 2), LEAF, NODE, MSG) < 256 and H == 32 and V <= 256
-    at_r, at_v, at_path = SIG_AT + 4, SIG_AT + 4 + N, SIG_AT + 4 + N + N * V
+    The path: at level z (1 to 32) the address (TREE, 0, z, e >> z) is written first, the constant of the level
+    or-ed with e << (80 - z), whose bits below z fall on the payload; then the value goes to 0x28 or 0x3a, byte
+    32 - z of Q (`places`: 0x28 + 0x12 times bit z - 1 of e), and the sibling, 18 bytes copied from the calldata,
+    to the other place (the place xor 0x12): on the right it overwrites the tail of the value, on the left the
+    value's tail is past the hashed length.
+
+    The 14 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: none enters a
+    hash (those of P and the root are written over by the next field of the digest, m1's by e and past the hashed
+    length, P's at 0 by an address) and the computed root, masked, is compared with the whole word root."""
+    AD, PL = N, N + 22                                      # the address and the payload
+    SECOND = PL + N                                         # the payload's second value
+    STEP, PAIR = PL + N, PL + 2 * N                         # the bytes hashed by a chain step, by a node
+    CHAIN_AT, STEP_AT = AD + 17, AD + 21                    # the low bytes of word 2 and word 3
+    LEAF = 0x60                                             # the one-time key's input
+    END = lambda i: LEAF + PL + N * i                       # the end of chain i in it
+    LEAF_LEN = PL + N * V
+    FRAME = xmss.FRAME
+    M_AT = 3 * N + len(FRAME)                               # the message in the digest input
+    DIGEST = M_AT + xmss.MSG_LEN + 4
+    assert AD + 32 > PL and LEAF >= PAIR - N + 32 and LEAF >= PL + 32 and W == 4 and PER == 4 and V <= 256
+    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 4 and DIGEST == 122 and H == 32
+    assert max(xmss.CHAIN, xmss.WOTS_PK, xmss.TREE) < 256
+    at_e, at_r, at_v, at_path = SIG_AT, SIG_AT + 4, SIG_AT + 4 + N, SIG_AT + 4 + N + N * V
     assert at_path + N * H == SIG_AT + SIG
     fail = "{ mstore(0, 0) return(0, 32) }"
+    samples = (0, 1, 677, 0x12345678, 0x9abcdef0, 2**31 + 5, 2**32 - 1, 2**32 - 1024 + 345)
+    word = (1 << 256) - 1
+    for e in samples:
+        assert address_word(xmss.CHAIN, e) == e << 144
+        assert address_word(xmss.WOTS_PK, e) == xmss.WOTS_PK << 176 | e << 144
+        for i in (0, 1, V - 1):
+            for j in range(W - 1):
+                assert address_word(xmss.CHAIN, e, i, j) == e << 144 | i << 112 | j << 80
 
     def hashed(length):
-        return "and(keccak256(0, %#x), %#x)" % (length, MASK)
+        return "keccak256(0, %#x)" % length
 
     def step(j):
-        return "mstore8(0x27, %d) mstore(%#x, %s)" % (CHAIN + 32 * j, VALUE, hashed(STEP))
+        return "mstore8(%#x, %d) mstore(%#x, %s)" % (STEP_AT, j, PL, hashed(STEP))
 
-    def chain_code(i, store, copy):
-        """Chain i; `store(expr)` stores its end, `copy` stores its value as its end."""
-        low = 1 << (256 - 8 * (i // PER + 1) + DB * (i % PER))     # the low bit of digit i in the digest
-        return f"""            switch and(n3, {low:#x})
-            case 0 {{ {copy} }}
+    def chain_code(i):
+        lo = 1 << (256 - DB * (i + 1))                      # the low bit of digit i in the digest
+        assert all(digit(lo, k) == (k == i) for k in range(V))
+        index = "" if i == 0 else "mstore8(%#x, %d) " % (CHAIN_AT, i)
+        return f"""            switch and(n3, {lo:#x})
+            case 0 {{ mstore({END(i):#x}, calldataload({at_v + N * i:#x})) }}
             default {{
-                mstore8({SECOND:#x}, {i})
-                calldatacopy({VALUE:#x}, {at_v + N * i:#x}, {N})
-                if and(nd, {low << 1:#x}) {{
-                    if and(nd, {low:#x}) {{ {step(0)} }}
+                {index}mstore({PL:#x}, calldataload({at_v + N * i:#x}))
+                if and(nd, {lo << 1:#x}) {{
+                    if and(nd, {lo:#x}) {{ {step(0)} }}
                     {step(1)}
                 }}
-                mstore8(0x27, {CHAIN + 32 * (W - 2)}) {store(hashed(STEP))}
+                mstore8({STEP_AT:#x}, {W - 2}) mstore({END(i):#x}, {hashed(STEP)})
             }}
 """
-
-    chains = "".join(chain_code(i, lambda x, i=i: "mstore(%#x, %s)" % (END(i), x),
-                                "calldatacopy(%#x, %#x, %d)" % (END(i), at_v + N * i, N)) for i in range(2, V))
-    for i in (1, 0):
-        chains += chain_code(i, lambda x, i=i: "end%d := %s" % (i, x),
-                             "end%d := and(calldataload(%#x), %#x)" % (i, at_v + N * i, MASK))
+    chains = "".join(chain_code(i) for i in range(V))
 
     fold, total, py = digit_sum()
     fold = ("\n" + " " * 16).join(fold)
     assert all(py(x) == plain_sum(x) for x in digit_patterns())
 
-    q_expr, q_py = places()
-    half, half_py = halve()
-    samples = (0, 1, 677, 0x12345678, 0x9abcdef0, 2**31 + 5, 2**32 - 1, 2**32 - 1024 + 345)
-    for e in samples:
-        le = int.from_bytes(xmss.le(4, e), "big") << 224
-        assert all((q_py(le) >> (248 - 8 * k)) & 255 == VALUE + (SECOND - VALUE) * (e >> k & 1) for k in range(H))
-        l = le
-        for r in range(8):
-            assert l == int.from_bytes(xmss.le(4, e >> r), "big") << 224
-            l = half_py(l)
-    tables = "".join(f"""            l := {half}
-            mstore({TABLES + 64 * r:#x}, l)
-""" for r in range(1, 8))
-
+    q_expr, q_py = places(PL, SECOND)
     levels = ""
     for z in range(1, H + 1):
-        k, r = divmod(z, 8)
-        level = (z << 216) | (NODE << 192)
-        for e in samples:           # the address the level writes, the table read as the verifier reads it
-            table = (int.from_bytes(xmss.le(4, e >> r), "big") << (224 + 8 * k)) & ((1 << 256) - 1)
-            assert (table | level).to_bytes(32, "big")[:16] == xmss.adrs(NODE, z, e >> z)
-        address = "%#x" % level if z == H else "or(mload(%#x), %#x)" % (TABLES + 64 * r + k, level)
-        levels += f"""            {{
-                let b := byte({z - 1}, Q)
-                mstore(0x20, {address})
+        level = address_word(xmss.TREE, 0, z, 0)
+        for e in samples:
+            assert (q_py(e) >> 8 * (z - 1)) & 255 == (SECOND if e >> (z - 1) & 1 else PL)
+            assert (level | e << (80 - z)) >> 80 == address_word(xmss.TREE, 0, z, e >> z) >> 80
+        levels += f"""            mstore({AD:#x}, or({level:#x}, shl({80 - z}, e)))
+            {{
+                let b := byte({32 - z}, Q)
                 mstore(b, h)
-                calldatacopy(xor(b, {VALUE ^ SECOND:#x}), {at_path + N * (z - 1):#x}, {N})
-                h := {hashed(PAIR)}
+                calldatacopy(xor(b, {PL ^ SECOND:#x}), {at_path + N * (z - 1):#x}, {N})
             }}
+            h := {hashed(PAIR)}
 """
-
-    def address(typ):
-        return "or(le, %#x)" % (typ << 192)
-    assert int.from_bytes(xmss.adrs(MSG, 0, 0), "big") << 128 == MSG << 192
     return f"""// SPDX-License-Identifier: MIT OR Apache-2.0
 // Generated by evm/gen.py. leanXMSS: {scheme.BITS} bits (hash values of {N} bytes), a tree of height {H}; WOTS+C {V} chains of length {W}, target sum {T}.
 pragma solidity ^0.8.24;
@@ -296,42 +288,41 @@ pragma solidity ^0.8.24;
 contract LeanXmss {{
     function verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool) {{
         assembly {{
-            // Memory: P at 0x00, the address at 0x20, the payload from 0x30 in words of 32 bytes (see evm/gen.py).
-            // The block uses memory from 0 without allocating, free-memory pointer included, and always ends in
-            // `return`: not to be inlined.
+            // Memory: P at 0x00, the address at {AD:#x}, the payload from {PL:#x}; the one-time key's input at {LEAF:#x}
+            // (see evm/gen.py). The block uses memory from 0 without allocating, free-memory pointer included, and
+            // always ends in `return`: not to be inlined.
             if or(or(shl({8 * N}, root), shl({8 * N}, P)), shl({8 * TAIL}, m1)) {{ revert(0, 0) }}
             if iszero(eq(sig.offset, {SIG_AT:#x})) {{ revert(0, 0) }}
             if iszero(eq(sig.length, {SIG})) {fail}
-            let le := and(calldataload({SIG_AT:#x}), {0xffffffff << 224:#x})
-            // the digest: P | ADRS(MESSAGE, e) | m0 | m1[0:{TAIL}] | R
-            mstore(0x00, P)
-            mstore(0x20, {address(MSG)})
-            mstore({VALUE:#x}, m0)
-            mstore({SECOND:#x}, m1)
-            calldatacopy({RAND:#x}, {at_r:#x}, {N})
+            let e
+            {{
+                let w := calldataload({at_e:#x})                 // the leaf index, little-endian
+                e := or(or(byte(0, w), shl(8, byte(1, w))), or(shl(16, byte(2, w)), shl(24, byte(3, w))))
+            }}
+            // the digest: Keccak-256(R | P | root | FRAME | m | BE32(e))
+            mstore(0x00, calldataload({at_r:#x}))
+            mstore({N:#x}, P)
+            mstore({2 * N:#x}, root)
+            mstore({3 * N:#x}, {int.from_bytes(FRAME.ljust(32, bytes(1)), "big"):#x})
+            mstore({M_AT:#x}, m0)
+            mstore({M_AT + 32:#x}, or(m1, shl({256 - 8 * TAIL - 32}, e)))
             let d := keccak256(0, {DIGEST:#x})
             {{
                 {fold}
                 if iszero(eq({total}, {T})) {fail}
             }}
-            // the chains: P | ADRS(CHAIN, e, step) | value | le16(i); the ends at {END(0):#x} + 32 i
-            mstore(0x20, le)
-            mstore(0x40, 0)
+            // the chains: P | ADRSc(CHAIN, e, i, step) | value; the ends at {END(0):#x} + {N} i
+            mstore(0x00, P)
+            mstore({AD:#x}, shl(144, e))
+            mstore({LEAF:#x}, P)
+            mstore({LEAF + AD:#x}, or({xmss.WOTS_PK << 176:#x}, shl(144, e)))
             let n3 := not(and(d, shr(1, d)))
             let nd := not(d)
-            let end0, end1
-{chains}            // the one-time key: P | ADRS(LEAF, e) | the {V} ends
-            mstore(0x20, {address(LEAF)})
-            mstore({END(0):#x}, end0)
-            mstore({END(1):#x}, end1)
-            let h := {hashed(LEAF_LEN)}
-            // the path: P | ADRS(NODE, z, e >> z) | left | right
+{chains}            // the one-time key: P | ADRSc(WOTS_PK, e) | the {V} ends
+            let h := keccak256({LEAF:#x}, {LEAF_LEN:#x})
+            // the path: P | ADRSc(TREE, 0, z, e >> z) | left | right
             let Q := {q_expr}
-            {{
-                let l := le
-                mstore({TABLES:#x}, l)
-{tables}            }}
-{levels}            mstore(0, eq(h, root))
+{levels}            mstore(0, eq(and(h, {MASK:#x}), root))
             return(0, 32)
         }}
     }}
@@ -491,9 +482,9 @@ contract LeanXmssTest {{
         }}
     }}
 
-    /// The sum of the {V} digits of {DB} bits, the first {N} bytes of the word, {PER} per byte, one by one.
+    /// The sum of the {V} digits of {DB} bits, the first {N} bytes of the word, {PER} per byte, the most significant first, one by one.
     function plain(uint256 d) internal pure returns (uint256 total) {{
-        for (uint256 i = 0; i < {V}; i++) total += (d >> (256 - 8 * (i / {PER} + 1) + {DB} * (i % {PER}))) & {W - 1};
+        for (uint256 i = 0; i < {V}; i++) total += (d >> (256 - {DB} * (i + 1))) & {W - 1};
     }}
 
     /// For each byte of the code, its 256 values, the other digits all 0, all {W - 1}, alternately {W - 1} and 0, or those
@@ -549,24 +540,25 @@ def sources():
             vectors.append(("python_key%d_%d" % (key, j), pk, m, sig))
 
     # Rejected: of the second key and its last message.
-    S, P, first, last, levels = sk
+    S, P, prf = sk[:3]
     root = pk[:N]
     rejected = []
     # Digits of a sum next to the target (one above is the direction of a forgery), which only the sum check
     # rejects: the valid signature with another randomizer, whose digest has digits of that sum, and its chains
     # opened at them; without the sum check they would verify.
-    R0 = int.from_bytes(xmss.th(P, xmss.adrs(xmss.RANDOMIZER, 0, e), S + m), "little")
-    at_v, at_path = 4 + N, 4 + N + V * N
+    R0 = int.from_bytes(xmss.keccak256(prf + P + xmss.FRAME + m + xmss.be32(e))[:N], "big")
+    starts = xmss.wots_secrets(P, S, e)
+    at_path = 4 + N + V * N
     for name, total in (("below", T - 1), ("above", T + 1)):
         c = 0
-        while sum(x := xmss.digits(xmss.digest(P, e, m, R := xmss.le(N, (R0 + c) % 2**(8 * N))))) != total:
+        while sum(x := xmss.digits(P, root, e, m, R := ((R0 + c) % 2**(8 * N)).to_bytes(N, "big"))) != total:
             c += 1
-        values = [xmss.chain(P, e, i, xmss.secret(P, S, e, i), 0, x[i]) for i in range(V)]
+        values = [xmss.chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
         off_sum = sig[:4] + R + b"".join(values) + sig[at_path:]
         assert len(off_sum) == SIG and not xmss.verify(pk, m, off_sum)
         ends = [xmss.chain(P, e, i, values[i], x[i], W - 1) for i in range(V)]
         path = [off_sum[at_path + N * z:at_path + N * (z + 1)] for z in range(H)]
-        assert xmss.climb(P, xmss.leaf(P, e, ends), e, path) == root
+        assert xmss.climb(P, xmss.th(P, xmss.adrs(xmss.WOTS_PK, e), b"".join(ends)), e, path) == root
         rejected.append(("python_sum_" + name, pk, m, off_sum))
     # The key with its root one bit away, with the valid signature: a bit in every byte of the root, and its last.
     for bit in sorted({8 * byte + byte % 8 for byte in range(N)} | {8 * N - 1}):

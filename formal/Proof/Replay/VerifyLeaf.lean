@@ -27,7 +27,7 @@ theorem capped_detailed_execution_verified_leaf_cached
     (hverified : execution.1.verified = true) :
     ∃ encoding output,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+        (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
           execution.1.forgery.leafIndex
           (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
           some encoding ∧
@@ -42,7 +42,7 @@ theorem capped_detailed_execution_verified_leaf_cached
     (capped_detailed_execution_key_components_consistent adversary execution hmem).1
   obtain ⟨adversaryCache, hverify⟩ := capped_detailed_execution_verify_mem adversary execution hmem
   rw [hverified] at hverify
-  rw [← hparameter]
+  rw [← hparameter, (capped_detailed_execution_keygen_eval adversary execution hmem).2.2]
   exact Concrete.CacheReplay.verify_true_leaf_query_cached_in_largerCache execution.1.publicKey
     execution.1.forgery.leafIndex execution.1.forgery.message execution.1.forgery.signature
     adversaryCache execution.2 execution.2 hverify le_rfl
@@ -54,7 +54,7 @@ theorem capped_detailed_execution_verified_leaf_cached_as
       (detailedGameWithCache Concrete.scheme adversary))
     (encoding : Encoding) (hverified : execution.1.verified = true)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some encoding) :

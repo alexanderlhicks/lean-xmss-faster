@@ -124,7 +124,6 @@ public import Proof.Own.Model
 public import Proof.Own.SecondLane
 public import Proof.Own.Total
 public import Proof.Reduction.FreshRequests
-public import Proof.Reduction.Inputs
 public import Proof.Reduction.LoggedSigning
 public import Proof.Reduction.MemoErasure
 public import Proof.Reduction.MemoGame
@@ -201,7 +200,6 @@ public import Proof.Seed.ExpectedGuessing
 public import Proof.Seed.FiniteTable
 public import Proof.Seed.FreshTable
 public import Proof.Seed.Presampling
-public import Proof.Seed.SeedGuessing
 public import Proof.Seed.StoppedRun
 public import Proof.SeedGame.Basic
 public import Proof.SeedGame.Count
@@ -216,7 +214,6 @@ public import Proof.SeedGame.Real
 public import Proof.SeedGame.Reduction
 public import Proof.SeedGame.Reference
 public import Proof.SeedGame.Resolution
-public import Proof.SeedGame.SchemeSeed
 public import Proof.SeedGame.Seed
 public import Proof.SeedGame.Shape
 public import Proof.SeedGame.Signer
@@ -252,14 +249,13 @@ public import Proof.Transfer.AdvBudget
 public import Proof.Transfer.CostCombinators
 public import Proof.Transfer.CountingModes
 public import Proof.Transfer.Defs
-public import Proof.Transfer.Eager
 public import Proof.Transfer.Fold
 public import Proof.Transfer.Game2
+public import Proof.Transfer.GameWithHash
 public import Proof.Transfer.HashOracle
 public import Proof.Transfer.Indiff.Games
 public import Proof.Transfer.Indiff.Main
 public import Proof.Transfer.Indiff.Support
-public import Proof.Transfer.Indiff2.Bound
 public import Proof.Transfer.Keccak
 public import Proof.Transfer.Lanes
 public import Proof.Transfer.Lemmas
@@ -272,21 +268,22 @@ public import Proof.Transfer.QueryCost
 public import Proof.Transfer.Rerun
 public import Proof.Transfer.RomComm
 public import Proof.Transfer.Signature
-public import Proof.Transfer.SimDefs
 public import Proof.Transfer.Sponge
 public import Proof.Transfer.StatementGame
-public import Proof.Transfer.StaticSwap
 public import Proof.Transfer.SufCma
 public import Proof.Transfer.Transfer
 public import Proof.Transfer.Truncate
+public import Proof.Transfer.TwoHashes
+public import Proof.Transfer.TwoOracles
 public import Proof.Transfer.VerifierMode
-public import Proof.Transfer.WithHash
 public import Scheme.Keccak
+public import Scheme.Shake
 public import Scheme.Spec
 public import Statements.Correctness
 public import Statements.Costs
 public import Statements.Security
 public import Statements.SigningCost
+
 /-!
 The library: every module.
 

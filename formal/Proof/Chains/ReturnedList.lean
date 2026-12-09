@@ -41,7 +41,7 @@ noncomputable def returnedChainValueIndexList
     | none => []
     | some signature =>
         match TargetSum.decodeDigest
-            (Concrete.CacheView.encodingHash cache secretKey.parameter
+            (Concrete.CacheView.encodingHash cache secretKey.parameter secretKey.root
               entry.1.leafIndex (entry.1.message, signature.randomness)) with
         | none => []
         | some encoding =>
@@ -62,7 +62,7 @@ theorem mem_returnedChainValueIndexList_iff
     | some signature =>
         simp only [hsignature] at hindex
         cases hdecode : TargetSum.decodeDigest
-            (Concrete.CacheView.encodingHash cache secretKey.parameter
+            (Concrete.CacheView.encodingHash cache secretKey.parameter secretKey.root
               entry.1.leafIndex (entry.1.message, signature.randomness)) with
         | none => simp [hdecode] at hindex
         | some encoding =>

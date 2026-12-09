@@ -3,7 +3,7 @@ module
 public import Proof.Causal.Stream
 public import Proof.Game.EncodingTraced
 public import Proof.FirstLane.Coupling
-public import Proof.Reduction.Inputs
+public import Proof.Classification.Lanes
 
 section
 
@@ -507,7 +507,7 @@ theorem globalReturnedChainValueCovered_contains_returned
     (signature : Signature) (encoding : Encoding)
     (hreturned : SigningTranscript.Returned log request signature)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash cache secretKey.parameter secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some encoding)
     (chain : ChainIndex) :
     (chain, request.leafIndex, encoding chain) ∈
@@ -516,15 +516,16 @@ theorem globalReturnedChainValueCovered_contains_returned
     request signature encoding hreturned hdecode
 
 theorem globalReturnedChainValueCovered_of_comparableCaches
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (leftCache rightCache : QueryCache HashSpec)
     (leftSecret rightSecret : SecretKey)
     (leftLog rightLog : QueryLog SigningSpec)
     (hleftParameter : leftSecret.parameter = parameter)
     (hrightParameter : rightSecret.parameter = parameter)
+    (hleftRoot : leftSecret.root = root) (hrightRoot : rightSecret.root = root)
     (hlogs : rightLog = leftLog)
     (hcaches : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput parameter) leftCache rightCache)
+      (GlobalSigningComparableHashInput parameter root) leftCache rightCache)
     (index : GlobalChainValueIndex)
     (hindex : index ∈
       GlobalReturnedChainValueCovered rightCache rightSecret rightLog) :
@@ -537,11 +538,11 @@ theorem globalReturnedChainValueCovered_of_comparableCaches
   rw [returnedChainValueCovered_iff] at hindex ⊢
   obtain ⟨request, signature, encoding, hreturned, hdecode, hleafIndex, hdigit⟩ := hindex
   have hhash :
-      Concrete.CacheView.encodingHash leftCache leftSecret.parameter
+      Concrete.CacheView.encodingHash leftCache leftSecret.parameter leftSecret.root
           request.leafIndex (request.message, signature.randomness) =
-        Concrete.CacheView.encodingHash rightCache rightSecret.parameter
+        Concrete.CacheView.encodingHash rightCache rightSecret.parameter rightSecret.root
           request.leafIndex (request.message, signature.randomness) := by
-    rw [hleftParameter, hrightParameter]
+    rw [hleftParameter, hrightParameter, hleftRoot, hrightRoot]
     unfold Concrete.CacheView.encodingHash Concrete.CacheView.digestAt
     rw [hcaches _ ⟨request.leafIndex, request.message, signature.randomness,
       rfl⟩]
@@ -757,8 +758,7 @@ theorem simulate_eagerTrace_globalFilteredCausalSigningAttempt_support_covered_o
     (hdirect : ∀ returnedSignature encoding chain,
       result.1.1 = some returnedSignature →
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache
-          keyView.secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash finalCache keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
           (request.message, returnedSignature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (hresult : result ∈ support
@@ -789,11 +789,10 @@ theorem simulate_eagerTrace_globalFilteredCausalSigningAttempt_support_covered_o
       let encodedState : GlobalCausalHashState := { state with cache := encoded.2 }
       let returned := globalSignatureFullRevealResult table request
         encoding initialSignature encodedState
-      have hstable : Concrete.CacheView.encodingHash finalCache
-          keyView.secretKey.parameter request.leafIndex
+      have hstable : Concrete.CacheView.encodingHash finalCache keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
           (request.message, randomness) = encoded.1 := by
         apply Concrete.CacheReplay.encodingHash_eq_of_run_support_of_cache_le
-          keyView.secretKey.parameter state.cache encoded.2 finalCache
+          keyView.secretKey.parameter keyView.secretKey.root state.cache encoded.2 finalCache
             request.leafIndex request.message randomness encoded.1 hencoded
         simpa [Prod.map, returned, encodedState,
           globalSignatureFullRevealResult_cache]
@@ -823,8 +822,7 @@ theorem simulate_eagerTrace_globalFilteredCausalSignBoundedAttempts_support_cove
     (hdirect : ∀ returnedSignature encoding chain,
       result.1.1 = some returnedSignature →
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache
-          keyView.secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash finalCache keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
           (request.message, returnedSignature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (hresult : result ∈ support
@@ -886,8 +884,7 @@ theorem simulate_eagerTrace_globalFilteredCausalSigningQuery_support_covered_of_
     (hdirect : ∀ returnedSignature encoding chain,
       result.1.1 = some returnedSignature →
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache
-          keyView.secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash finalCache keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
           (request.message, returnedSignature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (hresult : result ∈ support
@@ -1072,7 +1069,7 @@ theorem globalHighMonitoredBaseMappedAdversaryImpl_support_covered_of_final
         attackerActionFragment input result.1 →
       TargetSum.decodeDigest
         (Concrete.CacheView.encodingHash finalCache
-          right.1.1.secretKey.parameter request.leafIndex
+          right.1.1.secretKey.parameter right.1.1.secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (hresult : result ∈ support
@@ -1153,7 +1150,7 @@ theorem globalHighMonitoredMappedAdversaryImpl_support_covered_of_final
       AttackerAction.sign request (some signature) ∈ result.2.2 →
       TargetSum.decodeDigest
         (Concrete.CacheView.encodingHash finalCache
-          right.1.1.secretKey.parameter request.leafIndex
+          right.1.1.secretKey.parameter right.1.1.secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (hresult : result ∈ support
@@ -1255,7 +1252,7 @@ theorem simulate_globalHighMonitoredMappedAdversary_support_covered_of_final {α
       AttackerAction.sign request (some signature) ∈ finalTrace →
       TargetSum.decodeDigest
         (Concrete.CacheView.encodingHash finalCache
-          right.1.1.secretKey.parameter request.leafIndex
+          right.1.1.secretKey.parameter right.1.1.secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding →
       (chain, request.leafIndex, encoding chain) ∈ covered)
     (result : α × GlobalMonitoredTracedState)

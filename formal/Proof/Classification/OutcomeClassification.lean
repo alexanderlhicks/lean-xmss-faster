@@ -27,12 +27,13 @@ structure ConcreteOutcomeConsistent (cache : QueryCache HashSpec)
     (outcome : GameOutcome) : Prop where
   key : outcome.publicKey =
     Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey
+  secretRoot : outcome.secretKey.root = outcome.publicKey.root
   verification : outcome.verified = Concrete.verifyFromCache cache outcome.publicKey
     outcome.forgery.leafIndex outcome.forgery.message outcome.forgery.signature
   signing : ∀ request signature, SigningTranscript.Returned outcome.signingLog request signature →
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding ∧
       signature = Concrete.CacheReplay.signWithEncoding cache outcome.secretKey
         request.leafIndex signature.randomness encoding
@@ -42,14 +43,14 @@ noncomputable def OutcomeBadEventOccurs (cache : QueryCache HashSpec)
   outcome.verified = true ∧
   ((∃ request signature signedEncoding forgedEncoding,
     ∃ hsignedEncoding : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some signedEncoding,
     TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
         (outcome.forgery.message, outcome.forgery.signature.randomness)) = some forgedEncoding ∧
     SigningTranscript.Returned outcome.signingLog request signature ∧
     request.leafIndex = outcome.forgery.leafIndex ∧
-    Concrete.SameLeafIndexBadEventOccurs cache outcome.secretKey.parameter request.leafIndex
+    Concrete.SameLeafIndexBadEventOccurs cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
       request.message outcome.forgery.message signedEncoding forgedEncoding
       signature outcome.forgery.signature
       (TargetSum.decodeDigest_eq_some_iff.mp hsignedEncoding).2 event) ∨
@@ -59,7 +60,7 @@ noncomputable def OutcomeBadEventOccurs (cache : QueryCache HashSpec)
       SigningTranscript.Returned outcome.signingLog request signature ∧
         request.leafIndex = outcome.forgery.leafIndex) ∧
     TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.forgery.leafIndex
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root outcome.forgery.leafIndex
         (outcome.forgery.message, outcome.forgery.signature.randomness)) = some forgedEncoding ∧
     Concrete.FreshLeafIndexBadEventOccurs cache outcome.secretKey.parameter
       outcome.forgery.leafIndex forgedEncoding outcome.forgery.signature
@@ -84,6 +85,9 @@ theorem winning_outcome_has_badEvent (cache : QueryCache HashSpec)
   have hparam : (Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey).parameter =
       outcome.secretKey.parameter := by
     rw [Concrete.CacheReplay.publicKeyFromCache]
+  have hpkRoot : (Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey).root =
+      outcome.secretKey.root := by
+    rw [hconsistent.secretRoot, hconsistent.key]
   by_cases hsigned : ∃ request signature,
       SigningTranscript.Returned outcome.signingLog request signature ∧
       request.leafIndex = outcome.forgery.leafIndex
@@ -95,8 +99,9 @@ theorem winning_outcome_has_badEvent (cache : QueryCache HashSpec)
           (Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey)
           request.leafIndex request.message signature = true := by
       rw [hsignature]
-      exact Concrete.CacheReplay.verifyFromCache_signWithEncoding cache outcome.secretKey
-        request.leafIndex request.message signature.randomness signedEncoding hsignedEncoding
+      refine Concrete.CacheReplay.verifyFromCache_signWithEncoding cache outcome.secretKey
+        request.leafIndex request.message signature.randomness signedEncoding hsignedEncoding ?_
+      rw [hconsistent.secretRoot, hconsistent.key, Concrete.CacheReplay.publicKeyFromCache]
     have hstrong : request.message ≠ outcome.forgery.message ∨
         signature ≠ outcome.forgery.signature := by
       by_contra hsame
@@ -118,6 +123,9 @@ theorem winning_outcome_has_badEvent (cache : QueryCache HashSpec)
     generalize hp : (Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey).parameter = p
       at hactualSignedEncoding hforgedEncoding hevent
     obtain rfl : p = outcome.secretKey.parameter := hp.symm.trans hparam
+    generalize hr : (Concrete.CacheReplay.publicKeyFromCache cache outcome.secretKey).root = r
+      at hactualSignedEncoding hforgedEncoding hevent
+    obtain rfl : r = outcome.secretKey.root := hr.symm.trans hpkRoot
     exact ⟨event, hverifed, Or.inl ⟨request, signature, actualSignedEncoding,
       forgedEncoding, hactualSignedEncoding, hforgedEncoding, hentry, hleafIndex, hevent⟩⟩
   · obtain ⟨forgedEncoding, hforgedEncoding, hroot⟩ :=
@@ -130,7 +138,7 @@ theorem winning_outcome_has_badEvent (cache : QueryCache HashSpec)
           outcome.secretKey.chainStart treeHeight Concrete.rootNode := by
       rw [Concrete.CacheReplay.publicKeyFromCache]
     rw [hparam, hpublicRoot] at hroot
-    rw [hparam] at hforgedEncoding
+    rw [hparam, hpkRoot] at hforgedEncoding
     have hhonestRoot := Concrete.CacheReplay.authenticationPath_ascends_to_root cache
       outcome.secretKey outcome.forgery.leafIndex outcome.forgery.signature.randomness
       forgedEncoding

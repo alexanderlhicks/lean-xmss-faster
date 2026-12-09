@@ -16,13 +16,13 @@ info: leanXmss.security : leanXmss.Model.StronglyUnforgeable leanXmss.Spec.schem
 #check @leanXmss.security
 
 /--
-info: leanXmss.costs : leanXmss.Model.CostsAtMost leanXmss.Spec.scheme 1318554959873 4295281883 120
+info: leanXmss.costs : leanXmss.Model.CostsAtMost leanXmss.Spec.scheme 1017907249152 4295210141 112
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXmss.costs
 
 /--
-info: leanXmss.signingFast : leanXmss.Model.SignsWithin leanXmss.Spec.scheme 13286128 (2⁻¹ ^ 144)
+info: leanXmss.signingFast : leanXmss.Model.SignsWithin leanXmss.Spec.scheme 13214386 (2⁻¹ ^ 144)
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXmss.signingFast
@@ -54,7 +54,6 @@ example : leanXmss.Spec.scheme.verify = fun pk m signature ↦ leanXmss.Spec.ver
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
 example : leanXmss.Spec.N = 18 := rfl
-example : leanXmss.Spec.PAD = 32 := rfl
 example : leanXmss.Spec.V = 72 := rfl
 example : leanXmss.Spec.W = 4 := rfl
 example : leanXmss.Spec.T = 147 := rfl

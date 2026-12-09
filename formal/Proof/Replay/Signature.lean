@@ -84,7 +84,7 @@ theorem Concrete.precomputedSignBoundedAttempts_success_replay
     (hle : resultCache ≤ largerCache) :
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash largerCache secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding ∧
       signature = Concrete.CacheReplay.signWithEncoding largerCache secretKey
         request.leafIndex signature.randomness encoding := by
@@ -123,7 +123,7 @@ theorem Concrete.precomputedCappedSign_success_replay
     (hle : resultCache ≤ largerCache) :
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash largerCache secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding ∧
       signature = Concrete.CacheReplay.signWithEncoding largerCache secretKey
         request.leafIndex signature.randomness encoding := by

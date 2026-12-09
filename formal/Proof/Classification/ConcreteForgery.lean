@@ -53,13 +53,13 @@ theorem strong_components {signedMessage forgedMessage : Message}
   · exact Or.inl hinput
 
 noncomputable def SameLeafIndexBadEventOccurs
-    (cache : QueryCache HashSpec) (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (signedMessage forgedMessage : Message)
     (signedEncoding forgedEncoding : Encoding)
     (signedSignature forgedSignature : Signature)
     (hsignedValid : TargetSum.Valid signedEncoding) : BadEvent → Prop :=
   leanXmss.Security.SameLeafIndexBadEventOccurs
-    (CacheView.encodingHash cache parameter leafIndex)
+    (CacheView.encodingHash cache parameter root leafIndex)
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
     (CacheView.nodeHash cache parameter leafIndex)
@@ -72,15 +72,15 @@ noncomputable def SameLeafIndexBadEventOccurs
 
 /-- Concrete same-leaf-index strong forgeries select one of the cache-level bad events. -/
 theorem sameLeafIndex_forgery_has_badEvent
-    (cache : QueryCache HashSpec) (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (signedMessage forgedMessage : Message)
     (signedEncoding forgedEncoding : Encoding)
     (signedSignature forgedSignature : Signature)
     (hsignedEncoding : TargetSum.decodeDigest
-      (CacheView.encodingHash cache parameter leafIndex
+      (CacheView.encodingHash cache parameter root leafIndex
         (signedMessage, signedSignature.randomness)) = some signedEncoding)
     (hforgedEncoding : TargetSum.decodeDigest
-      (CacheView.encodingHash cache parameter leafIndex
+      (CacheView.encodingHash cache parameter root leafIndex
         (forgedMessage, forgedSignature.randomness)) = some forgedEncoding)
     (hroot : Merkle.ascend (CacheView.nodeHash cache parameter leafIndex)
         (signaturePath forgedSignature) 0 treeHeight
@@ -95,12 +95,12 @@ theorem sameLeafIndex_forgery_has_badEvent
             (fun chain => CacheView.chainStep cache parameter leafIndex chain)
             signedEncoding signedSignature.chainValue)))
     (hstrong : signedMessage ≠ forgedMessage ∨ signedSignature ≠ forgedSignature) :
-    ∃ event, SameLeafIndexBadEventOccurs cache parameter leafIndex
+    ∃ event, SameLeafIndexBadEventOccurs cache parameter root leafIndex
       signedMessage forgedMessage signedEncoding forgedEncoding
       signedSignature forgedSignature
       (TargetSum.decodeDigest_eq_some_iff.mp hsignedEncoding).2 event :=
   leanXmss.Security.sameLeafIndex_forgery_has_badEvent
-    (CacheView.encodingHash cache parameter leafIndex)
+    (CacheView.encodingHash cache parameter root leafIndex)
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
     (CacheView.nodeHash cache parameter leafIndex)

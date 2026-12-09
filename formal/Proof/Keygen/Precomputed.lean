@@ -21,6 +21,8 @@ that a logged run's final cache is its initial cache extended by the log
 
 open OracleComp OracleSpec
 
+set_option linter.constructorNameAsVariable false
+
 namespace leanXmss.Security
 
 theorem randomOracle_query_result_cache_eq_cacheQuery
@@ -102,7 +104,7 @@ namespace Concrete
 
 def materializePrecomputation (cache : QueryCache HashSpec)
     (secretKey : SecretKey) : SecretKey :=
-  precomputedSecretKey secretKey.parameter secretKey.chainStart cache
+  precomputedSecretKey secretKey.parameter secretKey.root secretKey.chainStart cache
 
 def materializeCachedKeyResult
     (result : (PublicKey × SecretKey) × QueryCache HashSpec) :

@@ -247,10 +247,10 @@ theorem encodingObservation?_eq_of_globalSigningCachesAgree
     (input : (OracleWorld + SigningSpec).Domain)
     (initialLeft initialRight finalLeft finalRight : QueryCache HashSpec)
     (hinitial : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput secretKey.parameter)
+      (GlobalSigningComparableHashInput secretKey.parameter secretKey.root)
       initialLeft initialRight)
     (hfinal : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput secretKey.parameter)
+      (GlobalSigningComparableHashInput secretKey.parameter secretKey.root)
       finalLeft finalRight)
     (output : (OracleWorld + SigningSpec).Range input) :
     encodingObservation? secretKey input (initialLeft, []) output
@@ -261,12 +261,12 @@ theorem encodingObservation?_eq_of_globalSigningCachesAgree
   rcases input with (uniformOrHash | request)
   · rcases uniformOrHash with n | hashInput
     · rfl
-    · cases hleafIndex : encodingInputLeafIndex? secretKey.parameter hashInput with
+    · cases hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root hashInput with
       | none => simp [encodingObservation?, hleafIndex]
       | some leafIndex =>
           obtain ⟨payload, hpayload⟩ :=
             exists_encodingInput_of_encodingInputLeafIndex?_eq_some
-              secretKey.parameter hashInput leafIndex hleafIndex
+              secretKey.parameter secretKey.root hashInput leafIndex hleafIndex
           subst hashInput
           have hcache := hinitial _
             ⟨leafIndex, payload.1, payload.2, rfl⟩
@@ -274,8 +274,7 @@ theorem encodingObservation?_eq_of_globalSigningCachesAgree
   · cases output with
     | none => rfl
     | some signature =>
-        let hashInput := Concrete.CacheView.encodingInput
-          secretKey.parameter request.leafIndex
+        let hashInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
           (request.message, signature.randomness)
         have hinitialCache : initialLeft hashInput = initialRight hashInput :=
           hinitial hashInput ⟨request.leafIndex, request.message,
@@ -290,10 +289,10 @@ theorem encodingActionTraceUpdate_eq_of_globalSigningCachesAgree
     (input : (OracleWorld + SigningSpec).Domain)
     (initialLeft initialRight finalLeft finalRight : QueryCache HashSpec)
     (hinitial : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput secretKey.parameter)
+      (GlobalSigningComparableHashInput secretKey.parameter secretKey.root)
       initialLeft initialRight)
     (hfinal : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput secretKey.parameter)
+      (GlobalSigningComparableHashInput secretKey.parameter secretKey.root)
       finalLeft finalRight)
     (output : (OracleWorld + SigningSpec).Range input)
     (trace : EncodingActionTrace) :
@@ -348,6 +347,7 @@ theorem cappedBothTracedMappedAdversaryImpl_query_eq_sourceExactMap
 theorem encodingActionTraceUpdate_eq_of_parameter_eq
     (leftSecret rightSecret : SecretKey)
     (hparameter : leftSecret.parameter = rightSecret.parameter)
+    (hroot : leftSecret.root = rightSecret.root)
     (input : (OracleWorld + SigningSpec).Domain)
     (initialCache finalCache : QueryCache HashSpec)
     (output : (OracleWorld + SigningSpec).Range input)
@@ -360,10 +360,10 @@ theorem encodingActionTraceUpdate_eq_of_parameter_eq
   rcases input with (uniformOrHash | request)
   · rcases uniformOrHash with n | hashInput
     · rfl
-    · rw [hparameter]
+    · rw [hparameter, hroot]
   · cases output with
     | none => rfl
-    | some signature => rw [hparameter]
+    | some signature => rw [hparameter, hroot]
 
 theorem relTriple_programmed_globalHighMonitored_sourceExact_action
     (left : ProgrammedGlobalChainKeygenView)
@@ -434,10 +434,14 @@ theorem relTriple_programmed_globalHighMonitored_sourceExact_action
           leftResult.1 leftState.1.2
       have hparameter := programmedGlobal_secretKey_parameter_eq left right
         hrel hleftSupport hrightSupport
+      have hroot := programmedGlobal_secretKey_root_eq left right
+        hrel hleftSupport hrightSupport
       have hsecretUpdate := encodingActionTraceUpdate_eq_of_parameter_eq
         leftSecret right.1.1.secretKey
         (by simpa [leftSecret, Concrete.materializePrecomputation,
           Concrete.precomputedSecretKey] using hparameter.symm)
+        (by simpa [leftSecret, Concrete.materializePrecomputation,
+          Concrete.precomputedSecretKey] using hroot.symm)
         input rightState.1.causal.cache rightResult.2.1.causal.cache
         leftResult.1 leftState.1.2
       simpa [sourceExactQueryResult, hgood.1] using
@@ -449,24 +453,25 @@ theorem relTriple_programmed_globalHighMonitored_sourceExact_action
 theorem appendVerificationEncodingObservation_eq_of_globalSigningCachesAgree
     (leftSecret rightSecret : SecretKey)
     (hparameter : leftSecret.parameter = rightSecret.parameter)
+    (hroot : leftSecret.root = rightSecret.root)
     (forgery : Forgery)
     (initialLeft initialRight finalLeft finalRight : QueryCache HashSpec)
     (hinitial : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput leftSecret.parameter)
+      (GlobalSigningComparableHashInput leftSecret.parameter leftSecret.root)
       initialLeft initialRight)
     (hfinal : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput leftSecret.parameter)
+      (GlobalSigningComparableHashInput leftSecret.parameter leftSecret.root)
       finalLeft finalRight)
     (trace : EncodingActionTrace) :
     appendVerificationEncodingObservation leftSecret forgery
         initialLeft finalLeft trace =
       appendVerificationEncodingObservation rightSecret forgery
         initialRight finalRight trace := by
-  let input := Concrete.CacheView.encodingInput leftSecret.parameter
+  let input := Concrete.CacheView.encodingInput leftSecret.parameter leftSecret.root
     forgery.leafIndex (forgery.message, forgery.signature.randomness)
-  let rightInput := Concrete.CacheView.encodingInput rightSecret.parameter
+  let rightInput := Concrete.CacheView.encodingInput rightSecret.parameter rightSecret.root
     forgery.leafIndex (forgery.message, forgery.signature.randomness)
-  have hinput : input = rightInput := by simp [input, rightInput, hparameter]
+  have hinput : input = rightInput := by simp [input, rightInput, hparameter, hroot]
   have hinitialCache : initialLeft input = initialRight input :=
     hinitial input ⟨forgery.leafIndex, forgery.message,
       forgery.signature.randomness, rfl⟩

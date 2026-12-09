@@ -9,10 +9,10 @@ section
 /-!
 # From the real experiment to the table game
 
-The real game from the scheme seed `S` (`realAfterSeed`). Presampling every derivation and the
-model's key generation before it changes nothing (`preparation`, `run_preparation`); afterwards the
-real key generation is cached and the rest of the real game erases to the model's game with the table
-signer (`erases_afterKeygen`). `Proof/SeedGame/Seed.lean` runs it from the cache naming `S_0`.
+The real game from the seed `S` (`realFromSeed`). Presampling every derivation and the model's key
+generation before it changes nothing (`preparation`, `run_preparation`); afterwards the real key
+generation is cached and the rest of the real game erases to the model's game with the table signer
+(`erases_afterKeygen`).
 -/
 
 open OracleComp OracleSpec
@@ -40,15 +40,16 @@ theorem run_preparation (seed : MasterSeed) :
   refine (evalDist_programDerivations_draw seed _).trans (.of_eq ?_)
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure]
 
-/-- The real game from the scheme's seed `S`. -/
-noncomputable def realAfterSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
+/-- The real game from the seed `S`. -/
+noncomputable def realFromSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
     OracleComp OracleWorld Bool :=
-  (liftM (realKeygen seed) : OracleComp OracleWorld _) >>= fun keys => realRest adversary keys.1 keys.2
+  (liftM (realKeygen seed) : OracleComp OracleWorld _) >>= fun keys =>
+    realRest adversary keys.1 keys.2
 
-theorem erases_afterKeygen (adversary : leanXmss.Generic.Security.Adversary) {seed : MasterSeed} {d : Derivations}
-    {result : Digest × QueryLog HashSpec}
-    {cache : QueryCache HashSpec} (h : Prepared seed d result cache) :
-    Erases (worldKnown cache) (realAfterSeed adversary seed)
+theorem erases_afterKeygen (adversary : leanXmss.Generic.Security.Adversary) {seed : MasterSeed}
+    {d : Derivations} {result : Digest × QueryLog HashSpec} {cache : QueryCache HashSpec}
+    (h : Prepared seed d result cache) :
+    Erases (worldKnown cache) (realFromSeed adversary seed)
       (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary) (modelPublicKey d result)
         (modelSecretKey d result)) :=
   (erases_pure_of_resolves (computation := realKeygen seed) h.realKeygen).lift_hash.bind_known _ _
@@ -57,15 +58,6 @@ theorem erases_afterKeygen (adversary : leanXmss.Generic.Security.Adversary) {se
 theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
     simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
   QueryImpl.simulateQ_add_liftM_right _ _ c
-
-theorem probOutput_countHashQueries (computation : OracleComp OracleWorld Bool) :
-    Pr{let result ← (simulateQ romImpl (countHashQueries computation)).run' ∅}[result.1 = true] =
-      Pr{let x ← (simulateQ romImpl computation).run' ∅}[x = true] := by
-  have h := congrArg (fun c : OracleComp OracleWorld Bool => (simulateQ romImpl c).run' ∅)
-    (countHashQueries_forget computation)
-  simp only [simulateQ_map, StateT.run'_map'] at h
-  rw [← h]
-  exact (prEvent_map _ Prod.fst (· = true)).symm
 
 end leanXmss.Security.Bridge
 end

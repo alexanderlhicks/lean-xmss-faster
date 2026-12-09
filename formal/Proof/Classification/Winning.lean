@@ -67,7 +67,7 @@ theorem WinningOutcomeBadEventOccurs.forgery_decode
     {cache : QueryCache HashSpec} {outcome : GameOutcome} {event : BadEvent}
     (hevent : WinningOutcomeBadEventOccurs cache outcome event) :
     ∃ encoding, TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root
         outcome.forgery.leafIndex
         (outcome.forgery.message, outcome.forgery.signature.randomness)) = some encoding := by
   rcases hevent.2.2 with hsame | hfresh

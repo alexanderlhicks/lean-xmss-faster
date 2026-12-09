@@ -11,8 +11,8 @@ section
 # The adversary's own count, from the statement to the model
 
 The translated, memoized adversary makes no more hash calls of its own than the statement's: the
-translation forwards each hash query once, and memoization forwards every base query once. Both
-seeds eliminated at once (`forgeAdvantage_le_clean`), the clean game's expected seed-shaped queries
+translation forwards each hash query once, tagged, and memoization forwards every base query once. Both
+secrets eliminated at once (`forgeAdvantage_le_clean`), the clean game's expected seed-shaped queries
 are the model adversary's and the verification's (`cleanSeedQueries_le`), and lane 2 pays for the
 adversary's (`concreteScheme_security`): the bound at the adversary's own count
 (`romAdversaryBound`, `leanXmss_security`).
@@ -48,10 +48,16 @@ theorem memoize_own {ι : Type} {base : OracleSpec ι} {Request Answer : Type} [
           · rw [isQueryBoundP_query_bind_iff, ite_eq_right (not_onWorld_inr p request)]
             exact ⟨Or.inl (not_onWorld_inr p request), fun answer => ih answer n _ (hnext answer)⟩
 
-/-- The translation forwards each hash query once and adds none. -/
+/-- A query of the statement's world to either hash. -/
+def IsGenericHashQuery : leanXmss.Generic.OracleWorld.Domain → Prop := fun input => input matches .inr _
+
+instance : DecidablePred IsGenericHashQuery := fun input => by
+  unfold IsGenericHashQuery; infer_instance
+
+/-- The translation forwards each hash query once, tagged, and adds none. -/
 theorem adversaryImpl_own {α : Type}
     (computation : OracleComp (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec) α) :
-    ∀ n : ℕ, IsQueryBoundP computation (OnWorld IsWorldHashQuery) n →
+    ∀ n : ℕ, IsQueryBoundP computation (OnWorld IsGenericHashQuery) n →
       IsQueryBoundP (simulateQ adversaryImpl computation) (OnWorld IsWorldHashQuery) n := by
   induction computation using OracleComp.inductionOn with
   | pure value => intro n _; exact isQueryBoundP_pure _ _ _
@@ -59,26 +65,37 @@ theorem adversaryImpl_own {α : Type}
       intro n h
       rw [isQueryBoundP_query_bind_iff] at h
       rw [simulateQ_query_bind]
-      cases input with
-      | inl input =>
-          change IsQueryBoundP (liftM ((OracleWorld + SigningSpec).query (.inl input)) >>= fun u =>
+      rcases input with (k | x | y) | request
+      · change IsQueryBoundP (liftM ((OracleWorld + SigningSpec).query (.inl (.inl k))) >>= fun u =>
+          simulateQ adversaryImpl (next u)) _ n
+        rw [isQueryBoundP_query_bind_iff]
+        exact ⟨Or.inl (by simp [OnWorld, IsWorldHashQuery]), fun answer => by
+          simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using ih answer _ (h.2 answer)⟩
+      · change IsQueryBoundP ((keccakAnswer <$>
+          liftM ((OracleWorld + SigningSpec).query (.inl (.inr (keccakTag ++ x))))) >>= fun u =>
             simulateQ adversaryImpl (next u)) _ n
-          rw [isQueryBoundP_query_bind_iff]
-          exact ⟨h.1, fun answer => ih answer _ (h.2 answer)⟩
-      | inr request =>
-          change IsQueryBoundP ((Option.map (toRealSig request.leafIndex) <$>
-            liftM ((OracleWorld + SigningSpec).query (.inr (toModelReq request)))) >>= fun u =>
-              simulateQ adversaryImpl (next u)) _ n
-          rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff,
-            ite_eq_right (not_onWorld_inr _ _)]
-          have hnext := fun answer => h.2 answer
-          rw [ite_eq_right (not_onWorld_inr _ _)] at hnext
-          exact ⟨Or.inl (not_onWorld_inr _ _), fun answer => by
-            simpa only [Function.comp_apply, pure_bind] using ih _ n (hnext _)⟩
+        rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff]
+        exact ⟨by simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using h.1, fun answer => by
+          simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using ih _ _ (h.2 (keccakAnswer answer))⟩
+      · change IsQueryBoundP ((xofAnswer <$>
+          liftM ((OracleWorld + SigningSpec).query (.inl (.inr (xofTag ++ y))))) >>= fun u =>
+            simulateQ adversaryImpl (next u)) _ n
+        rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff]
+        exact ⟨by simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using h.1, fun answer => by
+          simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using ih _ _ (h.2 (xofAnswer answer))⟩
+      · change IsQueryBoundP ((Option.map (toRealSig request.leafIndex) <$>
+          liftM ((OracleWorld + SigningSpec).query (.inr (toModelReq request)))) >>= fun u =>
+            simulateQ adversaryImpl (next u)) _ n
+        rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff,
+          ite_eq_right (not_onWorld_inr _ _)]
+        have hnext := fun answer => h.2 answer
+        rw [ite_eq_right (not_onWorld_inr _ _)] at hnext
+        exact ⟨Or.inl (not_onWorld_inr _ _), fun answer => by
+          simpa only [Function.comp_apply, pure_bind] using ih _ n (hnext _)⟩
 
 theorem realOwn_iff (t : (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec).Domain) :
-    (t matches .inl (.inr _)) = true ↔ OnWorld IsWorldHashQuery t := by
-  rcases t with (_ | _) | _ <;> simp [OnWorld, IsWorldHashQuery]
+    (t matches .inl (.inr _)) = true ↔ OnWorld IsGenericHashQuery t := by
+  rcases t with (_ | _) | _ <;> simp [OnWorld, IsGenericHashQuery]
 
 /-- The model adversary's own hash calls are at most the statement adversary's. -/
 theorem modelAdversary_own (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
@@ -104,9 +121,9 @@ theorem runWorldSigning_eq_source (publicKey : PublicKey) (secretKey : SecretKey
   funext input
   rcases input with _ | _ <;> rfl
 
-/-- The seed-shaped queries are off the model's tweakable inputs. -/
+/-- The seed-shaped queries are off the model's tweakable and digest inputs. -/
 theorem offTweakable_seedShape : OffTweakable (hashBad SeedShape) :=
-  ⟨fun _ => id, not_seedShape_tweakableHashInput⟩
+  ⟨fun _ => id, not_seedShape_tweakableHashInput, not_seedShape_encodingHashInput⟩
 
 /-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^144` (both lanes,
 lane 2 paying for the adversary's guesses of the seeds), and the verification's seed-shaped queries,

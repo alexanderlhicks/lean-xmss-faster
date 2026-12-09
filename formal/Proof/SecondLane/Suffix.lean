@@ -30,7 +30,7 @@ theorem detailed_execution_verified_chain_query_cached_as
     (hmem : execution ∈ support (detailedGameWithCache Concrete.scheme adversary))
     (encoding : Encoding) (hverified : execution.1.verified = true)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some encoding)
@@ -50,6 +50,7 @@ theorem detailed_execution_verified_chain_query_cached_as
   obtain ⟨adversaryCache, hverify⟩ := capped_detailed_execution_verify_mem adversary execution hmem
   rw [hverified] at hverify
   rw [← hparameter] at hdecode ⊢
+  rw [(capped_detailed_execution_keygen_eval adversary execution hmem).2.2] at hdecode
   exact Concrete.CacheReplay.verify_true_chain_query_cached_as_in_largerCache execution.1.publicKey
     execution.1.forgery.leafIndex execution.1.forgery.message execution.1.forgery.signature encoding
     chain offset hoffset adversaryCache execution.2 execution.2 hverify hdecode le_rfl
@@ -288,7 +289,7 @@ theorem fresh_suffix_witness_afterKeygen_orientation
           keyResult.2))
     (forgedEncoding : Encoding) (hverified : execution.1.verified = true)
     (hforgedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some forgedEncoding)
@@ -349,10 +350,10 @@ theorem same_suffix_witness_afterKeygen_orientation
     (request : SignRequest) (signature : Signature)
     (signedEncoding forgedEncoding : Encoding)
     (hsignedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         request.leafIndex (request.message, signature.randomness)) = some signedEncoding)
     (hforgedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         request.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some forgedEncoding)
@@ -400,11 +401,11 @@ theorem same_suffix_witness_afterKeygen_orientation
     (forgedEncoding chain).val recoveryOffset
     (execution.1.forgery.signature.chainValue chain)
   have hdecodeLeafIndex := congrArg (fun candidateLeafIndex => TargetSum.decodeDigest
-    (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+    (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
       candidateLeafIndex
       (execution.1.forgery.message, execution.1.forgery.signature.randomness))) hleafIndex
   have hforgedDecode' : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash execution.2 execution.1.secretKey.parameter execution.1.secretKey.root
         execution.1.forgery.leafIndex
         (execution.1.forgery.message, execution.1.forgery.signature.randomness)) =
         some forgedEncoding := hdecodeLeafIndex.symm.trans hforgedDecode

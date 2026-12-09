@@ -124,10 +124,10 @@ theorem Concrete.treeNode_queryBound_leafAddress
 The tree queries only chain, leaf and Merkle domains, so key generation's honest computation makes
 no query a predicate rejecting those domains accepts. -/
 
-/-- A predicate rejecting every input of the chain, leaf and Merkle domains. -/
+/-- A predicate rejecting every tweakable input whose payload is not `82` bytes long, as the
+tree's payloads are not (`18`, `36` and `1296` bytes). -/
 def RejectsTree (parameter : PublicParameter) (p : HashInput → Prop) : Prop :=
-  ∀ domain payload, (∀ leafIndex, domain ≠ .encoding leafIndex) →
-    ¬ p (tweakableHashInput parameter domain payload)
+  ∀ domain payload, payload.length ≠ 82 → ¬ p (tweakableHashInput parameter domain payload)
 
 theorem Concrete.tweakableHash_queryBound_zero_of_not
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
@@ -153,7 +153,7 @@ theorem Concrete.chainWalk_queryBound_zero_of_rejectsTree
       intro previous _
       split
       · exact Concrete.tweakableHash_queryBound_zero_of_not parameter _ _ p
-          (htree _ _ (by simp))
+          (htree _ _ (by rw [length_valueBytes]; omega))
       · simp
 
 theorem Concrete.treeNode_queryBound_zero_of_rejectsTree
@@ -169,7 +169,7 @@ theorem Concrete.treeNode_queryBound_zero_of_rejectsTree
           Concrete.chainWalk_queryBound_zero_of_rejectsTree parameter p htree _ _ _ _ _) ?_
       intro endpoints _
       exact Concrete.tweakableHash_queryBound_zero_of_not parameter _ _ p
-        (htree _ _ (by simp))
+        (htree _ _ (by rw [length_leafPayload]; omega))
   | succ levels ih =>
       rw [Concrete.treeNode_succ_eq]
       refine OracleComp.isQueryBoundP_bind (m := 0) (ih _) ?_
@@ -178,7 +178,7 @@ theorem Concrete.treeNode_queryBound_zero_of_rejectsTree
       intro right _
       split
       · exact Concrete.tweakableHash_queryBound_zero_of_not parameter _ _ p
-          (htree _ _ (by simp))
+          (htree _ _ (by rw [length_nodePayload]; omega))
       · simp
 
 /-- Key generation's honest computation makes no query rejected by the tree's domains. -/

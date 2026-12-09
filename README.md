@@ -1,7 +1,7 @@
 # leanXMSS
 
-A stateful hash-based signature for Ethereum: one Merkle tree of height 32 over WOTS+C keys, Keccak-256 truncated
-to 18 bytes, with a Lean 4 proof of its security.
+A stateful hash-based signature for Ethereum: one Merkle tree of height 32 over WOTS+C keys, Keccak-256
+and SHAKE256, with a Lean 4 proof of its security.
 
 - Specification: [formal/Scheme/Spec.lean](formal/Scheme/Spec.lean), in Lean 4.
 - Proof: [formal/](formal), in Lean 4 (see [formal/README.md](formal/README.md))

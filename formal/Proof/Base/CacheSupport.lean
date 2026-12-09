@@ -18,6 +18,8 @@ The tree and key generation cache lemmas apply them address by address.
 
 open OracleComp OracleSpec
 
+set_option linter.constructorNameAsVariable false
+
 namespace leanXmss.Security.Concrete.CacheReplay
 
 /-- A computation making no query to an absent input leaves that input absent from the lazy-oracle cache. -/

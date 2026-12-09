@@ -30,48 +30,48 @@ def nextRand : Equiv.Perm Randomness := Equiv.addRight 1
 
 abbrev Position := Message × Randomness
 
-variable (cache : QueryCache HashSpec) (parameter : PublicParameter) (leafIndex : LeafIndex)
+variable (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
 
 def input (y : Position) : HashInput :=
-  Concrete.CacheView.encodingInput parameter leafIndex y
+  Concrete.CacheView.encodingInput parameter root leafIndex y
 
 noncomputable def status (y : Position) : St :=
-  match cache (input parameter leafIndex y) with
+  match cache (input parameter root leafIndex y) with
   | none => .fresh
   | some output => if TargetSum.ValidDigest (truncateHash output) then .hit else .miss
 
 def IsHit (y : Position) : Prop :=
-  ∃ output, cache (input parameter leafIndex y) = some output ∧
+  ∃ output, cache (input parameter root leafIndex y) = some output ∧
     TargetSum.ValidDigest (truncateHash output)
 
 def IsPartnered (y : Position) : Prop :=
-  ∃ output, cache (input parameter leafIndex y) = some output ∧
+  ∃ output, cache (input parameter root leafIndex y) = some output ∧
     TargetSum.ValidDigest (truncateHash output) ∧
-    ∃ z ≠ y, ∃ other, cache (input parameter leafIndex z) = some other ∧
+    ∃ z ≠ y, ∃ other, cache (input parameter root leafIndex z) = some other ∧
       truncateHash other = truncateHash output
 
 /-- The start mass the scan on `y`'s message carries to `y`. -/
 noncomputable def W (y : Position) : ℝ≥0∞ :=
-  ∑ r, reach nextRand landing (fun ρ => status cache parameter leafIndex (y.1, ρ)) y.2
+  ∑ r, reach nextRand landing (fun ρ => status cache parameter root leafIndex (y.1, ρ)) y.2
     signingAttemptLimit r
 
 open Classical in
 noncomputable def Φ : ℝ≥0∞ :=
-  ∑ y, if IsPartnered cache parameter leafIndex y then W cache parameter leafIndex y else 0
+  ∑ y, if IsPartnered cache parameter root leafIndex y then W cache parameter root leafIndex y else 0
 
 open Classical in
 noncomputable def H : ℝ≥0∞ :=
-  ∑ y, if IsHit cache parameter leafIndex y then W cache parameter leafIndex y else 0
+  ∑ y, if IsHit cache parameter root leafIndex y then W cache parameter root leafIndex y else 0
 
 open Classical in
 /-- The cached inputs of the leaf index. -/
 noncomputable def C : Nat :=
-  (Finset.univ.filter fun y : Position => (cache (input parameter leafIndex y)).isSome).card
+  (Finset.univ.filter fun y : Position => (cache (input parameter root leafIndex y)).isSome).card
 
 open Classical in
 /-- The cached hits of the leaf index. -/
 noncomputable def V : Nat :=
-  (Finset.univ.filter fun y : Position => IsHit cache parameter leafIndex y).card
+  (Finset.univ.filter fun y : Position => IsHit cache parameter root leafIndex y).card
 
 end leanXmss.Security.Partner
 end

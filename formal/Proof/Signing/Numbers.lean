@@ -49,7 +49,7 @@ theorem real_bound :
 set_option exponentiation.threshold 600 in
 /-- **The signing bound's numbers**: `rho ^ X` and the transfer's term for key generation and one
 signature together are at most `2^-144`. -/
-theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_318_554_959_873 + 4_295_281_883) :
+theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_017_907_249_152 + 4_295_210_141) :
     rho ^ triesBound + ((Q : ℝ≥0∞) ^ 2) / 2 ^ 509 ≤ (2 : ℝ≥0∞)⁻¹ ^ 144 := by
   have hr : (1 - (codeWords : ℝ≥0∞) / 2 ^ 144) = ENNReal.ofReal (1 - (codeWords : ℝ) / 2 ^ 144) := by
     rw [ENNReal.ofReal_sub _ (by positivity), ENNReal.ofReal_one,
@@ -65,12 +65,12 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_318_554_959_873 + 4_295_281_883) 
   have htarget : (2 : ℝ≥0∞)⁻¹ ^ 144 = ENNReal.ofReal (((2 : ℝ) ^ 144)⁻¹) := by
     rw [ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num),
       ENNReal.ofReal_ofNat, ENNReal.inv_pow]
-  have hQr : (Q : ℝ) ≤ 1_318_554_959_873 + 4_295_281_883 := by exact_mod_cast hQ
+  have hQr : (Q : ℝ) ≤ 1_017_907_249_152 + 4_295_210_141 := by exact_mod_cast hQ
   have hsum : ((2 : ℝ) ^ 144)⁻¹ * (1 + 1 / 200000)⁻¹ + (Q : ℝ) ^ 2 / 2 ^ 509 ≤
       ((2 : ℝ) ^ 144)⁻¹ := by
-    have hsq : (Q : ℝ) ^ 2 ≤ (1_318_554_959_873 + 4_295_281_883) ^ 2 :=
+    have hsq : (Q : ℝ) ^ 2 ≤ (1_017_907_249_152 + 4_295_210_141) ^ 2 :=
       pow_le_pow_left₀ (by positivity) hQr 2
-    have : (Q : ℝ) ^ 2 / 2 ^ 509 ≤ (1_318_554_959_873 + 4_295_281_883) ^ 2 / 2 ^ 509 :=
+    have : (Q : ℝ) ^ 2 / 2 ^ 509 ≤ (1_017_907_249_152 + 4_295_210_141) ^ 2 / 2 ^ 509 :=
       div_le_div_of_nonneg_right hsq (by positivity)
     refine (add_le_add le_rfl this).trans ?_
     norm_num

@@ -2,9 +2,7 @@ module
 
 public import Proof.SeedGame.Seed
 public import Proof.Classification.ForgeryCases
-public import Proof.Rom.Game
 public import Proof.Scheme.Code
-public import Proof.Reduction.Inputs
 public import Proof.Base.QueryBound
 public import Proof.FirstLane.Coupling
 public import Proof.Game.EncodingTraced
@@ -49,14 +47,14 @@ theorem cleanGame_le_ref (adversary : leanXmss.Generic.Security.Adversary) :
     Pr{let x ← cleanGame adversary}[x = true] ≤ Pr{let x ← refGame adversary}[x = true] := by
   unfold cleanGame refGame drawDerivations modelAdversary
   simp only [bind_assoc, pure_bind, honestRun, modelSecretKey, modelPublicKey, Derivations.parameter,
-    secret_eq]
+    keysParameter, secret_eq]
   refine prob_bind_mono fun param _ => prob_bind_mono fun ots _ => ?_
   conv_rhs => rw [(evalDist_drop_randomizers _).prEvent_eq (· = true)]
   conv_lhs => rw [(OracleComp.EvalDistEq.bind_bind_swap _ _ _).prEvent_eq (· = true)]
   refine prob_bind_mono fun p _ => ?_
   calc _ ≤ Pr{let x ← (sampleRandomizerOutputs >>= fun rnd => (simulateQ romImpl (Seeded.gameRest
         (tableScheme rnd) (memoAdversary (toModelAdversary adversary)) ⟨p.1.1, truncateHash param⟩
-          (Concrete.precomputedSecretKey (truncateHash param) (secretsOf LeafIndex ots)
+          (Concrete.precomputedSecretKey (truncateHash param) p.1.1 (secretsOf ots)
             (hashCacheOfLog p.1.2)))).run' p.2)}[x = true] :=
         prob_bind_mono fun rnd _ => prob_table_le_memo _ _ _ _ _
     _ = _ := (evalDist_table_memo _ _ _ _).prEvent_eq (· = true)

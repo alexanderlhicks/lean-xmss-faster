@@ -10,29 +10,26 @@ section
 /-!
 # Hash addresses
 
-`AtHashAddress parameter domain` holds of the inputs whose 48-byte prefix is the padded parameter and the
-domain's tweak and which end with the domain's suffix. An input lies at one address at most
-(`atHashAddress_unique`), a tweakable hash input at its own domain's, so one tweakable-hash call
-makes one query at its address and none at any other.
+`AtHashAddress parameter domain` holds of the inputs whose 41-byte prefix is the tag, the parameter
+and the domain's address, and whose length is not an encoding input's `123` bytes: an encoding
+input lies at no address (`not_atHashAddress_encodingHashInput`). An input lies at one address at
+most (`atHashAddress_unique`), a tweakable hash input whose payload is not `82` bytes long at its
+own domain's, so one tweakable-hash call makes one query at its address and none at any other.
 -/
 
 open OracleComp OracleSpec
 
 namespace leanXmss.Security
 
-/-- Inputs of one concrete hash address: the 48-byte prefix `pad(P) || A`, ending with the domain's suffix. -/
+/-- Inputs of one concrete hash address: the 41-byte prefix `tag || P || A`, of a length other
+than an encoding input's. -/
 def AtHashAddress (parameter : PublicParameter) (domain : HashDomain)
     (input : HashInput) : Prop :=
-  input.take 48 = paddedBytes parameter ++ tweakBytes domain ∧ domainSuffix domain <:+ input
+  input.take 41 = keccakTag ++ bytesLE 18 parameter ++ tweakBytes domain ∧ input.length ≠ 123
 
 noncomputable instance (parameter : PublicParameter) (domain : HashDomain) :
     DecidablePred (AtHashAddress parameter domain) :=
   Classical.decPred _
-
-theorem suffix_eq_of_length_eq {left right input : HashInput}
-    (hleft : left <:+ input) (hright : right <:+ input) (hlength : left.length = right.length) :
-    left = right :=
-  (List.suffix_of_suffix_length_le hleft hright hlength.le).eq_of_length hlength
 
 theorem atHashAddress_unique
     (parameter : PublicParameter) (left right : HashDomain)
@@ -41,27 +38,39 @@ theorem atHashAddress_unique
     (hright : AtHashAddress parameter right input) :
     left = right := by
   have htweaks : tweakBytes left = tweakBytes right :=
-    List.append_right_injective (paddedBytes parameter)
+    List.append_right_injective (keccakTag ++ bytesLE 18 parameter)
       (hleft.1.symm.trans hright.1)
-  obtain ⟨hlength, hdomain⟩ := domain_eq_of_hashDomainFields_eq (fieldBytes_injective htweaks)
-  exact hdomain (suffix_eq_of_length_eq hleft.2 hright.2 hlength)
+  exact domain_eq_of_hashDomainFields_eq (fieldBytes_injective htweaks)
+
+theorem not_atHashAddress_encodingHashInput (parameter : PublicParameter) (domain : HashDomain)
+    (parameter' : PublicParameter) (root : Digest) (leafIndex : LeafIndex) (message : Message)
+    (randomness : Randomness) :
+    ¬ AtHashAddress parameter domain
+      (Concrete.encodingHashInput parameter' root leafIndex message randomness) :=
+  fun h => h.2 (length_encodingHashInput _ _ _ _ _)
 
 @[simp]
 theorem atHashAddress_tweakableHashInput_iff (parameter : PublicParameter)
     (targetDomain calledDomain : HashDomain) (payload : HashInput) :
     AtHashAddress parameter targetDomain
       (tweakableHashInput parameter calledDomain payload) ↔
-      calledDomain = targetDomain := by
-  have hcalled : AtHashAddress parameter calledDomain
-      (tweakableHashInput parameter calledDomain payload) := by
-    have hprefix : (paddedBytes parameter ++ tweakBytes calledDomain).length = 48 := by
+      calledDomain = targetDomain ∧ payload.length ≠ 82 := by
+  have hprefix : (tweakableHashInput parameter calledDomain payload).take 41 =
+      keccakTag ++ bytesLE 18 parameter ++ tweakBytes calledDomain := by
+    have hlength : (keccakTag ++ bytesLE 18 parameter ++ tweakBytes calledDomain).length = 41 := by
       simp [tweakBytes]
-    refine ⟨?_, List.suffix_append _ _⟩
-    rw [tweakableHashInput, List.append_assoc, List.append_assoc,
-      ← List.append_assoc (paddedBytes parameter),
-      List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-  exact ⟨fun htarget => atHashAddress_unique parameter _ _ _ hcalled htarget,
-    fun h => h ▸ hcalled⟩
+    rw [tweakableHashInput_append, List.take_append_of_le_length (by omega),
+      List.take_of_length_le (by omega)]
+  have hlength : (tweakableHashInput parameter calledDomain payload).length ≠ 123 ↔
+      payload.length ≠ 82 := by
+    rw [length_tweakableHashInput]
+    omega
+  constructor
+  · intro htarget
+    exact ⟨atHashAddress_unique parameter _ _ _ ⟨hprefix, htarget.2⟩ htarget,
+      hlength.1 htarget.2⟩
+  · rintro ⟨rfl, hpayload⟩
+    exact ⟨hprefix, hlength.2 hpayload⟩
 
 /-- One tweakable-hash call makes exactly one query in its own address class. -/
 theorem Concrete.tweakableHash_queryBound_atAddress

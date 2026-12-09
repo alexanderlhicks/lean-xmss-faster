@@ -1,9 +1,18 @@
 module
 
 public import Proof.Generic.Definitions
-public import Proof.Transfer.WithHash
+public import Proof.Transfer.TwoHashes
 
 @[expose] public section
+
+/-!
+# leanXMSS with its two hashes as queries
+
+The algorithms of `Proof/Generic/Definitions.lean` with Keccak-256 a query of its own (`HashSpec`)
+and SHAKE256 another, an input with what the call reads (`XofCallSpec`): random oracles answer them in
+the random-oracle steps, the sponges over `π` in the random-permutation model
+(`Proof/Generic/OverPermutation.lean`). The scheme in that form is `schemeWithHash`.
+-/
 
 open OracleComp OracleSpec
 open scoped ENNReal
@@ -12,17 +21,16 @@ namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
-/-- What leanXMSS's signer derives from the key's seed `S_0` and signs with: the scheme seed
-`S = H(leanXMSS ‖ S_0)` and the public parameter of `S`; the secret key of the proofs' game. -/
-structure SchemeSeedKey where
-  /-- `S`, the scheme seed. -/
-  schemeSeed : MasterSeed
-  /-- The public parameter `P`. -/
-  parameter : PublicParameter
-
-/-- A hash query takes an arbitrary byte string and returns 32 bytes (the SUF-CMA game's
-`leanXmss.Transfer.SufCma.SchemeHashSpec`). -/
+/-- Keccak-256: a byte string to 32 bytes. -/
 abbrev HashSpec := HashInput →ₒ HashOutput
+
+/-- A SHAKE256 call of the scheme: an input and what the call reads. Its answer is the first
+`read.bytes` bytes of SHAKE256 of the input, the other bytes zero. -/
+abbrev XofCallSpec := (HashInput × XofRead) →ₒ XofOutput
+
+/-- The hash calls of the scheme's algorithms: Keccak-256 and SHAKE256 read to a length
+(`leanXmss.Transfer.TwoHashSpec`). -/
+abbrev SchemeHashSpec := HashSpec + XofCallSpec
 
 namespace Verification
 
@@ -30,53 +38,47 @@ open leanXmss.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 
-
 /-- One query to the hash `H` (`HashSpec`), which the model answers. -/
 def oracleHashWithHash (input : HashInput) : m HashOutput :=
   HasQuery.query (spec := HashSpec) (m := m) input
 
-/-- `Th(P, A, M) = Truncate_18(H(pad(P) || A || M))` (`Spec.th`). -/
-def thWithHash (parameter : PublicParameter) (fields : TweakFields) (payload : HashInput) :
+/-- `Th(P, A, M) = Truncate_18(H(P || A || M))` (`Spec.th`). -/
+def thWithHash (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput) :
     m Digest := do
   return truncateHash (← oracleHashWithHash (thInput parameter fields payload))
 
-/-- `H(tag || S_0)`, all 32 bytes: at `seedTag` the scheme seed `S` (`scheme_seed`). -/
-def taggedSeedWithHash (tag : HashInput) (seed : MasterSeed) : m MasterSeed :=
-  oracleHashWithHash (tag ++ littleEndianBytes 32 seed)
-
 /-- The tweakable hash at a hash domain's address. -/
 abbrev tweakableHashWithHash (parameter : PublicParameter) (domain : HashDomain)
-    (payload : HashInput) :
-    m Digest :=
+    (payload : HashInput) : m Digest :=
   thWithHash parameter (hashDomainFields domain) payload
 
-/-- Chain `i` of a one-time key; the step leaving position `s` carries step `s`. -/
+/-- Chain `i` of a one-time key; the step leaving position `s` carries chain `i` and step `s`. -/
 def chainWalkWithHash (parameter : PublicParameter) (key : LeafIndex) (chainIdx : ChainIndex) :
     Nat → Nat → Digest → m Digest :=
   walkChain fun step value ↦
-    tweakableHashWithHash parameter (.chain key step) (chainPayload chainIdx value)
+    tweakableHashWithHash parameter (.chain key chainIdx step) (littleEndianBytes 18 value)
 
 /-- The verifier's half of a chain: walk the remaining `3 - x_i` steps. -/
 def recoverChainWithHash (parameter : PublicParameter) (key : LeafIndex) (chainIdx : ChainIndex)
     (digit : WinternitzDigit) (value : Digest) : m Digest :=
   chainWalkWithHash parameter key chainIdx digit.val (chainLength - 1 - digit.val) value
 
-/-- The one-time leaf: the hash of the `v` chain ends (`wots_leaf_hash`). -/
+/-- The one-time leaf: the hash of the `v` chain ends. -/
 def leafHashWithHash (parameter : PublicParameter) (key : LeafIndex)
     (endpoints : ChainIndex → Digest) : m Digest :=
   tweakableHashWithHash parameter (.leaf key) (digestsPayload endpoints)
 
-/-- `D = Th(P, A_msg(e), M || pad(rho))` (`Spec.digest`). -/
-def messageDigestWithHash (parameter : PublicParameter) (key : LeafIndex) (message : Message)
-    (randomness : Randomizer) : m Digest :=
-  tweakableHashWithHash parameter (.message key)
-    (littleEndianBytes 36 message ++ padDigest randomness)
+/-- `D`, the first 18 bytes of `H(R || P || root || M' || BE_32(e))` (`Spec.digits`). -/
+def messageDigestWithHash (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
+    (message : Message) (randomizer : Randomizer) : m Digest := do
+  return truncateHash (← oracleHashWithHash (digestInput randomizer parameter root message key))
 
-/-- `Ots.leaf` (`wots_leaf`): the leaf a claimed one-time signature recovers, or nothing if its
-digest is not a codeword. -/
-def otsLeafWithHash (parameter : PublicParameter) (key : LeafIndex) (message : Message)
-    (randomness : Randomizer) (values : ChainIndex → Digest) : m (Option Digest) := do
-  let digest ← messageDigestWithHash parameter key message randomness
+/-- `Ots.leaf`: the leaf a claimed one-time signature recovers, or nothing if its digest is not a
+codeword. -/
+def otsLeafWithHash (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
+    (message : Message) (randomizer : Randomizer) (values : ChainIndex → Digest) :
+    m (Option Digest) := do
+  let digest ← messageDigestWithHash parameter root key message randomizer
   let some encoding := Codeword.decode digest | return none
   let endpoints ← sequenceFin fun chainIdx =>
     recoverChainWithHash parameter key chainIdx (encoding chainIdx) (values chainIdx)
@@ -91,12 +93,12 @@ def treeFoldWithHash (parameter : PublicParameter) (key : LeafIndex)
     fun level ↦ if h : level < logLifetime then path ⟨level, h⟩ else 0
 
 /-- `Ver(pk, m, sigma)`: recover the leaf of the signature's key from the message, fold it and the
-path into a root, and compare it with the public key. -/
-def verifyWithHash (publicKey : PublicKey) (message : Message) (signature : Signature) : m Bool :=
-  do
+path into a root, and compare it with the public key's. -/
+def verifyWithHash (publicKey : PublicKey) (message : Message) (signature : Signature) :
+    m Bool := do
   let index := signature.leafIndex
-  let some leaf ← otsLeafWithHash publicKey.parameter index message signature.randomizer
-      signature.chainValues | return false
+  let some leaf ← otsLeafWithHash publicKey.parameter publicKey.root index message
+      signature.randomizer signature.chainValues | return false
   let root ← treeFoldWithHash publicKey.parameter index signature.authenticationPath logLifetime
     leaf
   return decide (root = publicKey.root)
@@ -107,16 +109,23 @@ namespace KeyGenerationAndSigning
 
 open Verification leanXmss.HashSig.OverPermutation
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery XofCallSpec m]
 
+/-- One SHAKE256 call: the input, read to what the call reads. -/
+def xofWithHash (input : HashInput) (read : XofRead) : m XofOutput :=
+  HasQuery.query (spec := XofCallSpec) (m := m) (input, read)
 
-/-- The starts of the `v` chains of a one-time key: chain `i` of key `e` starts at
-`Th(P, A_prf(i, e), S)` (`Spec.secret`). -/
+/-- `P || SK.prf = SHAKE256(keysTag || A_keys || S)` (`Spec.keygen`). -/
+def deriveKeysWithHash (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
+  let keys ← xofWithHash (keysInput seed) .keys
+  return (keyParameter keys, keyPrf keys)
+
+/-- The starts of the `v` chains of a one-time key, `SHAKE256(P || A_prf(e) || S)`
+(`Spec.wotsSecrets`). -/
 def otsSecretsWithHash (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
-    m (ChainIndex → Digest) :=
-  sequenceFin fun chainIdx : ChainIndex =>
-    thWithHash parameter (keygenDomainFields (.oneTimeChain key chainIdx))
-      (littleEndianBytes 32 seed)
+    m (ChainIndex → Digest) := do
+  let output ← xofWithHash (secretsInput parameter key seed) .chains
+  return fun chainIdx ↦ secretOf chainIdx.val output
 
 /-- The chain ends of a one-time key. -/
 def oneTimePublicKeyWithHash (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
@@ -126,34 +135,32 @@ def oneTimePublicKeyWithHash (parameter : PublicParameter) (key : LeafIndex) (se
     chainWalkWithHash parameter key chainIdx 0 (chainLength - 1) (secrets chainIdx)
 
 /-- The randomizer trials `R0 + c, R0 + c + 1, ...`, stopping at the first codeword. -/
-def otsSignFromWithHash (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) (base : Randomizer) :
+def otsSignFromWithHash (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
+    (seed : MasterSeed) (message : Message) (base : Randomizer) :
     Nat → Nat → m (Option (Randomizer × (ChainIndex → Digest)))
   | 0, _ => pure none
   | attempts + 1, trial => do
-      let randomness := base + BitVec.ofNat digestBits trial
-      let digest ← messageDigestWithHash parameter key message randomness
+      let randomizer := base + BitVec.ofNat digestBits trial
+      let digest ← messageDigestWithHash parameter root key message randomizer
       match Codeword.decode digest with
       | some encoding => do
           let secrets ← otsSecretsWithHash parameter key seed
           let values ← sequenceFin fun chainIdx =>
             chainWalkWithHash parameter key chainIdx 0 (encoding chainIdx).val (secrets chainIdx)
-          return some (randomness, values)
-      | none => otsSignFromWithHash parameter key seed message base attempts (trial + 1)
+          return some (randomizer, values)
+      | none => otsSignFromWithHash parameter root key seed message base attempts (trial + 1)
 
-/-- `wots_sign`: derive `R0`, take the least admissible trial, then open the chains. -/
-def otsSignWithHash (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) : m (Option (Randomizer × (ChainIndex → Digest))) := do
-  -- `R0`, the randomizer base (`TWEAK_RANDOMIZER = 7`)
-  let base ← thWithHash parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
-  otsSignFromWithHash parameter key seed message base randomizerAttemptLimit 0
+/-- `R0 = Truncate_18(H(SK.prf || P || M' || BE_32(e)))`, read big-endian. -/
+def randomizerBaseWithHash (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
+    (key : LeafIndex) : m Randomizer := do
+  return randomizerOf (← oracleHashWithHash (randomizerInput prfKey parameter message key))
 
-/-- `S || LE_32(0) || LE_32(2^32 - 1)`: what the public parameter hashes (`public_param`), the
-scheme seed, then the first and the last leaf index of the key. -/
-def parameterPayload (seed : MasterSeed) : HashInput :=
-  littleEndianBytes 32 seed ++ littleEndianBytes 4 (BitVec.ofNat 32 0) ++
-    littleEndianBytes 4 (BitVec.ofNat 32 (lifetime - 1))
+/-- `Ots.sign`: derive `R0`, take the least admissible trial, then open the chains. -/
+def otsSignWithHash (parameter : PublicParameter) (prfKey : PrfKey) (root : Digest)
+    (key : LeafIndex) (seed : MasterSeed) (message : Message) :
+    m (Option (Randomizer × (ChainIndex → Digest))) := do
+  let base ← randomizerBaseWithHash prfKey parameter message key
+  otsSignFromWithHash parameter root key seed message base randomizerAttemptLimit 0
 
 /-- Node `nodeIdx` at tree level `level`, from the one-time keys below it: node `j` of level
 `level` is above the leaf indices `idx` with `idx / 2^level = j`. -/
@@ -170,36 +177,20 @@ def treePathWithHash (parameter : PublicParameter) (seed : MasterSeed) (key : Le
   sequenceFin fun level =>
     treeNodeWithHash parameter seed level.val (Nat.xor (key.val / 2 ^ level.val) 1)
 
-/-- `Gen` (`key_gen`): hash the key's seed `S_0` into `S`, derive the public parameter and build the
-tree. -/
-def keygenFromSeedWithHash (keySeed : MasterSeed) :
-    OracleComp HashSpec (PublicKey × SchemeSeedKey) :=
-  do
-  let seed ← taggedSeedWithHash seedTag keySeed
-  let parameter ← thWithHash 0 (keygenDomainFields .parameter) (parameterPayload seed)
+/-- `Gen`: derive `P` and `SK.prf` from the seed `S` and build the tree. -/
+def keygenFromSeedWithHash (seed : MasterSeed) : m (PublicKey × SecretKey) := do
+  let (parameter, prfKey) ← deriveKeysWithHash seed
   let root ← treeNodeWithHash parameter seed logLifetime 0
-  return (⟨root, parameter⟩, ⟨seed, parameter⟩)
+  return (⟨root, parameter⟩, ⟨seed, parameter, prfKey, root⟩)
 
 /-- `Sign` at leaf index `idx`: key `idx` signs `m`, and the signature carries the key's path. -/
-def signWithHash (secretKey : SchemeSeedKey) (index : LeafIndex) (message : Message) :
+def signWithHash (secretKey : SecretKey) (index : LeafIndex) (message : Message) :
     m (Option Signature) := do
-  let some (randomness, values) ← otsSignWithHash secretKey.parameter index secretKey.schemeSeed
-      message
+  let some (randomizer, values) ← otsSignWithHash secretKey.parameter secretKey.prfKey
+      secretKey.root index secretKey.seed message
     | return none
-  let path ← treePathWithHash secretKey.parameter secretKey.schemeSeed index
-  return some ⟨index, randomness, values, path⟩
-
-/-- `S` and `P` from the key's seed `S_0`, as key generation derives them. -/
-def deriveSchemeSeedKey (keySeed : MasterSeed) : OracleComp HashSpec SchemeSeedKey := do
-  let seed ← taggedSeedWithHash seedTag keySeed
-  let parameter ← thWithHash 0 (keygenDomainFields .parameter) (parameterPayload seed)
-  return ⟨seed, parameter⟩
-
-/-- `S` again from the secret key's seed `S_0`, beside its public parameter, as the crate's signer
-derives it. -/
-def rederiveSchemeSeedKey (secretKey : SecretKey) : OracleComp HashSpec SchemeSeedKey := do
-  let seed ← taggedSeedWithHash seedTag secretKey.keySeed
-  return ⟨seed, secretKey.parameter⟩
+  let path ← treePathWithHash secretKey.parameter secretKey.seed index
+  return some ⟨index, randomizer, values, path⟩
 
 end KeyGenerationAndSigning
 
@@ -207,65 +198,23 @@ namespace RandomPermutationModel
 
 open leanXmss.Model leanXmss.Transfer leanXmss.Transfer.SufCma
 
-
-/-- leanXMSS in the generic SUF-CMA game: the seed, key generation, the signer of a request, the
+/-- leanXMSS with its two hashes as queries: the seed, key generation, the signer of a request, the
 verifier, and the winning condition: a valid transcript without the forgery
 (`SignerReturnedForgery`). -/
 noncomputable def schemeWithHash :
-    SchemeWithHash MasterSeed PublicKey SchemeSeedKey SigningRequest
+    SchemeWithTwoHashes HashOutput XofOutput XofRead MasterSeed PublicKey SecretKey SigningRequest
       (Option Signature) Forgery where
   sample := sampleMasterSeed
-  keygen := KeyGenerationAndSigning.keygenFromSeedWithHash
+  keygen seed := KeyGenerationAndSigning.keygenFromSeedWithHash (m := OracleComp SchemeHashSpec) seed
   sign sk request :=
-    KeyGenerationAndSigning.signWithHash (m := OracleComp HashSpec) sk request.leafIndex
+    KeyGenerationAndSigning.signWithHash (m := OracleComp SchemeHashSpec) sk request.leafIndex
         request.message
   verify pk forgery :=
-    Verification.verifyWithHash (m := OracleComp HashSpec) pk forgery.message forgery.signature
+    Verification.verifyWithHash (m := OracleComp SchemeHashSpec) pk forgery.message
+      forgery.signature
   win log forgery :=
     decide (SigningTranscript.NoLeafIndexReused log ∧
       ¬SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature)
-
-attribute [local irreducible] KeyGenerationAndSigning.treeNodeWithHash
-  KeyGenerationAndSigning.signWithHash
-
-/-- The rest of leanXMSS's key generation once `S` and `P` are derived: the tree's root. Its
-spec is `KeptKey`'s, `SufCma.SchemeHashSpec`: with the equal `HashSpec`, the kernel would unfold
-the computation's `support` before the specs when it checks `keptKey`. -/
-def keygenRest (key : SchemeSeedKey) :
-    OracleComp SufCma.SchemeHashSpec (PublicKey × SchemeSeedKey) := do
-  let root ← KeyGenerationAndSigning.treeNodeWithHash key.parameter key.schemeSeed
-    logLifetime 0
-  return (⟨root, key.parameter⟩, key)
-
-theorem keygen_eq_derive (seed : MasterSeed) :
-    schemeWithHash.keygen seed =
-      KeyGenerationAndSigning.deriveSchemeSeedKey seed >>= keygenRest := by
-  simp only [schemeWithHash, KeyGenerationAndSigning.keygenFromSeedWithHash,
-    KeyGenerationAndSigning.deriveSchemeSeedKey, keygenRest, bind_assoc, pure_bind]
-
-theorem keygenRest_key (key : SchemeSeedKey) :
-    ∀ keys ∈ support (keygenRest key), keys.2 = key := by
-  intro keys hkeys
-  simp only [keygenRest, support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hkeys
-  obtain ⟨_, _, rfl⟩ := hkeys
-  rfl
-
-/-- leanXMSS's key generation derives `S` and `P` first and keeps `S_0` and `P` as the key; its
-signer derives `S` again and signs with `S` and `P`. -/
-noncomputable def keptKey : KeptKey schemeWithHash SchemeSeedKey SecretKey where
-  derive := KeyGenerationAndSigning.deriveSchemeSeedKey
-  rest _ := keygenRest
-  signWith key request := schemeWithHash.sign key request
-  keep seed key := ⟨seed, key.parameter⟩
-  rederive := KeyGenerationAndSigning.rederiveSchemeSeedKey
-  keygen_eq := keygen_eq_derive
-  sign_eq _ key keys hkeys := by rw [keygenRest_key key keys hkeys]
-
-/-- leanXMSS with the crate's secret key, the seed `S_0` and the public parameter: the signer
-derives `S` first. -/
-noncomputable abbrev schemeWithHashFromSeed :
-    SchemeWithHash MasterSeed PublicKey SecretKey SigningRequest (Option Signature) Forgery :=
-  keptKey.scheme
 
 end RandomPermutationModel
 

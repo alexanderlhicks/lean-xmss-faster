@@ -171,24 +171,40 @@ theorem runs_keccak256 (data : Bytes) :
     rw [h]
     rfl⟩
 
+/-- Squeezing `more` further blocks: `more` calls. -/
+theorem runs_squeezeWith : ∀ (more : ℕ) (s : KeccakState),
+    Runs (Keccak.squeezeWith Model.queryPermutation more s) fun _ k ↦ k = more
+  | 0, _ => Runs.pure _ rfl
+  | more + 1, _ =>
+    (Runs.queryPermutation _).bind fun _ _ h ↦ (runs_squeezeWith more _).bind fun _ _ h' ↦
+      Runs.pure _ (by omega)
+
+/-- SHAKE256 of `n` bytes read to `L` bytes: `⌊n / 136⌋ + 1 + ⌊(L − 1) / 136⌋` calls, `L` bytes. -/
+theorem runs_shake256 (data : Bytes) (length : ℕ) :
+    Runs (shake256 data length) fun h n ↦
+      h.length = length ∧ n = data.length / 136 + 1 + (length - 1) / 136 :=
+  Runs.map <| (runs_absorbWith _ _ _ _).bind fun _ _ h ↦ (runs_squeezeWith _ _).bind fun _ _ h' ↦
+    Runs.pure _ ⟨Vector.length_toList, by
+      rw [h, h']
+      rfl⟩
+
 /-- The tweakable hash: `N` bytes, in the calls of Keccak-256 of its input. -/
 theorem runs_th (P address x : Bytes) :
-    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (pad P ++ address ++ x).length / 136 + 1 :=
+    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (P ++ address ++ x).length / 136 + 1 :=
   Runs.map <| (runs_keccak256 _).mono fun _ _ h ↦ ⟨by rw [List.length_take, h.1]; rfl, h.2⟩
 
 /-! ### Lengths -/
 
+theorem be_length (width x : ℕ) : (be width x).length = width := by simp [be]
+
 theorem le_length (width x : ℕ) : (le width x).length = width := by simp [le]
 
-theorem adrs_length (typ hi lo step : ℕ) : (adrs typ hi lo step).length = 16 := by
-  simp [adrs, le_length]
-
-/-- A value of at most `PAD` bytes, padded: `PAD` bytes. -/
-theorem pad_length {x : Bytes} (h : x.length ≤ PAD) : (pad x).length = PAD := by
-  simp only [pad, List.length_append, List.length_replicate]
-  omega
+theorem adrs_length (typ keypair word2 word3 : ℕ) : (adrs typ keypair word2 word3).length = 22 := by
+  simp [adrs, be_length]
 
 theorem TAG_length : TAG.length = 8 := by decide +kernel
+
+theorem FRAME_length : FRAME.length = 28 := by decide +kernel
 
 theorem sum_map_const {α : Type} (l : List α) (c : ℕ) : (l.map fun _ ↦ c).sum = l.length * c := by
   induction l with
@@ -209,15 +225,6 @@ theorem map_range_getD_map {α β : Type} (x : List α) (d : α) (g : α → β)
   have h3 : i < x.length := by simpa using h2
   simp [List.getD_eq_getElem?_getD, h3]
 
-/-- The concatenation of values padded to `PAD` bytes. -/
-theorem flatMap_pad_length (l : List Bytes) (h : ∀ x ∈ l, x.length ≤ PAD) :
-    (l.flatMap pad).length = l.length * PAD := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.flatMap_cons, List.length_append, ih fun x hx ↦ h x (List.mem_cons_of_mem _ hx),
-      pad_length (h a List.mem_cons_self), List.length_cons, Nat.succ_mul, Nat.add_comm]
-
 /-- Values related one by one to the elements of a list: as many, each with the property. -/
 theorem Forall₂.mem {α β : Type} {Q : β → Prop} {l : List α} {bs : List β}
     (h : List.Forall₂ (fun _ b ↦ Q b) l bs) : ∀ b ∈ bs, Q b := by
@@ -228,6 +235,15 @@ theorem Forall₂.mem {α β : Type} {Q : β → Prop} {l : List α} {bs : List 
     rcases List.mem_cons.mp hb' with rfl | hb'
     · exact hb
     · exact ih b hb'
+
+/-- The concatenation of lists of `n` elements each. -/
+theorem flatten_length_const {α : Type} (n : ℕ) (l : List (List α)) (h : ∀ x ∈ l, x.length = n) :
+    l.flatten.length = l.length * n := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.flatten_cons, List.length_append, ih fun x hx ↦ h x (List.mem_cons_of_mem _ hx),
+      h a List.mem_cons_self, List.length_cons, Nat.succ_mul, Nat.add_comm]
 
 /-! ### Chunks -/
 

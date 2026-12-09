@@ -33,7 +33,7 @@ theorem N_ne_top : N ≠ ⊤ := ENNReal.natCast_ne_top _
 
 theorem N_mul_inv : N * N⁻¹ = 1 := ENNReal.mul_inv_cancel N_ne_zero N_ne_top
 
-variable (parameter : PublicParameter)
+variable (parameter : PublicParameter) (root : Digest)
 
 /-- No entry at the leaf index yet. -/
 def Unsigned (trace : SigningCacheTrace) (leafIndex : LeafIndex) : Prop := first trace leafIndex = none
@@ -42,40 +42,40 @@ instance (trace : SigningCacheTrace) (leafIndex : LeafIndex) : Decidable (Unsign
   decidable_of_iff ((first trace leafIndex).isNone = true) Option.isNone_iff_eq_none
 
 noncomputable def nCount (cache : QueryCache HashSpec) (trace : SigningCacheTrace) : ℕ :=
-  ∑ e, C (frozen cache trace e) parameter e
+  ∑ e, C (frozen cache trace e) parameter root e
 
 noncomputable def vCount (cache : QueryCache HashSpec) (trace : SigningCacheTrace) : ℕ :=
-  ∑ e, V (frozen cache trace e) parameter e
+  ∑ e, V (frozen cache trace e) parameter root e
 
 noncomputable def hvSum (cache : QueryCache HashSpec) (trace : SigningCacheTrace) : ℝ≥0∞ :=
-  ∑ e, (V (frozen cache trace e) parameter e : ℝ≥0∞) * H (frozen cache trace e) parameter e
+  ∑ e, (V (frozen cache trace e) parameter root e : ℝ≥0∞) * H (frozen cache trace e) parameter root e
 
 noncomputable def openΦ (cache : QueryCache HashSpec) (trace : SigningCacheTrace) : ℝ≥0∞ :=
-  ∑ e, if Unsigned trace e then Φ cache parameter e else 0
+  ∑ e, if Unsigned trace e then Φ cache parameter root e else 0
 
 /-- The partner step's cost of a query. -/
 noncomputable def aCost (x : HashInput) (cache : QueryCache HashSpec) (trace : SigningCacheTrace) :
     ℝ≥0∞ :=
-  (dec parameter x).elim 0 fun p => if cache x = none ∧ Unsigned trace p.1 then
-    (V cache parameter p.1 : ℝ≥0∞) * W cache parameter p.1 p.2 + H cache parameter p.1 else 0
+  (dec parameter root x).elim 0 fun p => if cache x = none ∧ Unsigned trace p.1 then
+    (V cache parameter root p.1 : ℝ≥0∞) * W cache parameter root p.1 p.2 + H cache parameter root p.1 else 0
 
 /-- A fresh encoding query at an unsigned leaf index. -/
 noncomputable def openInd (x : HashInput) (cache : QueryCache HashSpec) (trace : SigningCacheTrace) :
     ℝ≥0∞ :=
-  (dec parameter x).elim 0 fun p => if cache x = none ∧ Unsigned trace p.1 then 1 else 0
+  (dec parameter root x).elim 0 fun p => if cache x = none ∧ Unsigned trace p.1 then 1 else 0
 
 /-- An encoding query at a signed leaf index. -/
 noncomputable def signedInd (x : HashInput) (trace : SigningCacheTrace) : ℝ≥0∞ :=
-  (dec parameter x).elim 0 fun p => if Unsigned trace p.1 then 0 else 1
+  (dec parameter root x).elim 0 fun p => if Unsigned trace p.1 then 0 else 1
 
 /-- The digest a signature selected, `0` if none. -/
 noncomputable def selDigest (leafIndex : LeafIndex) (entry : SigningCacheEntry) : Digest :=
   entry.signature.elim 0 fun signature =>
-    dig entry.initialCache parameter leafIndex (entry.request.message, signature.randomness)
+    dig entry.initialCache parameter root leafIndex (entry.request.message, signature.randomness)
 
 /-- The digest a query at `x` must hit to repeat a selected one. -/
 noncomputable def target (x : HashInput) (trace : SigningCacheTrace) : Digest :=
-  (dec parameter x).elim 0 fun p => (first trace p.1).elim 0 fun entry => selDigest parameter p.1 entry
+  (dec parameter root x).elim 0 fun p => (first trace p.1).elim 0 fun entry => selDigest parameter root p.1 entry
 
 def PreBad (secretKey : SecretKey) (trace : SigningCacheTrace) : Prop :=
   ∃ (e : LeafIndex) (entry : SigningCacheEntry), first trace e = some entry ∧
@@ -85,18 +85,18 @@ def PostBad (trace : SigningCacheTrace) (cache : QueryCache HashSpec) : Prop :=
   ∃ e entry, first trace e = some entry ∧
     ∃ (signature : Signature) (o : HashOutput) (z : Position) (o' : HashOutput),
     entry.signature = some signature ∧
-    entry.initialCache (input parameter e (entry.request.message, signature.randomness)) = some o ∧
-    entry.finalCache (input parameter e z) = none ∧ cache (input parameter e z) = some o' ∧
+    entry.initialCache (input parameter root e (entry.request.message, signature.randomness)) = some o ∧
+    entry.finalCache (input parameter root e z) = none ∧ cache (input parameter root e z) = some o' ∧
     truncateHash o = truncateHash o'
 
-variable {parameter}
+variable {parameter root}
 
 theorem openInd_add_signedInd_le (x : HashInput) (cache : QueryCache HashSpec)
     (trace : SigningCacheTrace) :
-    openInd parameter x cache trace + signedInd parameter x trace ≤
-      if (dec parameter x).isSome then 1 else 0 := by
+    openInd parameter root x cache trace + signedInd parameter root x trace ≤
+      if (dec parameter root x).isSome then 1 else 0 := by
   unfold openInd signedInd
-  cases dec parameter x with
+  cases dec parameter root x with
   | none => simp
   | some p =>
       rw [Option.elim_some, Option.elim_some, Option.isSome_some, ite_eq_left rfl]
@@ -110,11 +110,11 @@ theorem openInd_add_signedInd_le (x : HashInput) (cache : QueryCache HashSpec)
 /-! ### Counts under one fresh answer -/
 
 theorem C_cacheQuery {cache : QueryCache HashSpec} {leafIndex : LeafIndex} {y : Position}
-    (hx : cache (input parameter leafIndex y) = none) (u : HashOutput) :
-    C (cache.cacheQuery (input parameter leafIndex y) u) parameter leafIndex =
-      C cache parameter leafIndex + 1 := by
+    (hx : cache (input parameter root leafIndex y) = none) (u : HashOutput) :
+    C (cache.cacheQuery (input parameter root leafIndex y) u) parameter root leafIndex =
+      C cache parameter root leafIndex + 1 := by
   unfold C
-  have hy : y ∉ Finset.univ.filter fun z : Position => (cache (input parameter leafIndex z)).isSome := by
+  have hy : y ∉ Finset.univ.filter fun z : Position => (cache (input parameter root leafIndex z)).isSome := by
     rw [Finset.mem_filter, hx]; simp
   rw [← Finset.card_insert_of_notMem hy]
   refine congrArg Finset.card (Finset.ext fun z => ?_)
@@ -127,29 +127,29 @@ theorem C_cacheQuery {cache : QueryCache HashSpec} {leafIndex : LeafIndex} {y : 
     simp only [hz, false_or]
 
 theorem V_cacheQuery_nat {cache : QueryCache HashSpec} {leafIndex : LeafIndex} {y : Position}
-    (hx : cache (input parameter leafIndex y) = none) (u : HashOutput) :
-    V (cache.cacheQuery (input parameter leafIndex y) u) parameter leafIndex =
-      V cache parameter leafIndex + if outcome u = .hit then 1 else 0 := by
+    (hx : cache (input parameter root leafIndex y) = none) (u : HashOutput) :
+    V (cache.cacheQuery (input parameter root leafIndex y) u) parameter root leafIndex =
+      V cache parameter root leafIndex + if outcome u = .hit then 1 else 0 := by
   have h := V_cacheQuery hx u
   split_ifs at h ⊢ <;> exact_mod_cast h
 
 /-- Off the queried leaf index, or at a signed one, the frozen caches agree. -/
 theorem frozen_agree_of_dec {cache : QueryCache HashSpec} {trace : SigningCacheTrace} {x : HashInput}
     (u : HashOutput) {leafIndex : LeafIndex}
-    (h : ∀ p, dec parameter x = some p → p.1 = leafIndex → first trace leafIndex ≠ none) (y : Position) :
-    frozen (cache.cacheQuery x u) trace leafIndex (input parameter leafIndex y) =
-      frozen cache trace leafIndex (input parameter leafIndex y) := by
+    (h : ∀ p, dec parameter root x = some p → p.1 = leafIndex → first trace leafIndex ≠ none) (y : Position) :
+    frozen (cache.cacheQuery x u) trace leafIndex (input parameter root leafIndex y) =
+      frozen cache trace leafIndex (input parameter root leafIndex y) := by
   refine frozen_cacheQuery_agree u ?_ y
   by_cases hf : first trace leafIndex = none
   · refine Or.inr fun z hz => ?_
     subst hz
-    exact h _ (dec_input parameter leafIndex z) rfl hf
+    exact h _ (dec_input parameter root leafIndex z) rfl hf
   · exact Or.inl hf
 
 theorem frozen_agree_of_ne {cache : QueryCache HashSpec} {trace : SigningCacheTrace} (u : HashOutput)
     {leafIndex other : LeafIndex} (z : Position) (hne : other ≠ leafIndex) (y : Position) :
-    frozen (cache.cacheQuery (input parameter leafIndex z) u) trace other (input parameter other y) =
-      frozen cache trace other (input parameter other y) :=
+    frozen (cache.cacheQuery (input parameter root leafIndex z) u) trace other (input parameter root other y) =
+      frozen cache trace other (input parameter root other y) :=
   frozen_agree_of_dec u (fun p hp hp1 => by
     rw [dec_input, Option.some.injEq] at hp
     subst hp
@@ -157,17 +157,17 @@ theorem frozen_agree_of_ne {cache : QueryCache HashSpec} {trace : SigningCacheTr
 
 theorem frozen_agree_of_signed {cache : QueryCache HashSpec} {trace : SigningCacheTrace} (u : HashOutput)
     {leafIndex other : LeafIndex} (z : Position) (hs : ¬Unsigned trace leafIndex) (y : Position) :
-    frozen (cache.cacheQuery (input parameter leafIndex z) u) trace other (input parameter other y) =
-      frozen cache trace other (input parameter other y) :=
+    frozen (cache.cacheQuery (input parameter root leafIndex z) u) trace other (input parameter root other y) =
+      frozen cache trace other (input parameter root other y) :=
   frozen_agree_of_dec u (fun p hp hp1 => by
     rw [dec_input, Option.some.injEq] at hp
     subst hp hp1
     exact hs) y
 
 theorem frozen_agree_of_none {cache : QueryCache HashSpec} {trace : SigningCacheTrace} {x : HashInput}
-    (hd : dec parameter x = none) (u : HashOutput) (other : LeafIndex) (y : Position) :
-    frozen (cache.cacheQuery x u) trace other (input parameter other y) =
-      frozen cache trace other (input parameter other y) :=
+    (hd : dec parameter root x = none) (u : HashOutput) (other : LeafIndex) (y : Position) :
+    frozen (cache.cacheQuery x u) trace other (input parameter root other y) =
+      frozen cache trace other (input parameter root other y) :=
   frozen_agree_of_dec u (fun p hp _ => by rw [hd] at hp; cases hp) y
 
 /-! ### One fresh answer -/
@@ -177,27 +177,27 @@ section Fresh
 variable {cache : QueryCache HashSpec} {trace : SigningCacheTrace}
 
 theorem openΦ_fresh {x : HashInput} (hx : cache x = none) :
-    ex (fun u => openΦ parameter (cache.cacheQuery x u) trace) ≤
-      openΦ parameter cache trace + aCost parameter x cache trace * N⁻¹ := by
-  cases hd : dec parameter x with
+    ex (fun u => openΦ parameter root (cache.cacheQuery x u) trace) ≤
+      openΦ parameter root cache trace + aCost parameter root x cache trace * N⁻¹ := by
+  cases hd : dec parameter root x with
   | none =>
-      have h : ∀ u, openΦ parameter (cache.cacheQuery x u) trace = openΦ parameter cache trace := fun u =>
+      have h : ∀ u, openΦ parameter root (cache.cacheQuery x u) trace = openΦ parameter root cache trace := fun u =>
         Finset.sum_congr rfl fun e _ => by
-          rw [(potentials_cacheQuery_of_not_input (fun y => dec_eq_none parameter hd e y) u).1]
+          rw [(potentials_cacheQuery_of_not_input (fun y => dec_eq_none parameter root hd e y) u).1]
       simp_rw [h]
       rw [ex_const, aCost, hd, Option.elim_none, zero_mul, add_zero]
   | some p =>
       obtain ⟨e, z⟩ := p
-      have hxe := dec_eq_some parameter hd
+      have hxe := dec_eq_some parameter root hd
       simp only at hxe
       subst hxe
       unfold openΦ
       rw [ex_sum]
       have hterm : ∀ e' ∈ (Finset.univ : Finset LeafIndex),
           ex (fun u => if Unsigned trace e' then
-            Φ (cache.cacheQuery (input parameter e z) u) parameter e' else 0) ≤
-          (if Unsigned trace e' then Φ cache parameter e' else 0) +
-            if e' = e then aCost parameter (input parameter e z) cache trace * N⁻¹ else 0 := by
+            Φ (cache.cacheQuery (input parameter root e z) u) parameter root e' else 0) ≤
+          (if Unsigned trace e' then Φ cache parameter root e' else 0) +
+            if e' = e then aCost parameter root (input parameter root e z) cache trace * N⁻¹ else 0 := by
         intro e' _
         rw [ex_ite]
         by_cases hu : Unsigned trace e'
@@ -208,7 +208,7 @@ theorem openΦ_fresh {x : HashInput} (hx : cache x = none) :
             exact ex_Φ_le hx
           · rw [ite_eq_right he, add_zero]
             have h := fun u => (potentials_cacheQuery_of_not_input (cache := cache)
-              (fun y => input_ne_of_ne parameter (Ne.symm he) z y) u).1
+              (fun y => input_ne_of_ne parameter root (Ne.symm he) z y) u).1
             simp_rw [h]
             rw [ex_const]
         · rw [ite_eq_right hu, ite_eq_right hu, zero_add]
@@ -217,41 +217,41 @@ theorem openΦ_fresh {x : HashInput} (hx : cache x = none) :
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq', ite_eq_left (Finset.mem_univ e)]
 
 theorem hvSum_fresh {x : HashInput} (hx : cache x = none) :
-    hvSum parameter cache trace + landing * aCost parameter x cache trace ≤
-      ex (fun u => hvSum parameter (cache.cacheQuery x u) trace) := by
-  cases hd : dec parameter x with
+    hvSum parameter root cache trace + landing * aCost parameter root x cache trace ≤
+      ex (fun u => hvSum parameter root (cache.cacheQuery x u) trace) := by
+  cases hd : dec parameter root x with
   | none =>
-      have h : ∀ u, hvSum parameter (cache.cacheQuery x u) trace = hvSum parameter cache trace := fun u =>
+      have h : ∀ u, hvSum parameter root (cache.cacheQuery x u) trace = hvSum parameter root cache trace := fun u =>
         Finset.sum_congr rfl fun e _ => by
           rw [V_congr (frozen_agree_of_none hd u e), H_congr (frozen_agree_of_none hd u e)]
       simp_rw [h]
       rw [ex_const, aCost, hd, Option.elim_none, mul_zero, add_zero]
   | some p =>
       obtain ⟨e, z⟩ := p
-      have hxe := dec_eq_some parameter hd
+      have hxe := dec_eq_some parameter root hd
       simp only at hxe
       subst hxe
       unfold hvSum
       rw [ex_sum]
       have hterm : ∀ e' ∈ (Finset.univ : Finset LeafIndex),
-          (V (frozen cache trace e') parameter e' : ℝ≥0∞) * H (frozen cache trace e') parameter e' +
-            (if e' = e then landing * aCost parameter (input parameter e z) cache trace else 0) ≤
-          ex (fun u => (V (frozen (cache.cacheQuery (input parameter e z) u) trace e') parameter e' : ℝ≥0∞) *
-            H (frozen (cache.cacheQuery (input parameter e z) u) trace e') parameter e') := by
+          (V (frozen cache trace e') parameter root e' : ℝ≥0∞) * H (frozen cache trace e') parameter root e' +
+            (if e' = e then landing * aCost parameter root (input parameter root e z) cache trace else 0) ≤
+          ex (fun u => (V (frozen (cache.cacheQuery (input parameter root e z) u) trace e') parameter root e' : ℝ≥0∞) *
+            H (frozen (cache.cacheQuery (input parameter root e z) u) trace e') parameter root e') := by
         intro e' _
         by_cases hopen : e' = e ∧ Unsigned trace e
         · obtain ⟨rfl, hu⟩ := hopen
           rw [ite_eq_left rfl, aCost, dec_input, Option.elim_some, ite_eq_left ⟨hx, hu⟩]
           simp only [frozen_of_none hu]
           refine le_of_eq_of_le ?_ (ex_V_mul_H hx)
-          rw [add_comm (_ * W _ _ _ _)]
-        · have hagree : ∀ u y, frozen (cache.cacheQuery (input parameter e z) u) trace e'
-              (input parameter e' y) = frozen cache trace e' (input parameter e' y) := fun u y => by
+          rw [add_comm (_ * W _ _ _ _ _)]
+        · have hagree : ∀ u y, frozen (cache.cacheQuery (input parameter root e z) u) trace e'
+              (input parameter root e' y) = frozen cache trace e' (input parameter root e' y) := fun u y => by
             by_cases he : e' = e
             · subst he
               exact frozen_agree_of_signed u z (fun hu => hopen ⟨rfl, hu⟩) y
             · exact frozen_agree_of_ne u z he y
-          have hzero : (if e' = e then landing * aCost parameter (input parameter e z) cache trace else 0) = 0 := by
+          have hzero : (if e' = e then landing * aCost parameter root (input parameter root e z) cache trace else 0) = 0 := by
             split_ifs with he
             · subst he
               rw [aCost, dec_input, Option.elim_some, ite_eq_right (fun h => hopen ⟨rfl, h.2⟩), mul_zero]
@@ -263,23 +263,23 @@ theorem hvSum_fresh {x : HashInput} (hx : cache x = none) :
       rw [Finset.sum_add_distrib, Finset.sum_ite_eq', ite_eq_left (Finset.mem_univ e)]
 
 theorem counts_fresh_closed {x : HashInput}
-    (h : ∀ p, dec parameter x = some p → ¬Unsigned trace p.1) (u : HashOutput) :
-    nCount parameter (cache.cacheQuery x u) trace = nCount parameter cache trace ∧
-      vCount parameter (cache.cacheQuery x u) trace = vCount parameter cache trace := by
-  have hagree : ∀ e y, frozen (cache.cacheQuery x u) trace e (input parameter e y) =
-      frozen cache trace e (input parameter e y) := fun e y =>
+    (h : ∀ p, dec parameter root x = some p → ¬Unsigned trace p.1) (u : HashOutput) :
+    nCount parameter root (cache.cacheQuery x u) trace = nCount parameter root cache trace ∧
+      vCount parameter root (cache.cacheQuery x u) trace = vCount parameter root cache trace := by
+  have hagree : ∀ e y, frozen (cache.cacheQuery x u) trace e (input parameter root e y) =
+      frozen cache trace e (input parameter root e y) := fun e y =>
     frozen_agree_of_dec u (fun p hp hp1 => by subst hp1; exact h p hp) y
   exact ⟨Finset.sum_congr rfl fun e _ => C_congr (hagree e),
     Finset.sum_congr rfl fun e _ => V_congr (hagree e)⟩
 
-theorem counts_fresh_open {e : LeafIndex} {z : Position} (hx : cache (input parameter e z) = none)
+theorem counts_fresh_open {e : LeafIndex} {z : Position} (hx : cache (input parameter root e z) = none)
     (hu : Unsigned trace e) (u : HashOutput) :
-    nCount parameter (cache.cacheQuery (input parameter e z) u) trace = nCount parameter cache trace + 1 ∧
-      vCount parameter (cache.cacheQuery (input parameter e z) u) trace =
-        vCount parameter cache trace + if outcome u = .hit then 1 else 0 := by
+    nCount parameter root (cache.cacheQuery (input parameter root e z) u) trace = nCount parameter root cache trace + 1 ∧
+      vCount parameter root (cache.cacheQuery (input parameter root e z) u) trace =
+        vCount parameter root cache trace + if outcome u = .hit then 1 else 0 := by
   have hrest : ∀ e' ∈ (Finset.univ : Finset LeafIndex).erase e, ∀ y,
-      frozen (cache.cacheQuery (input parameter e z) u) trace e' (input parameter e' y) =
-        frozen cache trace e' (input parameter e' y) := fun e' he' y =>
+      frozen (cache.cacheQuery (input parameter root e z) u) trace e' (input parameter root e' y) =
+        frozen cache trace e' (input parameter root e' y) := fun e' he' y =>
     frozen_agree_of_ne u z (Finset.ne_of_mem_erase he') y
   unfold nCount vCount
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ e), ← Finset.add_sum_erase _ _ (Finset.mem_univ e),
@@ -291,11 +291,11 @@ theorem counts_fresh_open {e : LeafIndex} {z : Position} (hx : cache (input para
   constructor <;> ring
 
 theorem postBad_fresh {x : HashInput} (hx : cache x = none) (u : HashOutput)
-    (h : PostBad parameter trace (cache.cacheQuery x u)) :
-    PostBad parameter trace cache ∨
-      (signedInd parameter x trace = 1 ∧ truncateHash u = target parameter x trace) := by
+    (h : PostBad parameter root trace (cache.cacheQuery x u)) :
+    PostBad parameter root trace cache ∨
+      (signedInd parameter root x trace = 1 ∧ truncateHash u = target parameter root x trace) := by
   obtain ⟨e, entry, hf, signature, o, z, o', hs, ho, hfin, hc, ht⟩ := h
-  by_cases hxz : input parameter e z = x
+  by_cases hxz : input parameter root e z = x
   · subst hxz
     rw [QueryCache.cacheQuery_self, Option.some.injEq] at hc
     subst hc
@@ -310,18 +310,18 @@ end Fresh
 
 open Classical in
 /-- The post-signing collision, as an indicator. -/
-noncomputable def postPot (parameter : PublicParameter) (trace : SigningCacheTrace) (cache : QueryCache HashSpec) : ℝ≥0∞ :=
-  if trace.leafIndices.Nodup ∧ PostBad parameter trace cache then 1 else 0
+noncomputable def postPot (parameter : PublicParameter) (root : Digest) (trace : SigningCacheTrace) (cache : QueryCache HashSpec) : ℝ≥0∞ :=
+  if trace.leafIndices.Nodup ∧ PostBad parameter root trace cache then 1 else 0
 
 theorem postPot_fresh {cache : QueryCache HashSpec} {trace : SigningCacheTrace} {x : HashInput}
     (hx : cache x = none) :
-    ex (fun u => postPot parameter trace (cache.cacheQuery x u)) ≤
-      postPot parameter trace cache + signedInd parameter x trace * N⁻¹ := by
-  have hpoint : ∀ u, postPot parameter trace (cache.cacheQuery x u) ≤ postPot parameter trace cache +
-      signedInd parameter x trace * if truncateHash u = target parameter x trace then 1 else 0 := by
+    ex (fun u => postPot parameter root trace (cache.cacheQuery x u)) ≤
+      postPot parameter root trace cache + signedInd parameter root x trace * N⁻¹ := by
+  have hpoint : ∀ u, postPot parameter root trace (cache.cacheQuery x u) ≤ postPot parameter root trace cache +
+      signedInd parameter root x trace * if truncateHash u = target parameter root x trace then 1 else 0 := by
     intro u
     unfold postPot
-    by_cases h1 : trace.leafIndices.Nodup ∧ PostBad parameter trace (cache.cacheQuery x u)
+    by_cases h1 : trace.leafIndices.Nodup ∧ PostBad parameter root trace (cache.cacheQuery x u)
     · rw [ite_eq_left h1]
       rcases postBad_fresh hx u h1.2 with h | ⟨hs, ht⟩
       · rw [ite_eq_left ⟨h1.1, h⟩]; exact le_self_add
@@ -359,21 +359,21 @@ variable (hr : r ∈ support ((simulateQ romImpl (Concrete.scheme.sign secretKey
 include hr
 
 theorem counts_sign :
-    nCount secretKey.parameter r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
-        nCount secretKey.parameter cache trace ∧
-      vCount secretKey.parameter r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
-        vCount secretKey.parameter cache trace ∧
-      hvSum secretKey.parameter r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
-        hvSum secretKey.parameter cache trace := by
+    nCount secretKey.parameter secretKey.root r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
+        nCount secretKey.parameter secretKey.root cache trace ∧
+      vCount secretKey.parameter secretKey.root r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
+        vCount secretKey.parameter secretKey.root cache trace ∧
+      hvSum secretKey.parameter secretKey.root r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) =
+        hvSum secretKey.parameter secretKey.root cache trace := by
   have h := fun e => frozen_sign_agree secretKey (trace := trace) hr e
   exact ⟨Finset.sum_congr rfl fun e _ => C_congr (h e),
     Finset.sum_congr rfl fun e _ => V_congr (h e),
     Finset.sum_congr rfl fun e _ => by rw [V_congr (h e), H_congr (h e)]⟩
 
 theorem openΦ_sign :
-    openΦ secretKey.parameter r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) +
-        (if Unsigned trace request.leafIndex then Φ cache secretKey.parameter request.leafIndex else 0) =
-      openΦ secretKey.parameter cache trace := by
+    openΦ secretKey.parameter secretKey.root r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) +
+        (if Unsigned trace request.leafIndex then Φ cache secretKey.parameter secretKey.root request.leafIndex else 0) =
+      openΦ secretKey.parameter secretKey.root cache trace := by
   unfold openΦ
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ request.leafIndex),
     ← Finset.add_sum_erase _ _ (Finset.mem_univ request.leafIndex),
@@ -402,8 +402,8 @@ theorem preBad_sign (h : PreBad secretKey (trace ++ [⟨request, r.1, cache, r.2
       cases hf
 
 theorem postPot_sign :
-    postPot secretKey.parameter (trace ++ [⟨request, r.1, cache, r.2⟩]) r.2 ≤
-      postPot secretKey.parameter trace cache := by
+    postPot secretKey.parameter secretKey.root (trace ++ [⟨request, r.1, cache, r.2⟩]) r.2 ≤
+      postPot secretKey.parameter secretKey.root trace cache := by
   unfold postPot
   split_ifs with h1 h2
   · exact le_rfl

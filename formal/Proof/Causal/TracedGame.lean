@@ -29,7 +29,7 @@ noncomputable def actionTracedForgeryEncoding
     (result : ((((PublicKey × SecretKey) × QueryCache HashSpec) ×
       (GameOutcome × QueryCache HashSpec)) × AttackerActionTrace)) : Encoding :=
   (TargetSum.decodeDigest
-    (Concrete.CacheView.encodingHash result.1.2.2 result.1.1.1.2.parameter
+    (Concrete.CacheView.encodingHash result.1.2.2 result.1.1.1.2.parameter result.1.1.1.2.root
       result.1.2.1.forgery.leafIndex
       (result.1.2.1.forgery.message,
         result.1.2.1.forgery.signature.randomness))).getD

@@ -21,9 +21,11 @@ open Seeded DeterministicSigning
 
 /-! ## The model key over a table -/
 
-/-- The chain starts: chain `i` of key `idx` is the digest of derivation `(idx, i)`. -/
+/-- The chain starts: chain `i` of key `idx` is bytes `18 i` to `18 i + 17` of the key's
+derivation, as the real signer reads them. -/
 def Derivations.secret (d : Derivations) : LeafIndex → ChainIndex → Digest :=
-  fun index chain => truncateHash (d.ots (index, chain))
+  fun index chain =>
+    leanXmss.HashSig.secretOf chain.val (leanXmss.HashSig.xofPrefix .chains (xofAnswer (d.ots index)))
 
 /-- The model's key generation with the table's secrets. -/
 def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
@@ -32,7 +34,7 @@ def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
 /-- The model key a logged run of `honestRun` gives. -/
 noncomputable def modelSecretKey (d : Derivations) (result : Digest × QueryLog HashSpec) :
     leanXmss.Security.SecretKey :=
-  Concrete.precomputedSecretKey d.parameter d.secret (hashCacheOfLog result.2)
+  Concrete.precomputedSecretKey d.parameter result.1 d.secret (hashCacheOfLog result.2)
 
 def modelPublicKey (d : Derivations) (result : Digest × QueryLog HashSpec) : PublicKey :=
   ⟨result.1, d.parameter⟩
@@ -45,9 +47,10 @@ theorem onlyQueries_query {S : HashInput → Prop} {x : HashInput} (hx : S x) :
   rw [← bind_pure (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput)]
   exact .query x hx _ fun a => .pure a
 
-theorem tweakableHash_tweakable (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput) :
+theorem tweakableHash_tweakable (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
+    (hpayload : HonestPayloadLength payload.length) :
     OnlyQueries Tweakable (Concrete.tweakableHash parameter domain payload : OracleComp HashSpec Digest) :=
-  (onlyQueries_query ⟨parameter, domain, payload, rfl⟩).bind fun _ => .pure _
+  (onlyQueries_query ⟨parameter, domain, payload, hpayload, rfl⟩).bind fun _ => .pure _
 
 theorem chainWalk_tweakable (parameter : PublicParameter) (index : LeafIndex) (chain : ChainIndex)
     (start steps : Nat) (value : Digest) :
@@ -59,7 +62,7 @@ theorem chainWalk_tweakable (parameter : PublicParameter) (index : LeafIndex) (c
       rw [Concrete.chainWalk]
       refine ih.bind fun previous => ?_
       split
-      · exact tweakableHash_tweakable _ _ _
+      · exact tweakableHash_tweakable _ _ _ (.inl (length_valueBytes _))
       · exact .pure _
 
 theorem treeNode_tweakable (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -69,12 +72,12 @@ theorem treeNode_tweakable (parameter : PublicParameter) (secret : LeafIndex →
   | zero =>
       rw [Concrete.treeNode_zero_eq]
       exact (OnlyQueries.sequenceFin fun chain => chainWalk_tweakable _ _ _ _ _ _).bind
-        fun _ => tweakableHash_tweakable _ _ _
+        fun _ => tweakableHash_tweakable _ _ _ (.inr (.inr (length_leafPayload _)))
   | succ levels ih =>
       rw [Concrete.treeNode_succ_eq]
       refine (ih _).bind fun _ => (ih _).bind fun _ => ?_
       split
-      · exact tweakableHash_tweakable _ _ _
+      · exact tweakableHash_tweakable _ _ _ (.inr (.inl (length_nodePayload _ _)))
       · exact .pure _
 
 theorem honestRun_tweakable (d : Derivations) : OnlyQueries Tweakable (honestRun d) := by

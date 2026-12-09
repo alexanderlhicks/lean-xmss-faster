@@ -21,33 +21,33 @@ open OracleSpec
 namespace leanXmss.Security
 
 /-- Recover the leaf index tag from a well-formed serialized encoding input. Inputs outside the encoding domain return `none`. -/
-noncomputable def encodingInputLeafIndex? (parameter : PublicParameter)
+noncomputable def encodingInputLeafIndex? (parameter : PublicParameter) (root : Digest)
     (candidate : HashInput) : Option LeafIndex :=
   if h : ∃ leafIndex input,
-      Concrete.CacheView.encodingInput parameter leafIndex input = candidate then
+      Concrete.CacheView.encodingInput parameter root leafIndex input = candidate then
     some (Classical.choose h)
   else
     none
 
 @[simp]
-theorem encodingInputLeafIndex?_encodingInput (parameter : PublicParameter)
+theorem encodingInputLeafIndex?_encodingInput (parameter : PublicParameter) (root : Digest)
     (leafIndex : LeafIndex) (input : Message × Randomness) :
-    encodingInputLeafIndex? parameter
-      (Concrete.CacheView.encodingInput parameter leafIndex input) = some leafIndex := by
+    encodingInputLeafIndex? parameter root
+      (Concrete.CacheView.encodingInput parameter root leafIndex input) = some leafIndex := by
   unfold encodingInputLeafIndex?
   split <;> rename_i h
   · obtain ⟨chosenInput, hchosen⟩ := Classical.choose_spec h
     have hleafIndex : Classical.choose h = leafIndex :=
-      Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter hchosen
+      Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter root hchosen
     rw [hleafIndex]
   · exfalso
     exact h ⟨leafIndex, input, rfl⟩
 
 theorem exists_encodingInput_of_encodingInputLeafIndex?_eq_some
-    (parameter : PublicParameter) (candidate : HashInput) (leafIndex : LeafIndex)
-    (hleafIndex : encodingInputLeafIndex? parameter candidate = some leafIndex) :
+    (parameter : PublicParameter) (root : Digest) (candidate : HashInput) (leafIndex : LeafIndex)
+    (hleafIndex : encodingInputLeafIndex? parameter root candidate = some leafIndex) :
     ∃ input : Message × Randomness,
-      Concrete.CacheView.encodingInput parameter leafIndex input = candidate := by
+      Concrete.CacheView.encodingInput parameter root leafIndex input = candidate := by
   unfold encodingInputLeafIndex? at hleafIndex
   split at hleafIndex <;> rename_i h
   · obtain ⟨input, hinput⟩ := Classical.choose_spec h

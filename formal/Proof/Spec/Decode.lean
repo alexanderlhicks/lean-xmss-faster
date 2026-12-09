@@ -61,8 +61,8 @@ theorem encSignature_decSignature {b : Bytes} (h : b.length = SIG) :
   have h1 : le 4 (ofLe (b.take 4) % 2 ^ 32) = b.take 4 := by
     rw [show (2 : ℕ) ^ 32 = 256 ^ 4 by norm_num, le_mod]
     exact le_ofLe_of_length (by rw [List.length_take]; omega)
-  have h2 : encDigest (decDigest ((b.drop 4).take N)) = (b.drop 4).take N :=
-    encDigest_decDigest (by rw [List.length_take, List.length_drop]; omega)
+  have h2 : encRandomizer (decRandomizer ((b.drop 4).take N)) = (b.drop 4).take N :=
+    encRandomizer_decRandomizer (by rw [List.length_take, List.length_drop]; omega)
   have h3 := flatMap_decDigest (c := V) (l := (b.drop (4 + N)).take (V * N))
     (by rw [List.length_take, List.length_drop]; omega)
   have h4 := flatMap_decDigest (c := H) (l := b.drop (4 + N + V * N))

@@ -1,6 +1,9 @@
 module
 
 public import Proof.Reduction.TrialSampling
+public import Proof.Own.SecondLane
+
+set_option linter.constructorNameAsVariable false
 
 section
 
@@ -9,201 +12,243 @@ section
 /-!
 # The seed derivations of the real scheme
 
-Every input of the real scheme that contains the scheme's seed `S`: the parameter, the 72 chain-start
-derivations of each one-time key and the randomizer base `R0(idx, m)` of every request. Their
-answers are presampled into a programmed cache; no tweakable hash input is one of them.
+Every input of the real scheme that contains a secret, in the model's tagged oracle: the keys'
+derivation `P || SK.prf` and the chain starts of each one-time key, SHAKE256 inputs of 73 bytes that
+end with the seed `S` (`SeedHit`); the randomizer base `R0(idx, m)` of every request, a Keccak-256
+input of 119 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
+programmed cache; no input of the model's tweakable hash is one of them, by its length.
 -/
 
-open OracleComp OracleSpec
+open OracleComp OracleSpec ENNReal
 
 namespace leanXmss.Security.Bridge
 
 open Seeded
 
-/-- A one-time key and one of its chains: one seed derivation, `Th(P, A_prf(i, e), S)`. -/
-abbrev OtsPos := LeafIndex × ChainIndex
-/-- Every derivation answer. -/
+/-- `SK.prf`, the randomizer's secret. -/
+abbrev PrfKey := leanXmss.HashSig.PrfKey
+
+/-- Every derivation answer: the keys' (`P` and `SK.prf` its first 50 bytes), the chain starts of
+each one-time key, the randomizer base of each request. -/
 structure Derivations where
   param : HashOutput
-  ots : OtsPos → HashOutput
+  ots : LeafIndex → HashOutput
   rnd : RandomizerOutputs
 
-def paramInput (seed : MasterSeed) : HashInput :=
-  leanXmss.Generic.thInput 0 (leanXmss.Generic.keygenDomainFields .parameter)
-    (leanXmss.Generic.KeyGenerationAndSigning.parameterPayload seed)
+/-- The keys' derivation of `S`, tagged. -/
+def keysInput (seed : MasterSeed) : HashInput :=
+  xofTag ++ leanXmss.Generic.keysInput seed
 
-/-- What follows the seed in the parameter's payload: the first and the last leaf index. -/
-def paramSuffix : HashInput :=
-  bytesLE 4 (BitVec.ofNat 32 0) ++ bytesLE 4 (BitVec.ofNat 32 (leanXmss.Generic.lifetime - 1))
+/-- The chain starts' derivation of key `idx`, tagged. -/
+def otsInput (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) : HashInput :=
+  xofTag ++ leanXmss.Generic.secretsInput parameter key seed
 
-def otsInput (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) : HashInput :=
-  leanXmss.Generic.keygenHashInput parameter (.oneTimeChain pos.1 pos.2) seed
-
-def rndInput (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) : HashInput :=
-  leanXmss.Generic.randomizerHashInput parameter request.leafIndex seed request.message
+/-- The randomizer base's derivation of a request, tagged. -/
+def rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) : HashInput :=
+  keccakTag ++ leanXmss.Generic.randomizerInput prf parameter request.message request.leafIndex
 
 /-! ## Input layout -/
 
-theorem paramInput_eq (seed : MasterSeed) :
-    paramInput seed =
-      paddedBytes 0 ++ fieldBytes (tweakFields 5 0 0 0) ++ (bytesLE 32 seed ++ paramSuffix) := by
-  simp only [paramInput, leanXmss.Generic.thInput, leanXmss.Generic.KeyGenerationAndSigning.parameterPayload, paramSuffix,
-    List.append_assoc]
+/-- A statement address as the model's fields. -/
+def toTweakFields (fields : leanXmss.Generic.AddressFields) : TweakFields :=
+  ⟨fields.type, fields.keyPair, fields.word2, fields.word3⟩
+
+theorem addressBytes_eq (fields : leanXmss.Generic.AddressFields) :
+    leanXmss.Generic.addressBytes fields = fieldBytes (toTweakFields fields) := rfl
+
+theorem length_addressBytes (fields : leanXmss.Generic.AddressFields) :
+    (leanXmss.Generic.addressBytes fields).length = 22 := by
+  rw [addressBytes_eq, length_fieldBytes]
+
+theorem length_keysTag : leanXmss.Generic.keysTag.length = 18 := rfl
+
+theorem keysInput_eq (seed : MasterSeed) :
+    keysInput seed = (xofTag ++ leanXmss.Generic.keysTag ++
+      leanXmss.Generic.addressBytes (leanXmss.Generic.addressFields 9 0 0 0)) ++ bytesLE 32 seed := by
+  simp only [keysInput, leanXmss.Generic.keysInput, List.append_assoc]
   rfl
 
-theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) :
-    otsInput parameter seed pos =
-      paddedBytes parameter ++ fieldBytes (tweakFields 0 0 pos.2.val pos.1.val) ++ bytesLE 32 seed :=
+theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+    otsInput parameter seed key = (xofTag ++ bytesLE 18 parameter ++
+      leanXmss.Generic.addressBytes (leanXmss.Generic.addressFields 5 key 0 0)) ++
+        bytesLE 32 seed := by
+  simp only [otsInput, leanXmss.Generic.secretsInput, leanXmss.Generic.thInput,
+    leanXmss.HashSig.hasherInput, List.append_assoc]
   rfl
 
-theorem rndInput_eq (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
-    rndInput parameter seed request =
-      paddedBytes parameter ++ fieldBytes (tweakFields 7 0 0 request.leafIndex.val) ++
-        (bytesLE 32 seed ++ bytesLE 36 request.message) := by
-  simp only [rndInput, leanXmss.Generic.randomizerHashInput, List.append_assoc]
+theorem rndInput_eq (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
+    rndInput parameter prf request = keccakTag ++ (bytesLE 32 prf ++ (bytesLE 18 parameter ++
+      leanXmss.Generic.frame ++ bytesLE 36 request.message) ++
+        bytesBE 4 (BitVec.ofNat 32 request.leafIndex.val)) := by
+  simp only [rndInput, leanXmss.Generic.randomizerInput, List.append_assoc]
   rfl
 
-theorem tweakableHashInput_eq (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput) :
-    tweakableHashInput parameter domain payload =
-      paddedBytes parameter ++ fieldBytes (hashDomainFields domain) ++ (payload ++ domainSuffix domain) := by
-  simp only [tweakableHashInput, tweakBytes, List.append_assoc]
+theorem length_keysInput (seed : MasterSeed) : (keysInput seed).length = 73 := by
+  rw [keysInput_eq]
+  simp only [List.length_append, length_addressBytes, length_keysTag, length_bytesLE]
+  rfl
 
-/-- `pad(P) || A || payload` determines `P`, the address and the payload. -/
-theorem prefix_inj {parameter parameter' : PublicParameter} {fields fields' : TweakFields}
-    {payload payload' : HashInput}
-    (h : paddedBytes parameter ++ fieldBytes fields ++ payload =
-      paddedBytes parameter' ++ fieldBytes fields' ++ payload') :
-    parameter = parameter' ∧ fields = fields' ∧ payload = payload' := by
-  obtain ⟨hprefix, hpayload⟩ := List.append_inj h (by simp)
-  obtain ⟨hparameter, hfields⟩ := List.append_inj hprefix (by simp)
-  exact ⟨paddedBytes_injective hparameter, fieldBytes_injective hfields, hpayload⟩
+theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+    (otsInput parameter seed key).length = 73 := by
+  rw [otsInput_eq]
+  simp only [List.length_append, length_addressBytes, length_bytesLE_parameter, length_bytesLE]
+  rfl
+
+theorem length_frame : leanXmss.Generic.frame.length = 28 := rfl
+
+theorem length_rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
+    (rndInput parameter prf request).length = 119 := by
+  rw [rndInput_eq]
+  simp only [List.length_append, length_bytesLE, length_bytesLE_parameter, length_frame,
+    length_bytesLE_message, length_bytesBE_leafIndex, length_keccakTag]
 
 theorem ofNat_inj {w a b : Nat} (ha : a < 2 ^ w) (hb : b < 2 ^ w)
     (h : BitVec.ofNat w a = BitVec.ofNat w b) : a = b := by
   have := congrArg BitVec.toNat h
   rwa [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at this
 
-theorem hi_of_fields {a b c d a' b' c' d' : Nat} (h : tweakFields a b c d = tweakFields a' b' c' d')
-    (hc : c < 2 ^ 24) (hc' : c' < 2 ^ 24) : c = c' := ofNat_inj hc hc' (congrArg TweakFields.hi h)
-
-theorem lo_of_fields {a b c d a' b' c' d' : Nat} (h : tweakFields a b c d = tweakFields a' b' c' d')
-    (hd : d < 2 ^ 32) (hd' : d' < 2 ^ 32) : d = d' := ofNat_inj hd hd' (congrArg TweakFields.lo h)
-
 theorem leaf_lt (index : LeafIndex) : index.val < 2 ^ 32 := index.isLt
-
-theorem chain_lt (chain : ChainIndex) : chain.val < 72 := chain.isLt
 
 /-! ## Distinct inputs -/
 
-/-- An input of the model's verification hashes. -/
+/-- An input of the model's tweakable hash with an honest payload: a chain step, a leaf or a node. -/
 def Tweakable (input : HashInput) : Prop :=
-  ∃ parameter domain payload, input = tweakableHashInput parameter domain payload
+  ∃ parameter domain payload, HonestPayloadLength payload.length ∧
+    input = tweakableHashInput parameter domain payload
 
-theorem tweakable_tag {input : HashInput} (h : Tweakable input) {parameter : PublicParameter}
-    {fields : TweakFields} {payload : HashInput}
-    (hinput : input = paddedBytes parameter ++ fieldBytes fields ++ payload) :
-    fields.tag = 1 ∨ fields.tag = 2 ∨ fields.tag = 3 ∨ fields.tag = 12 := by
-  obtain ⟨parameter', domain, payload', rfl⟩ := h
-  rw [tweakableHashInput_eq] at hinput
-  have hfields := (prefix_inj hinput).2.1
-  rw [← hfields, hashDomainFields_tag]
-  cases domain <;> simp [hashDomainTag]
+theorem tweakable_length {input : HashInput} (h : Tweakable input) :
+    input.length = 59 ∨ input.length = 77 ∨ input.length = 1337 := by
+  obtain ⟨parameter, domain, payload, hlen, rfl⟩ := h
+  rw [length_tweakableHashInput]
+  rcases hlen with h | h | h <;> rw [h] <;> simp
 
-theorem not_tweakable_of_tag {input : HashInput} {parameter : PublicParameter} {fields : TweakFields}
-    {payload : HashInput} (hinput : input = paddedBytes parameter ++ fieldBytes fields ++ payload)
-    (htag : fields.tag = 0 ∨ fields.tag = 5 ∨ fields.tag = 7) : ¬Tweakable input := by
-  intro h
-  have := tweakable_tag h hinput
-  rcases htag with htag | htag | htag <;> rw [htag] at this <;> revert this <;> decide
+theorem not_tweakable_of_length {input : HashInput} (h : input.length = 73 ∨ input.length = 119) :
+    ¬Tweakable input := fun ht => by
+  rcases tweakable_length ht with h' | h' | h' <;> rcases h with h | h <;> rw [h] at h' <;>
+    exact absurd h' (by decide)
 
-theorem paramInput_not_tweakable (seed : MasterSeed) : ¬Tweakable (paramInput seed) :=
-  not_tweakable_of_tag (paramInput_eq seed) (by decide)
+theorem keysInput_not_tweakable (seed : MasterSeed) : ¬Tweakable (keysInput seed) :=
+  not_tweakable_of_length (.inl (length_keysInput seed))
 
-theorem otsInput_not_tweakable (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) :
-    ¬Tweakable (otsInput parameter seed pos) :=
-  not_tweakable_of_tag (otsInput_eq parameter seed pos) (Or.inl rfl)
+theorem otsInput_not_tweakable (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+    ¬Tweakable (otsInput parameter seed key) :=
+  not_tweakable_of_length (.inl (length_otsInput parameter seed key))
 
-theorem rndInput_not_tweakable (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
-    ¬Tweakable (rndInput parameter seed request) :=
-  not_tweakable_of_tag (rndInput_eq parameter seed request) (Or.inr (Or.inr rfl))
+theorem rndInput_not_tweakable (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
+    ¬Tweakable (rndInput parameter prf request) :=
+  not_tweakable_of_length (.inr (length_rndInput parameter prf request))
 
 theorem otsInput_injective (parameter : PublicParameter) (seed : MasterSeed) :
     Function.Injective (otsInput parameter seed) := by
   intro left right h
   rw [otsInput_eq, otsInput_eq] at h
-  have hf := (prefix_inj h).2.1
-  have hhi := hi_of_fields hf (by have := chain_lt left.2; omega) (by have := chain_lt right.2; omega)
-  have hlo := lo_of_fields hf (leaf_lt left.1) (leaf_lt right.1)
-  exact Prod.ext (Fin.ext hlo) (Fin.ext hhi)
+  have h1 := (List.append_inj h (by simp [length_addressBytes])).1
+  have h2 := (List.append_inj' h1 (by simp [length_addressBytes])).2
+  rw [addressBytes_eq, addressBytes_eq] at h2
+  have h3 := congrArg TweakFields.keyPair (fieldBytes_injective h2)
+  exact Fin.ext (ofNat_inj (leaf_lt left) (leaf_lt right) h3)
 
-theorem rndInput_injective (parameter : PublicParameter) (seed : MasterSeed) :
-    Function.Injective (rndInput parameter seed) := by
+theorem rndInput_injective (parameter : PublicParameter) (prf : PrfKey) :
+    Function.Injective (rndInput parameter prf) := by
   intro left right h
   rw [rndInput_eq, rndInput_eq] at h
-  obtain ⟨-, hf, hpayload⟩ := prefix_inj h
-  have hlo := lo_of_fields hf (leaf_lt left.leafIndex) (leaf_lt right.leafIndex)
-  have hm := bytesLE_injective 36 (List.append_inj hpayload (by simp)).2
+  have h0 := List.append_cancel_left h
+  have h1 := List.append_inj' h0 (by simp)
+  have h2 := List.append_inj' (List.append_cancel_left h1.1) (by simp [length_bytesLE_message])
+  have hm := bytesLE_injective 36 h2.2
+  have he := ofNat_inj (leaf_lt left.leafIndex) (leaf_lt right.leafIndex)
+    (bytesBE_injective 4 h1.2)
   cases left
   cases right
   simp only [SignRequest.mk.injEq]
-  exact ⟨Fin.ext hlo, hm⟩
+  exact ⟨Fin.ext he, hm⟩
 
-theorem otsInput_ne_param (parameter : PublicParameter) (seed seed' : MasterSeed) (pos : OtsPos) :
-    otsInput parameter seed pos ≠ paramInput seed' := by
+theorem otsInput_ne_keys (parameter : PublicParameter) (seed seed' : MasterSeed) (key : LeafIndex) :
+    otsInput parameter seed key ≠ keysInput seed' := by
   intro h
-  rw [otsInput_eq, paramInput_eq] at h
-  have h' : BitVec.ofNat 5 0 = BitVec.ofNat 5 5 := congrArg TweakFields.tag (prefix_inj h).2.1
-  exact absurd h' (by decide)
+  rw [otsInput_eq, keysInput_eq] at h
+  have h1 := (List.append_inj h (by simp [length_addressBytes, length_keysTag])).1
+  have h2 := (List.append_inj' h1 (by simp [length_addressBytes])).2
+  rw [addressBytes_eq, addressBytes_eq] at h2
+  have h3 : BitVec.ofNat 8 5 = BitVec.ofNat 8 9 := congrArg TweakFields.type (fieldBytes_injective h2)
+  exact absurd h3 (by decide)
 
-theorem rndInput_ne_keygen (parameter parameter' : PublicParameter) (seed : MasterSeed)
-    (request : SignRequest) (fields : TweakFields) (payload : HashInput)
-    (hfields : fields.tag = 0 ∨ fields.tag = 5) :
-    rndInput parameter seed request ≠ paddedBytes parameter' ++ fieldBytes fields ++ payload := by
-  intro h
-  rw [rndInput_eq] at h
-  have h' : BitVec.ofNat 5 7 = fields.tag := congrArg TweakFields.tag (prefix_inj h).2.1
-  rcases hfields with hf | hf <;> rw [hf] at h' <;> exact absurd h' (by decide)
+theorem rndInput_ne_xof (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest)
+    (rest : HashInput) : rndInput parameter prf request ≠ xofTag ++ rest := by
+  rw [rndInput]
+  simp [keccakTag, xofTag]
 
-/-! ## Seed hits -/
+theorem rnd_ne_ots (parameter parameter' : PublicParameter) (prf : PrfKey) (seed : MasterSeed)
+    (request : SignRequest) (key : LeafIndex) :
+    rndInput parameter prf request ≠ otsInput parameter' seed key :=
+  rndInput_ne_xof _ _ _ _
 
-theorem typeByte_eq (parameter : PublicParameter) (fields : TweakFields) (rest : HashInput) :
-    (paddedBytes parameter ++ fieldBytes fields ++ rest).getD 39 0 =
-      UInt8.ofBitVec (fields.step ++ fields.tag) := by
-  simp [paddedBytes, fieldBytes, bytesLE, List.getD_eq_getElem?_getD]
+theorem rnd_ne_keys (parameter : PublicParameter) (prf : PrfKey) (seed : MasterSeed)
+    (request : SignRequest) : rndInput parameter prf request ≠ keysInput seed :=
+  rndInput_ne_xof _ _ _ _
 
-theorem seedHit_of_prefix {parameter : PublicParameter} {fields : TweakFields} {seed : MasterSeed}
-    {rest : HashInput} (htype : UInt8.ofBitVec (fields.step ++ fields.tag) = 0 ∨
-      UInt8.ofBitVec (fields.step ++ fields.tag) = 5 ∨
-      UInt8.ofBitVec (fields.step ++ fields.tag) = 7) :
-    DerivationSeedHit (paddedBytes parameter ++ fieldBytes fields ++ (bytesLE 32 seed ++ rest)) seed := by
-  refine ⟨?_, by simp [List.drop_append, List.take_append]⟩
-  unfold DerivationAddressType
-  rw [typeByte_eq]
-  exact htype
+/-! ## Secret hits -/
 
-theorem paramInput_seedHit (seed : MasterSeed) : DerivationSeedHit (paramInput seed) seed := by
-  rw [paramInput_eq]
-  exact seedHit_of_prefix (Or.inr (Or.inl (by
-    show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 5) = 5
-    decide)))
+/-- The input names the seed `S`: 73 bytes ending with `S`, as the keys' and the chain starts'
+derivations are. -/
+def SeedHit (input : HashInput) (seed : MasterSeed) : Prop :=
+  input.length = 73 ∧ input.drop 41 = bytesLE 32 seed
 
-theorem otsInput_seedHit (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) :
-    DerivationSeedHit (otsInput parameter seed pos) seed := by
-  have h := seedHit_of_prefix (parameter := parameter)
-    (fields := tweakFields 0 0 pos.2.val pos.1.val) (seed := seed) (rest := [])
-    (Or.inl (by
-      show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 0) = 0
-      decide))
-  rw [List.append_nil] at h
+/-- The input names `SK.prf`: 119 bytes with `SK.prf` after the tag, as a randomizer base's
+derivation is. -/
+def PrfHit (input : HashInput) (prf : PrfKey) : Prop :=
+  input.length = 119 ∧ (input.drop 1).take 32 = bytesLE 32 prf
+
+theorem seedHit_of_eq {prefix_ : HashInput} (hprefix : prefix_.length = 41) (seed : MasterSeed) :
+    SeedHit (prefix_ ++ bytesLE 32 seed) seed := by
+  refine ⟨by simp [hprefix, length_bytesLE], ?_⟩
+  rw [← hprefix, List.drop_left]
+
+theorem keysInput_seedHit (seed : MasterSeed) : SeedHit (keysInput seed) seed := by
+  rw [keysInput_eq]
+  exact seedHit_of_eq (by simp only [List.length_append, length_addressBytes, length_keysTag]; rfl)
+    seed
+
+theorem otsInput_seedHit (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+    SeedHit (otsInput parameter seed key) seed := by
   rw [otsInput_eq]
-  exact h
+  exact seedHit_of_eq (by
+    simp only [List.length_append, length_addressBytes, length_bytesLE_parameter]; rfl) seed
 
-theorem rndInput_seedHit (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
-    DerivationSeedHit (rndInput parameter seed request) seed := by
+theorem rndInput_prfHit (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
+    PrfHit (rndInput parameter prf request) prf := by
+  refine ⟨length_rndInput parameter prf request, ?_⟩
   rw [rndInput_eq]
-  exact seedHit_of_prefix (Or.inr (Or.inr (by
-    show UInt8.ofBitVec (BitVec.ofNat 3 0 ++ BitVec.ofNat 5 7) = 7
-    decide)))
+  simp [keccakTag, length_bytesLE]
+
+theorem seedHit_unique {input : HashInput} {left right : MasterSeed} (hl : SeedHit input left)
+    (hr : SeedHit input right) : left = right :=
+  bytesLE_injective 32 (hl.2.symm.trans hr.2)
+
+theorem prfHit_unique {input : HashInput} {left right : PrfKey} (hl : PrfHit input left)
+    (hr : PrfHit input right) : left = right :=
+  bytesLE_injective 32 (hl.2.symm.trans hr.2)
+
+theorem not_prfHit_of_seedHit {input : HashInput} {seed : MasterSeed} {prf : PrfKey}
+    (h : SeedHit input seed) : ¬PrfHit input prf := fun hp => by
+  have := h.1.symm.trans hp.1
+  omega
+
+/-- A uniform seed is named by a fixed input with probability at most `2^-256`. -/
+theorem probEvent_seedHit_le (input : HashInput) :
+    Pr{let x ← sampleMasterSeed}[SeedHit input x] ≤ 1 / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
+  classical
+  by_cases hexists : ∃ seed, SeedHit input seed
+  · obtain ⟨seed, hseed⟩ := hexists
+    have hevent : SeedHit input = fun other => other = seed := by
+      funext other
+      exact propext ⟨fun h => seedHit_unique h hseed, fun h => h ▸ hseed⟩
+    rw [hevent]
+    simp [sampleMasterSeed, MasterSeed, SampleableType.prEvent_uniformSample_eq_singleton]
+  · have hempty : SeedHit input = fun _ => False := by
+      funext seed
+      exact propext ⟨fun h => hexists ⟨seed, h⟩, False.elim⟩
+    simp [hempty]
 
 end leanXmss.Security.Bridge
 end

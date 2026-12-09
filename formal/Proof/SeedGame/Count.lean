@@ -119,9 +119,9 @@ theorem precomputedSignAttempt_seed_zero (secretKey : SecretKey) (leafIndex : Le
     (message : Message) (randomness : Randomness) :
     IsQueryBoundP (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature)) (fun x => hashBad SeedShape (.inr x)) 0 := by
-  unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.tweakableHash Concrete.oracleHash
+  unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.oracleHash
   rw [HasQuery.instOfMonadLift_query, bind_assoc, isQueryBoundP_query_bind_iff]
-  refine ⟨Or.inl (not_seedShape_tweakableHashInput _ _ _), fun u => ?_⟩
+  refine ⟨Or.inl (not_seedShape_encodingHashInput _ _ _ _ _), fun u => ?_⟩
   simp only [pure_bind]
   split <;> exact isQueryBoundP_pure _ _ _
 
@@ -147,7 +147,8 @@ theorem tableSign_seed_zero (randomizers : RandomizerOutputs) (secretKey : Secre
 theorem modelSign_seed_zero (secretKey : SecretKey) (request : SignRequest) :
     IsQueryBoundP (Concrete.scheme.sign secretKey request.leafIndex request.message)
       (hashBad SeedShape) 0 :=
-  precomputedCappedSign_zero secretKey _ _ _ (fun _ => id) fun _ => not_seedShape_tweakableHashInput _ _ _
+  precomputedCappedSign_zero secretKey _ _ _ (fun _ => id) fun _ =>
+    not_seedShape_encodingHashInput _ _ _ _ _
 
 theorem finishGame_seed_le (publicKey : PublicKey) (result : Forgery × QueryLog SigningSpec) :
     IsQueryBoundP (finishGame publicKey result) (hashBad SeedShape) verifyHashCalls := by

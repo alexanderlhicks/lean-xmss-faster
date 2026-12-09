@@ -17,9 +17,9 @@ namespace leanXmss
 
 open Model
 
-/-- Key generation, one signature and one verification make at most 1,318,554,959,873,
-4,295,281,883 and 120 calls of `π`. -/
-theorem costs : CostsAtMost Spec.scheme 1_318_554_959_873 4_295_281_883 120 :=
+/-- Key generation, one signature and one verification make at most 1,017,907,249,152,
+4,295,210,141 and 112 calls of `π`. -/
+theorem costs : CostsAtMost Spec.scheme 1_017_907_249_152 4_295_210_141 112 :=
   Spec.costsAtMost
 
 end leanXmss

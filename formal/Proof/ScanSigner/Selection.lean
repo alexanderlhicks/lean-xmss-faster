@@ -54,10 +54,9 @@ theorem attempt_run (secretKey : SecretKey) (leafIndex : LeafIndex) (message : M
     (simulateQ randomOracle (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature))).run cache =
       (fun z => (attemptResult secretKey leafIndex randomness z.1, z.2)) <$>
-        (randomOracle (Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+        (randomOracle (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
           (message, randomness))).run cache := by
-  unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.tweakableHash
-    Concrete.oracleHash
+  unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.oracleHash
   simp only [simulateQ_bind, StateT.run_bind, map_eq_bind_pure_comp, bind_assoc, pure_bind]
   simp [-QueryImpl.withCaching_apply, Concrete.CacheView.encodingInput]
   refine bind_congr fun z => ?_
@@ -89,7 +88,7 @@ theorem attemptResult_of_valid (secretKey : SecretKey) (leafIndex : LeafIndex)
 /-- The status of the scan position `randomness` for one message in `cache`. -/
 noncomputable def scanStatus (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (cache : QueryCache HashSpec) (randomness : Randomness) : St :=
-  match cache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex (message, randomness)) with
+  match cache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex (message, randomness)) with
   | none => .fresh
   | some output => if TargetSum.ValidDigest (truncateHash output) then .hit else .miss
 
@@ -97,13 +96,13 @@ theorem scanStatus_cacheQuery_of_ne (secretKey : SecretKey) (leafIndex : LeafInd
     (message : Message) (cache : QueryCache HashSpec) {randomness other : Randomness}
     (h : other ≠ randomness) (output : HashOutput) :
     scanStatus secretKey leafIndex message
-        (cache.cacheQuery (Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+        (cache.cacheQuery (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
           (message, randomness)) output) other =
       scanStatus secretKey leafIndex message cache other := by
   unfold scanStatus
   rw [QueryCache.cacheQuery_of_ne]
   intro heq
-  exact h (congrArg Prod.snd (Concrete.CacheView.encodingInput_injective _ _ heq))
+  exact h (congrArg Prod.snd (Concrete.CacheView.encodingInput_injective _ _ _ heq))
 
 /-- The scan's successor `ρ ↦ ρ + 1`. -/
 def nextRand : Equiv.Perm Randomness := Equiv.addRight 1
@@ -164,7 +163,7 @@ theorem selection_eq_reach (secretKey : SecretKey) (leafIndex : LeafIndex) (mess
         exact hst (j + 1) (by omega)
       have ih := selection_eq_reach secretKey leafIndex message base st y A (trial + 1)
       rw [Concrete.precomputedSignBoundedAttempts_run_succ_eq, attempt_run]
-      cases hc : cache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex (message, r)) with
+      cases hc : cache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex (message, r)) with
       | some output =>
           rw [randomOracle, QueryImpl.withCaching_run_some _ hc, map_pure, pure_bind]
           by_cases hv : TargetSum.ValidDigest (truncateHash output)

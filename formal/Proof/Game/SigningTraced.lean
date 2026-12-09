@@ -31,15 +31,15 @@ def SigningCacheEntry.PreservesOtherValidEncodingInputs
   ∀ signature, entry.signature = some signature →
     ∀ targetLeafIndex targetInput encoding,
       TargetSum.decodeDigest
-          (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter
+          (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter secretKey.root
             targetLeafIndex targetInput) = some encoding →
-      Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness) ≠
-        Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput →
+        Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput →
       entry.initialCache
-          (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none →
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none →
       entry.finalCache
-          (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none
 
 def SigningCacheTrace.PreservesOtherValidEncodingInputs
     (secretKey : SecretKey) (trace : SigningCacheTrace) : Prop :=
@@ -554,14 +554,14 @@ theorem SigningCacheEntry.freshForgedEncodingCollision_finalCache_none_of_valid
     (hevent : entry.FreshForgedEncodingCollision secretKey forgery gameCache)
     (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash gameCache secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingHash gameCache secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = some encoding) :
     entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = none := by
   obtain ⟨signature, _signedOutput, forgedOutput, hsignature, _hleafIndex,
     hinitial, _hsigned, hforged, hne, _hdigest⟩ := hevent
-  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter
+  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root
     forgery.leafIndex (forgery.message, forgery.signature.randomness)
   cases hlocal : entry.finalCache forgedInput with
   | none => rfl
@@ -570,7 +570,7 @@ theorem SigningCacheEntry.freshForgedEncodingCollision_finalCache_none_of_valid
       have houtput : localOutput = forgedOutput :=
         Option.some.inj (hgame.symm.trans hforged)
       have hdecodeLocal : TargetSum.decodeDigest
-          (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter
+          (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter secretKey.root
             forgery.leafIndex (forgery.message, forgery.signature.randomness)) =
           some encoding := by
         rw [Concrete.CacheView.encodingHash,
@@ -592,11 +592,11 @@ theorem SigningCacheEntry.postSigningFreshForgedEncodingCollision_of_valid_fresh
     (hevent : entry.FreshForgedEncodingCollision secretKey forgery gameCache)
     (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash gameCache secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingHash gameCache secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = some encoding)
     (signature : Signature) (hsignature : entry.signature = some signature)
     (hsignedFresh : entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = none) :
     entry.PostSigningFreshForgedEncodingCollision secretKey forgery gameCache :=
   ⟨hevent, entry.freshForgedEncodingCollision_finalCache_none_of_valid secretKey

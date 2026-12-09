@@ -244,13 +244,16 @@ theorem verifyFromCache_signWithEncoding (cache : QueryCache HashSpec)
     (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (CacheView.encodingHash cache secretKey.parameter leafIndex (message, randomness)) =
-        some encoding) :
+      (CacheView.encodingHash cache secretKey.parameter secretKey.root leafIndex (message, randomness)) =
+        some encoding)
+    (hroot : secretKey.root =
+      treeNode cache secretKey.parameter secretKey.chainStart treeHeight Concrete.rootNode) :
     Concrete.verifyFromCache cache (publicKeyFromCache cache secretKey) leafIndex message
       (signWithEncoding cache secretKey leafIndex randomness encoding) = true := by
   apply (Concrete.verifyFromCache_eq_true_iff _ _ _ _ _).2
   refine ⟨encoding, ?_, ?_⟩
-  · simpa [publicKeyFromCache, signWithEncoding] using hdecode
+  · rw [hroot] at hdecode
+    simpa [publicKeyFromCache, signWithEncoding] using hdecode
   · have hparam : (publicKeyFromCache cache secretKey).parameter = secretKey.parameter := by
       simp [publicKeyFromCache]
     rw [hparam, leafHash_recovered_signWithEncoding,

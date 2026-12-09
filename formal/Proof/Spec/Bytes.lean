@@ -6,11 +6,12 @@ public import Proof.Generic.HashSignatures
 @[expose] public section
 
 /-!
-# Little-endian bytes
+# Little- and big-endian bytes
 
-The spec's `le` and `ofLe` (`Scheme/Spec.lean`) and the proofs' `littleEndianBytes`
-(`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`, and `le n` reads back
-by `ofLe` modulo `256^n`.
+The spec's `le`, `ofLe`, `be` and `toNat` (`Scheme/Spec.lean`) and the proofs' `littleEndianBytes`
+and `bigEndianBytes` (`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`,
+`le n` reads back by `ofLe` modulo `256^n`, and the big-endian forms are the reversed little-endian
+ones.
 -/
 
 namespace leanXmss.Spec
@@ -112,5 +113,68 @@ theorem ofBytes_le (n : ℕ) (v : BitVec (8 * n)) : ofBytes n (le n v.toNat) = v
 
 theorem le_toNat_inj {n : ℕ} {v w : BitVec (8 * n)} (h : le n v.toNat = le n w.toNat) : v = w := by
   rw [← ofBytes_le n v, h, ofBytes_le]
+
+theorem ofLe_take : ∀ (l : Bytes) (k : ℕ), ofLe (l.take k) = ofLe l % 256 ^ k
+  | [], k => by simp [ofLe]
+  | b :: l, 0 => by simp [ofLe, Nat.mod_one]
+  | b :: l, k + 1 => by
+    have hb := b.toNat_lt
+    rw [List.take_succ_cons, ofLe_cons, ofLe_cons, ofLe_take l k, pow_succ', Nat.mod_mul]
+    have h1 : (b.toNat + 256 * ofLe l) % 256 = b.toNat := by omega
+    have h2 : (b.toNat + 256 * ofLe l) / 256 = ofLe l := by omega
+    rw [h1, h2]
+
+theorem ofLe_drop : ∀ (l : Bytes) (k : ℕ), ofLe (l.drop k) = ofLe l / 256 ^ k
+  | [], k => by simp [ofLe]
+  | b :: l, 0 => by simp
+  | b :: l, k + 1 => by
+    have hb := b.toNat_lt
+    rw [List.drop_succ_cons, ofLe_drop l k, ofLe_cons, pow_succ', ← Nat.div_div_eq_div_mul]
+    congr 1
+    omega
+
+/-! ## Big-endian -/
+
+theorem be_eq_reverse (n x : ℕ) : be n x = (le n x).reverse := by
+  simp [be, le, List.map_reverse]
+
+theorem be_length (n x : ℕ) : (be n x).length = n := by simp [be]
+
+theorem toNat_eq_ofLe_reverse (l : Bytes) : toNat l = ofLe l.reverse := by
+  simp only [toNat, ofLe, List.foldr_reverse]
+  congr 1
+  funext n b
+  ring
+
+theorem toNat_be (n x : ℕ) : toNat (be n x) = x % 256 ^ n := by
+  rw [toNat_eq_ofLe_reverse, be_eq_reverse, List.reverse_reverse, ofLe_le]
+
+theorem toNat_lt (l : Bytes) : toNat l < 256 ^ l.length := by
+  rw [toNat_eq_ofLe_reverse, ← List.length_reverse]
+  exact ofLe_lt _
+
+theorem be_toNat (l : Bytes) : be l.length (toNat l) = l := by
+  rw [be_eq_reverse, toNat_eq_ofLe_reverse, ← List.length_reverse, le_ofLe, List.reverse_reverse]
+
+theorem be_mod (n x : ℕ) : be n (x % 256 ^ n) = be n x := by
+  rw [be_eq_reverse, be_eq_reverse, le_mod]
+
+theorem be_inj {n x y : ℕ} (hx : x < 256 ^ n) (hy : y < 256 ^ n) (h : be n x = be n y) : x = y := by
+  rw [be_eq_reverse, be_eq_reverse] at h
+  exact le_inj hx hy (List.reverse_injective h)
+
+/-- The proofs' big-endian bytes of a bit vector are the spec's bytes of its number. -/
+theorem bigEndianBytes_eq (n : ℕ) (v : BitVec (8 * n)) :
+    HashSig.bigEndianBytes n v = be n v.toNat := by
+  rw [be_eq_reverse, ← littleEndianBytes_eq]
+  refine List.ext_getElem (by simp [HashSig.bigEndianBytes, HashSig.littleEndianBytes])
+    fun i h1 h2 ↦ ?_
+  simp only [HashSig.bigEndianBytes, HashSig.littleEndianBytes, List.getElem_ofFn,
+    List.getElem_reverse, List.length_ofFn]
+
+/-- The proofs' big-endian reading of bytes is the spec's number. -/
+theorem ofBigEndianBytes_toNat (n : ℕ) (l : Bytes) :
+    (HashSig.ofBigEndianBytes n l).toNat = toNat l % 256 ^ n := by
+  simp only [HashSig.ofBigEndianBytes, BitVec.toNat_ofNat, pow256, toNat]
 
 end leanXmss.Spec

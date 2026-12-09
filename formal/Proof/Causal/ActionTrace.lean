@@ -1,6 +1,13 @@
 module
 
-public import Proof.SeedGame.Translate
+public import Proof.Scheme.Basic
+public import Proof.Replay.VerifyChains
+public import Proof.Base.QueryBound
+public import Proof.FirstLane.Coupling
+public import Proof.Chains.TableList
+public import Proof.Classification.ForgeryCases
+public import VCVio.OracleComp.QueryTracking.SubSpec
+public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 import all PolyFun.PFunctor.Handler.Instrumentation
 
 section

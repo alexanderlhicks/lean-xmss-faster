@@ -459,7 +459,7 @@ theorem relTriple_programmed_globalFilteredHashQuery_fresh
     · exact hagree
     · rw [hleft, hbaseNone, hright]
   have hcouple := relTriple_randomOracle_run_of_current_eq_filtered
-    (GlobalSigningComparableHashInput left.secretKey.parameter) left.cache
+    (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root) left.cache
       leftCache rightState.cache input hcurrent hstate.1 hstate.2.1
   let recorded :=
     globalCausalRecordedState right.1.1.secretKey input rightState
@@ -492,7 +492,7 @@ theorem relTriple_programmed_globalFilteredHashQuery_redirect
       rightState)
     (input : HashInput) (output : HashOutput)
     (hbase : left.cache input = some output)
-    (hinput : ¬ GlobalSigningComparableHashInput left.secretKey.parameter input)
+    (hinput : ¬ GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root input)
     (hplan : globalFilteredCausalAttackerHashPlan right.1.1.secretKey input
       rightState = .redirect output) :
     RelTriple
@@ -504,7 +504,7 @@ theorem relTriple_programmed_globalFilteredHashQuery_redirect
       (GlobalFilteredHashResultRelation left right.1) := by
   have hleft : leftCache input = some output := hstate.2.2.1 hbase
   have hagrees : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput left.secretKey.parameter) leftCache
+      (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root) leftCache
       ((globalCausalRecordedState right.1.1.secretKey input rightState).cache
         |>.cacheQuery input output) := by
     intro candidate hcandidate
@@ -627,7 +627,7 @@ theorem relTriple_programmed_globalFilteredHashQuery_revealEdge
     (edge.1, edge.2.1, chainStepNextDigit edge.2.2)
     (right.1.2 (edge.1, edge.2.1, chainStepNextDigit edge.2.2)) output
   · exact globalChainTableEdgeInput_not_signingComparable
-      left.secretKey.parameter left.table edge
+      left.secretKey.parameter _ left.table edge
   · exact hleft
   · rfl
 
@@ -714,7 +714,7 @@ theorem relTriple_programmed_globalFilteredHashQuery_probeThenFresh_of_baseNone
     · exact hagree
     · rw [hleft, hbaseNone, hright]
   have hcouple := relTriple_randomOracle_run_of_current_eq_filtered
-    (GlobalSigningComparableHashInput left.secretKey.parameter) left.cache
+    (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root) left.cache
       leftCache rightState.cache input hcurrent hstate.1 hstate.2.1
   let recorded :=
     globalCausalRecordedState right.1.1.secretKey input rightState
@@ -974,13 +974,13 @@ theorem relTriple_programmed_globalFilteredChainHashQuery_until_hit
             exact Or.inl hresult
 
 theorem globalLeafInput_not_signingComparable
-    (parameter : PublicParameter) (leafIndex : ChainKey)
+    (parameter : PublicParameter) (root : Digest) (leafIndex : ChainKey)
     (endpoints : ChainIndex → Digest) :
-    ¬ GlobalSigningComparableHashInput parameter
+    ¬ GlobalSigningComparableHashInput parameter root
       (Concrete.CacheView.keyLeafInput parameter leafIndex endpoints) := by
   rintro ⟨encodingLeafIndex, message, randomness, hencoding⟩
-  have hdomain := domain_eq_of_tweakableHashInput_eq parameter hencoding
-  simp [ChainKey.leafDomain] at hdomain
+  rw [Concrete.CacheView.keyLeafInput, Concrete.CacheView.encodingInput] at hencoding
+  exact encodingHashInput_ne_tweakableHashInput _ _ _ _ _ _ _ _ (by simp) hencoding.symm
 
 theorem programmedGlobal_left_endpoint_eq_table
     (left : ProgrammedGlobalChainKeygenView)
@@ -1051,6 +1051,25 @@ theorem programmedGlobal_secretKey_parameter_eq
     _ = left.publicKey.parameter :=
       congrArg PublicKey.parameter hrel.1.toStable.1.2.1.symm
     _ = left.secretKey.parameter := keygen_parameter_eq left.keyResult hleftKey
+
+theorem programmedGlobal_secretKey_root_eq
+    (left : ProgrammedGlobalChainKeygenView)
+    (right : KeygenViewWithBaseHigh)
+    (hrel : ProgrammedGlobalChainKeygenBaseHighStableRelation left right)
+    (hleftSupport : left ∈ support trajectoryProgrammedGlobalChainKeygen)
+    (hrightSupport : right.1.1 ∈ support
+      trajectoryProgrammedGlobalChainKeygen) :
+    right.1.1.secretKey.root = left.secretKey.root := by
+  have hleftKey := trajectoryProgrammedGlobalChainKeygen_support_keyResult
+    left hleftSupport
+  have hrightKey := trajectoryProgrammedGlobalChainKeygen_support_keyResult
+    right.1.1 hrightSupport
+  calc
+    right.1.1.secretKey.root = right.1.1.publicKey.root :=
+      (keygen_root_eq right.1.1.keyResult hrightKey).symm
+    _ = left.publicKey.root :=
+      congrArg PublicKey.root hrel.1.toStable.1.2.1.symm
+    _ = left.secretKey.root := keygen_root_eq left.keyResult hleftKey
 
 theorem leafBaseCachePair_of_treeCorrespondence
     (parameter : PublicParameter)

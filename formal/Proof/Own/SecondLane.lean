@@ -70,12 +70,12 @@ theorem isQueryBoundP_liftM_probComp_zero {α : Type} (computation : ProbComp α
 
 theorem precomputedSignAttempt_zero (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) (p : OracleWorld.Domain → Prop) [DecidablePred p]
-    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload))) :
+    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload))) :
     IsQueryBoundP (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld _) p 0 := by
   have hhash : IsQueryBoundP (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature)) (fun x => p (.inr x)) 0 := by
-    unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.tweakableHash Concrete.oracleHash
+    unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.oracleHash
     rw [HasQuery.instOfMonadLift_query, bind_assoc, isQueryBoundP_query_bind_iff]
     refine ⟨Or.inl (henc (message, randomness)), fun u => ?_⟩
     simp only [pure_bind]
@@ -84,7 +84,7 @@ theorem precomputedSignAttempt_zero (secretKey : SecretKey) (leafIndex : LeafInd
 
 theorem precomputedSignBoundedAttempts_zero (secretKey : SecretKey) (leafIndex : LeafIndex)
     (message : Message) (base : Randomness) (p : OracleWorld.Domain → Prop) [DecidablePred p]
-    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload))) :
+    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload))) :
     ∀ attempts trial, IsQueryBoundP (Concrete.precomputedSignBoundedAttempts secretKey leafIndex message
       base attempts trial) p 0
   | 0, _ => isQueryBoundP_pure _ _ _
@@ -98,7 +98,7 @@ theorem precomputedSignBoundedAttempts_zero (secretKey : SecretKey) (leafIndex :
 /-- The model signer makes no query outside its leaf index's encoding inputs. -/
 theorem precomputedCappedSign_zero (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (p : OracleWorld.Domain → Prop) [DecidablePred p] (hunif : ∀ n, ¬p (.inl n))
-    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload))) :
+    (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload))) :
     IsQueryBoundP (Concrete.precomputedCappedSign secretKey leafIndex message) p 0 := by
   rw [Concrete.precomputedCappedSign]
   exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_probComp_zero _ p hunif) fun base =>
@@ -190,11 +190,11 @@ end Ghost
 noncomputable def ownDigestTerm (adversary : Adversary)
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec) : ℝ≥0∞ :=
   expectedSimulatedCost (Ghost.impl keyResult.1.1 keyResult.1.2)
-      (fun input _ => if Ghost.IsAdvEncoding keyResult.1.2.parameter input then 1 else 0)
+      (fun input _ => if Ghost.IsAdvEncoding keyResult.1.2.parameter keyResult.1.2.root input then 1 else 0)
       (adversary.main keyResult.1.1) ((keyResult.2, []), 0) +
     ∑' y, Pr{let x ← ((simulateQ romImpl (simulateQ (cappedSourceUnloggedMappedAdversaryImpl keyResult.1.1
       keyResult.1.2) (adversary.main keyResult.1.1))).run keyResult.2)}[x = y] *
-      expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery keyResult.1.2.parameter)
+      expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery keyResult.1.2.parameter keyResult.1.2.root)
         (verifyCont keyResult.1.1 y.1) y.2
 
 open Ghost in
@@ -216,8 +216,8 @@ theorem capped_cachedSelection_le (q : Nat) (adversary : Adversary)
   · rw [mul_assoc]
     refine mul_le_mul' le_rfl ?_
     obtain ⟨⟨publicKey, secretKey⟩, cache0⟩ := keyResult
-    have hc0 : ∀ e y, cache0 (Partner.input secretKey.parameter e y) = none := fun e y =>
-      Concrete.precomputedKeygen_cache_none_encodingInput _ (by simpa [Concrete.scheme] using hkey) e y
+    have hc0 : ∀ e y, cache0 (Partner.input secretKey.parameter secretKey.root e y) = none := fun e y =>
+      Concrete.precomputedKeygen_cache_none_encodingInput _ (by simpa [Concrete.scheme] using hkey) _ _ e y
     have hcore := Ghost.collision_le_core publicKey secretKey hc0 _ hq (adversary.main publicKey)
       (verifyCont publicKey)
       (Ghost.expectedSimulatedCost_overBudget publicKey secretKey q _ cache0 [] 0 q (hown publicKey)
@@ -260,39 +260,48 @@ theorem sign_structural_zero (keyResult : (PublicKey × SecretKey) × QueryCache
 
 theorem advEncoding_add_structural_le (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (input : (OracleWorld + SigningSpec).Domain) :
-    ((if Ghost.IsAdvEncoding keyResult.1.2.parameter input then 1 else 0) +
+    ((if Ghost.IsAdvEncoding keyResult.1.2.parameter keyResult.1.2.root input then 1 else 0) +
       (if OnWorld (StructuralQuery keyResult) input then 1 else 0) : ℝ≥0∞) ≤
       if IsAdvHashAction input then 1 else 0 := by
   rcases input with (n | x) | request
-  · rw [ite_eq_right (show ¬Ghost.IsAdvEncoding _ (.inl (.inl n)) from id),
+  · rw [ite_eq_right (show ¬Ghost.IsAdvEncoding _ _ (.inl (.inl n)) from id),
       ite_eq_right (show ¬OnWorld (StructuralQuery keyResult) (.inl (.inl n)) from id), zero_add]
     exact zero_le
   · rw [ite_eq_left (show IsAdvHashAction (.inl (.inr x) : (OracleWorld + SigningSpec).Domain) from rfl)]
     have hdisj := encodingHashQuery_structuralQuery_disjoint keyResult.1.2 keyResult.2 (.inr x)
-    by_cases henc : Ghost.IsAdvEncoding keyResult.1.2.parameter (.inl (.inr x))
+    by_cases henc : Ghost.IsAdvEncoding keyResult.1.2.parameter keyResult.1.2.root (.inl (.inr x))
     · have hstr : ¬OnWorld (StructuralQuery keyResult) (.inl (.inr x) : (OracleWorld + SigningSpec).Domain) :=
         fun h => hdisj ⟨henc, h⟩
       rw [ite_eq_left henc, ite_eq_right hstr, add_zero]
     · rw [ite_eq_right henc, zero_add]
       split <;> simp
-  · rw [ite_eq_right (show ¬Ghost.IsAdvEncoding _ (.inr request) from id),
+  · rw [ite_eq_right (show ¬Ghost.IsAdvEncoding _ _ (.inr request) from id),
       ite_eq_right (show ¬OnWorld (StructuralQuery keyResult) (.inr request) from id), zero_add]
     exact zero_le
 
 /-! ## A third kind of the adversary's queries
 
 Lane 2 charges the adversary's encoding and moved queries at `2^-144` each. Another kind of its own
-queries, `extra`, disjoint from the model's tweakable inputs, costs `2^-256` each on top
-(`secondLane_add_extra_le`): one own call pays for at most one of the three. -/
+queries, `extra`, disjoint from the encoding inputs and from the model's tweakable inputs with an
+honest payload's length, costs `2^-256` each on top (`secondLane_add_extra_le`): one own call pays
+for at most one of the three. -/
 
 section Extra
 
 variable (extra : OracleWorld.Domain → Prop) [DecidablePred extra]
 
-/-- No `extra` query is a uniform sample or an input of the model's tweakable hash. -/
+/-- The lengths of the model's honest payloads: a chain value, a node's two children, a leaf's `72`
+chain ends. -/
+def HonestPayloadLength (length : ℕ) : Prop := length = 18 ∨ length = 36 ∨ length = 1296
+
+/-- No `extra` query is a uniform sample, an encoding input, or an input of the model's tweakable
+hash with an honest payload's length. -/
 structure OffTweakable : Prop where
   unif : ∀ n, ¬extra (.inl n)
-  tweakable : ∀ parameter domain payload, ¬extra (.inr (tweakableHashInput parameter domain payload))
+  tweakable : ∀ parameter domain payload, HonestPayloadLength payload.length →
+    ¬extra (.inr (tweakableHashInput parameter domain payload))
+  encoding : ∀ parameter root leafIndex message randomness,
+    ¬extra (.inr (Concrete.encodingHashInput parameter root leafIndex message randomness))
 
 /-- One key's `extra` term: the adversary's expected `extra` queries after key generation. -/
 noncomputable def extraTerm (adversary : Adversary)
@@ -304,7 +313,7 @@ noncomputable def extraTerm (adversary : Adversary)
 variable {extra}
 
 theorem keygenStructuralTargetInput_eq_self (secretKey : SecretKey) (cache : QueryCache HashSpec)
-    {input : HashInput} (hinput : ∀ parameter domain payload,
+    {input : HashInput} (hinput : ∀ parameter domain payload, HonestPayloadLength payload.length →
       input ≠ tweakableHashInput parameter domain payload) :
     keygenStructuralTargetInput secretKey cache input = input := by
   have hchain : keygenChainTargetInput secretKey cache input = input := by
@@ -312,28 +321,28 @@ theorem keygenStructuralTargetInput_eq_self (secretKey : SecretKey) (cache : Que
     split
     · rename_i h
       obtain ⟨_, _, h⟩ := h
-      exact absurd h (hinput _ _ _)
+      exact absurd h (hinput _ _ _ (Or.inl (by simp)))
     · rfl
   have hleaf : CappedLeaf.keygenLeafTargetInput secretKey cache input = input := by
     unfold CappedLeaf.keygenLeafTargetInput
     split
     · rename_i h
       obtain ⟨_, _, h⟩ := h
-      exact absurd h (hinput _ _ _)
+      exact absurd h (hinput _ _ _ (Or.inr (Or.inr (by simp))))
     · rfl
   have hmerkle : CappedMerkle.keygenMerkleTargetInput secretKey cache input = input := by
     unfold CappedMerkle.keygenMerkleTargetInput
     split
     · rename_i h
       obtain ⟨_, _, _, h⟩ := h
-      exact absurd h (hinput _ _ _)
+      exact absurd h (hinput _ _ _ (Or.inr (Or.inl (by simp))))
     · rfl
   rw [keygenStructuralTargetInput, hchain, hleaf, hmerkle]
 
 theorem advEncoding_add_structural_add_extra_le (hextra : OffTweakable extra)
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec) (w : ℝ≥0∞) (hw : w ≤ 1)
     (input : (OracleWorld + SigningSpec).Domain) :
-    ((if Ghost.IsAdvEncoding keyResult.1.2.parameter input then 1 else 0) +
+    ((if Ghost.IsAdvEncoding keyResult.1.2.parameter keyResult.1.2.root input then 1 else 0) +
       (if OnWorld (StructuralQuery keyResult) input then 1 else 0) +
         w * (if OnWorld extra input then 1 else 0) : ℝ≥0∞) ≤
       if IsAdvHashAction input then 1 else 0 := by
@@ -341,15 +350,17 @@ theorem advEncoding_add_structural_add_extra_le (hextra : OffTweakable extra)
   · rw [ite_eq_right (show ¬OnWorld extra (.inl (.inl n)) from hextra.unif n), mul_zero, add_zero]
     exact advEncoding_add_structural_le keyResult _
   · by_cases hx : extra (.inr x)
-    · have hnot : ∀ parameter domain payload, x ≠ tweakableHashInput parameter domain payload :=
-        fun parameter domain payload h => hextra.tweakable parameter domain payload (h ▸ hx)
-      have henc : ¬Ghost.IsAdvEncoding keyResult.1.2.parameter (.inl (.inr x)) := by
-        change ¬(encodingInputLeafIndex? keyResult.1.2.parameter x).isSome
+    · have hnot : ∀ parameter domain payload, HonestPayloadLength payload.length →
+          x ≠ tweakableHashInput parameter domain payload :=
+        fun parameter domain payload hlength h => hextra.tweakable parameter domain payload hlength
+          (h ▸ hx)
+      have henc : ¬Ghost.IsAdvEncoding keyResult.1.2.parameter keyResult.1.2.root (.inl (.inr x)) := by
+        change ¬(encodingInputLeafIndex? keyResult.1.2.parameter keyResult.1.2.root x).isSome
         unfold encodingInputLeafIndex?
         split
         · rename_i h
           obtain ⟨leafIndex, payload, h⟩ := h
-          exact absurd h.symm (hnot _ _ _)
+          exact absurd (h ▸ hx) (hextra.encoding _ _ _ _ _)
         · simp
       have hstr : ¬OnWorld (StructuralQuery keyResult) (.inl (.inr x) : (OracleWorld + SigningSpec).Domain) :=
         fun h => h (keygenStructuralTargetInput_eq_self _ _ hnot)
@@ -370,7 +381,7 @@ theorem sign_extra_zero (hextra : OffTweakable extra) (secretKey : SecretKey) (r
   simpa using expectedSimulatedQueryCount_le_of_isQueryBoundP romImpl extra
     (Concrete.scheme.sign secretKey request.leafIndex request.message) cache 0
     (precomputedCappedSign_zero secretKey request.leafIndex request.message _ hextra.unif
-      fun _ => hextra.tweakable _ _ _)
+      fun _ => hextra.encoding _ _ _ _ _)
 
 /-- One key's lane-2 terms and its `extra` term at weight `w ≤ 1` cost at most the adversary's own
 calls and the verification's. -/
@@ -396,7 +407,7 @@ theorem ownDigestTerm_add_structural_add_extra_le (q : Nat) (adversary : Adversa
   have hextraHead := Ghost.expectedSimulatedQueryCount_source_le publicKey secretKey extra
     (fun request cache => sign_extra_zero hextra secretKey request cache)
     (adversary.main publicKey) cache0 [] 0
-  have hadv : expectedSimulatedCost I (fun input _ => if Ghost.IsAdvEncoding secretKey.parameter input then 1 else 0)
+  have hadv : expectedSimulatedCost I (fun input _ => if Ghost.IsAdvEncoding secretKey.parameter secretKey.root input then 1 else 0)
         (adversary.main publicKey) ((cache0, []), 0) +
       expectedSimulatedCost I (fun input _ => if OnWorld (StructuralQuery ((publicKey, secretKey), cache0)) input
         then 1 else 0) (adversary.main publicKey) ((cache0, []), 0) +
@@ -407,7 +418,7 @@ theorem ownDigestTerm_add_structural_add_extra_le (q : Nat) (adversary : Adversa
       (fun input _ => advEncoding_add_structural_add_extra_le hextra ((publicKey, secretKey), cache0) w hw
         input) _ q _ (hown publicKey)
   have hverify : (∑' y, Pr{let x ← run}[x = y] *
-        expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter)
+        expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter secretKey.root)
           (verifyCont publicKey y.1) y.2) +
       (∑' y, Pr{let x ← run}[x = y] *
         expectedSimulatedQueryCount romImpl (StructuralQuery ((publicKey, secretKey), cache0))

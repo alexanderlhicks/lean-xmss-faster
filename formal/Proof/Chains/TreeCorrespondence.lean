@@ -105,9 +105,9 @@ theorem KeygenRunRelation.authenticationPath_eq
     (hrightWarm : ChainsWarm parameter rightStart rightWarm)
     (hrel : KeygenRunRelation parameter leftStart rightStart leftWarm rightWarm
       leftCache rightCache)
-    (leafIndex : LeafIndex) :
-    authenticationPath leftCache (startSecretKey parameter leftStart) leafIndex =
-      authenticationPath rightCache (startSecretKey parameter rightStart) leafIndex := by
+    (leafIndex : LeafIndex) (leftRoot rightRoot : Digest) :
+    authenticationPath leftCache (startSecretKey parameter leftRoot leftStart) leafIndex =
+      authenticationPath rightCache (startSecretKey parameter rightRoot rightStart) leafIndex := by
   funext level
   exact KeygenRunRelation.treeNode_eq hleftWarm hrightWarm hrel level.val _
 

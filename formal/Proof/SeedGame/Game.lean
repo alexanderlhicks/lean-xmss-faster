@@ -79,11 +79,16 @@ def toRealReq (request : SignRequest) : leanXmss.Generic.SigningRequest := ⟨re
 def toModelForgery (forgery : leanXmss.Generic.Forgery) : Forgery :=
   ⟨forgery.signature.leafIndex, forgery.message, toModelSig forgery.signature⟩
 
-/-- Answer the statement adversary's queries with the model's oracles, translating each signature. -/
-def adversaryImpl :
-    QueryImpl (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec) (OracleComp (OracleWorld +
-        SigningSpec))
-  | .inl input => liftM ((OracleWorld + SigningSpec).query (.inl input))
+/-- Answer the statement adversary's queries with the model's oracles: its two hashes tagged, each
+signature translated. -/
+noncomputable def adversaryImpl :
+    QueryImpl (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec)
+      (OracleComp (OracleWorld + SigningSpec))
+  | .inl (.inl n) => liftM ((OracleWorld + SigningSpec).query (.inl (.inl n)))
+  | .inl (.inr (.inl x)) => keccakAnswer <$>
+      liftM ((OracleWorld + SigningSpec).query (.inl (.inr (keccakTag ++ x))))
+  | .inl (.inr (.inr y)) => xofAnswer <$>
+      liftM ((OracleWorld + SigningSpec).query (.inl (.inr (xofTag ++ y))))
   | .inr request => Option.map (toRealSig request.leafIndex) <$>
       liftM ((OracleWorld + SigningSpec).query (.inr (toModelReq request)))
 
@@ -133,24 +138,110 @@ theorem contains_map (log : QueryLog SigningSpec) (forgery : leanXmss.Generic.Fo
 
 /-! ## The real game -/
 
-/-- The real game after key generation. -/
-noncomputable def realRest (adversary : leanXmss.Generic.Security.Adversary) (publicKey : leanXmss.HashSig.PublicKey)
-    (secretKey : leanXmss.Generic.SchemeSeedKey) : OracleComp leanXmss.Generic.OracleWorld
-        Bool := do
-  let ((forgery, log) : leanXmss.Generic.Forgery × QueryLog leanXmss.Generic.SigningOracleSpec) ←
-    (simulateQ (QueryImpl.ofLift leanXmss.Generic.OracleWorld
-      (WriterT (QueryLog leanXmss.Generic.SigningOracleSpec) (OracleComp leanXmss.Generic.OracleWorld)) +
-        leanXmss.Generic.Security.signingOracle secretKey) (adversary.main publicKey)).run
-  let verified ← liftM (leanXmss.Generic.Verification.verifyWithHash publicKey forgery.message forgery.signature :
-    OracleComp leanXmss.Generic.HashSpec Bool)
-  return decide (leanXmss.Generic.SigningTranscript.NoLeafIndexReused log ∧ ¬leanXmss.Generic.SigningTranscript.Contains log forgery) &&
-    verified
+theorem liftM_simulateQ {ι : Type} {spec : OracleSpec ι} {α : Type}
+    (impl : QueryImpl spec (OracleComp HashSpec)) (X : OracleComp spec α) :
+    (liftM (simulateQ impl X) : OracleComp OracleWorld α) =
+      simulateQ (fun t => (liftM (impl t) : OracleComp OracleWorld _)) X := by
+  induction X using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih => simp [ih]
 
-theorem gameCore_eq (adversary : leanXmss.Generic.Security.Adversary) :
-    leanXmss.Generic.Security.gameCore adversary = (do
-      let seed ← liftM leanXmss.HashSig.sampleMasterSeed
-      let keys ← liftM (leanXmss.Generic.KeyGenerationAndSigning.keygenFromSeedWithHash seed)
-      realRest adversary keys.1 keys.2) := rfl
+theorem tagImpl_liftM_prob {α : Type} (p : ProbComp α) :
+    simulateQ tagImpl (liftM p : OracleComp leanXmss.Generic.OracleWorld α) =
+      (liftM p : OracleComp OracleWorld α) := by
+  induction p using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind n k ih =>
+      simp only [liftM_bind, simulateQ_bind, ih]
+      congr 1
+
+theorem tagImpl_hashW (t : leanXmss.Generic.SchemeHashSpec.Domain) :
+    simulateQ tagImpl (leanXmss.Transfer.hashW leanXmss.HashSig.xofPrefix t) =
+      (liftM (tagHash t) : OracleComp OracleWorld _) := by
+  rcases t with m | ⟨m, k⟩
+  · simp [leanXmss.Transfer.hashW, tagImpl, tagHash, Concrete.oracleHash]
+    rfl
+  · simp [leanXmss.Transfer.hashW, tagImpl, tagHash, Concrete.oracleHash]
+    rfl
+
+/-- A writer simulation, then a simulation of what it runs, is the writer simulation of the
+composed steps. -/
+theorem simulateQ_writer_run {ι ι₁ ι₂ : Type} {spec : OracleSpec ι} {spec₁ : OracleSpec ι₁}
+    {spec₂ : OracleSpec ι₂} {L : Type} [EmptyCollection L] [Append L] [LawfulAppend L]
+    (D : QueryImpl spec₁ (OracleComp spec₂)) (so : QueryImpl spec (WriterT L (OracleComp spec₁)))
+    (so' : QueryImpl spec (WriterT L (OracleComp spec₂)))
+    (h : ∀ t, simulateQ D (so t).run = (so' t).run) {α : Type} (oa : OracleComp spec α) :
+    simulateQ D (simulateQ so oa).run = (simulateQ so' oa).run := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, WriterT.run_bind', h, ih, simulateQ_map]
+
+/-- The real key generation and signer, their hashes in the model's oracle. -/
+noncomputable def realSign (secretKey : leanXmss.Generic.SecretKey) (request : leanXmss.Generic.SigningRequest) :
+    OracleComp HashSpec (Option leanXmss.Generic.Signature) :=
+  simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.signWithHash
+    (m := OracleComp leanXmss.Generic.SchemeHashSpec) secretKey request.leafIndex request.message)
+
+/-- The real signer, lifted to the model's world. -/
+noncomputable def realSigning (secretKey : leanXmss.Generic.SecretKey) :
+    QueryImpl leanXmss.Generic.SigningOracleSpec (OracleComp OracleWorld) :=
+  fun request => liftM (realSign secretKey request)
+
+/-- The statement adversary's oracles in the model's world: its hashes tagged, its requests answered
+by the real signer and logged. -/
+noncomputable def realOracles (secretKey : leanXmss.Generic.SecretKey) :
+    QueryImpl (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec)
+      (WriterT (QueryLog leanXmss.Generic.SigningOracleSpec) (OracleComp OracleWorld)) :=
+  (fun input => (liftM (tagImpl input) :
+    WriterT (QueryLog leanXmss.Generic.SigningOracleSpec) (OracleComp OracleWorld) _)) +
+  (realSigning secretKey).withLogging
+
+/-- The real game after key generation. -/
+noncomputable def realRest (adversary : leanXmss.Generic.Security.Adversary)
+    (publicKey : leanXmss.HashSig.PublicKey) (secretKey : leanXmss.Generic.SecretKey) :
+    OracleComp OracleWorld Bool := do
+  let ((forgery, log) : leanXmss.Generic.Forgery × QueryLog leanXmss.Generic.SigningOracleSpec) ←
+    (simulateQ (realOracles secretKey) (adversary.main publicKey)).run
+  let verified ← liftM (simulateQ tagHash (leanXmss.Generic.Verification.verifyWithHash
+    (m := OracleComp leanXmss.Generic.SchemeHashSpec) publicKey forgery.message forgery.signature))
+  return decide (leanXmss.Generic.SigningTranscript.NoLeafIndexReused log ∧
+    ¬leanXmss.Generic.SigningTranscript.Contains log forgery) && verified
+
+theorem tagImpl_hashW_simulateQ {α : Type} (X : OracleComp leanXmss.Generic.SchemeHashSpec α) :
+    simulateQ tagImpl (simulateQ (leanXmss.Transfer.hashW leanXmss.HashSig.xofPrefix) X) =
+      (liftM (simulateQ tagHash X) : OracleComp OracleWorld α) := by
+  rw [← QueryImpl.simulateQ_compose, liftM_simulateQ]
+  exact congrArg (simulateQ · X) (funext fun t => by rw [QueryImpl.apply_compose, tagImpl_hashW])
+
+/-- **The statement's game in the model's oracle**: sample `S`, generate the keys, then the rest. -/
+theorem taggedGame_eq (adversary : leanXmss.Generic.Security.Adversary) :
+    taggedGame adversary = (liftM leanXmss.HashSig.sampleMasterSeed : OracleComp OracleWorld _) >>=
+      fun seed => (liftM (realKeygen seed) : OracleComp OracleWorld _) >>= fun keys =>
+        realRest adversary keys.1 keys.2 := by
+  unfold taggedGame leanXmss.Transfer.romGame
+  rw [simulateQ_bind, tagImpl_liftM_prob]
+  refine bind_congr fun seed => ?_
+  rw [simulateQ_bind, tagImpl_hashW_simulateQ]
+  refine bind_congr fun keys => ?_
+  obtain ⟨publicKey, secretKey⟩ := keys
+  unfold realRest
+  rw [simulateQ_bind, simulateQ_writer_run tagImpl _ (realOracles secretKey)]
+  · refine bind_congr fun result => ?_
+    obtain ⟨forgery, log⟩ := result
+    simp only [simulateQ_bind, simulateQ_pure, tagImpl_hashW_simulateQ]
+    rfl
+  · rintro (input | request)
+    · simp only [QueryImpl.add_apply_inl, realOracles]
+      change simulateQ tagImpl ((fun a => (a, (∅ : QueryLog leanXmss.Generic.SigningOracleSpec))) <$>
+        (liftM (leanXmss.Generic.OracleWorld.query input) : OracleComp _ _)) =
+          (fun a => (a, (∅ : QueryLog leanXmss.Generic.SigningOracleSpec))) <$> tagImpl input
+      rw [simulateQ_map, simulateQ_spec_query]
+    · simp only [QueryImpl.add_apply_inr, realOracles, realSigning, realSign,
+        leanXmss.Transfer.signingOracle, QueryImpl.run_withLogging_apply, simulateQ_bind,
+        simulateQ_pure, tagImpl_hashW_simulateQ]
+      rfl
 
 namespace Prepared
 
@@ -158,42 +249,46 @@ variable {seed : MasterSeed} {d : Derivations}
   {result : Digest × QueryLog HashSpec}
   {cache : QueryCache HashSpec}
 
-theorem erases_oracles (h : Prepared seed d result cache) (input : (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec).Domain) :
+theorem erases_oracles (h : Prepared seed d result cache)
+    (input : (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec).Domain) :
     Erases (worldKnown cache)
-      ((QueryImpl.ofLift leanXmss.Generic.OracleWorld
-        (WriterT (QueryLog leanXmss.Generic.SigningOracleSpec) (OracleComp leanXmss.Generic.OracleWorld)) +
-          leanXmss.Generic.Security.signingOracle ⟨seed, d.parameter⟩) input).run
+      ((realOracles ⟨seed, d.parameter, d.prf, result.1⟩) input).run
       ((fun p => (p.1, p.2.map toRealEntry)) <$>
-        (((forwardOracles + signingOracle (tableScheme d.rnd) (modelSecretKey d result)) ∘ₛ adversaryImpl)
-          input).run) := by
+        (((forwardOracles + signingOracle (tableScheme d.rnd) (modelSecretKey d result)) ∘ₛ
+          adversaryImpl) input).run) := by
   cases input with
   | inl input =>
-      simp only [QueryImpl.add_apply_inl, QueryImpl.apply_compose, adversaryImpl, simulateQ_spec_query,
-        forwardOracles, QueryImpl.ofLift_apply]
-      show Erases _ ((fun a => (a, ([] : QueryLog leanXmss.Generic.SigningOracleSpec))) <$>
-          (liftM (OracleWorld.query input) : OracleComp OracleWorld _))
-        ((fun p => (p.1, p.2.map toRealEntry)) <$> ((fun a => (a, ([] : QueryLog SigningSpec))) <$>
-          (liftM (OracleWorld.query input) : OracleComp OracleWorld _)))
-      rw [Functor.map_map]
-      exact .refl _ _
+      apply Erases.of_eq
+      rcases input with n | x | y
+      · simp only [QueryImpl.add_apply_inl, QueryImpl.apply_compose, adversaryImpl, realOracles]
+        rfl
+      · simp only [QueryImpl.add_apply_inl, QueryImpl.apply_compose, adversaryImpl, realOracles,
+          simulateQ_map, WriterT.run_map', Functor.map_map]
+        rfl
+      · simp only [QueryImpl.add_apply_inl, QueryImpl.apply_compose, adversaryImpl, realOracles,
+          simulateQ_map, WriterT.run_map', Functor.map_map]
+        rfl
   | inr request =>
       simp only [QueryImpl.add_apply_inr, QueryImpl.apply_compose, adversaryImpl, simulateQ_map,
-        simulateQ_spec_query, WriterT.run_map', leanXmss.Generic.Security.signingOracle, signingOracle,
+        simulateQ_spec_query, WriterT.run_map', realOracles, realSigning, realSign, signingOracle,
         QueryImpl.run_withLogging_apply, tableScheme]
       have key := (h.erases_sign request.leafIndex request.message).lift_hash.bind
-        (fun u => (pure (u, [(⟨request, u⟩ : (r : leanXmss.Generic.SigningRequest) × Option leanXmss.Generic.Signature)]) :
+        (fun u => (pure (u, [(⟨request, u⟩ :
+          (r : leanXmss.Generic.SigningRequest) × Option leanXmss.Generic.Signature)]) :
           OracleComp OracleWorld _))
-        (fun u => (pure (u, [(⟨request, u⟩ : (r : leanXmss.Generic.SigningRequest) × Option leanXmss.Generic.Signature)]) :
+        (fun u => (pure (u, [(⟨request, u⟩ :
+          (r : leanXmss.Generic.SigningRequest) × Option leanXmss.Generic.Signature)]) :
           OracleComp OracleWorld _)) fun u => .pure _
       convert key using 1
       · rfl
-      simp only [liftM_hash_map, map_bind, bind_map_left, map_pure, Prod.map_apply, id_eq, List.map_cons,
-        List.map_nil]
+      simp only [liftM_hash_map, map_bind, bind_map_left, map_pure, Prod.map_apply, id_eq,
+        List.map_cons, List.map_nil]
       rfl
 
-theorem erases_rest (h : Prepared seed d result cache) (adversary : leanXmss.Generic.Security.Adversary) :
+theorem erases_rest (h : Prepared seed d result cache)
+    (adversary : leanXmss.Generic.Security.Adversary) :
     Erases (worldKnown cache)
-      (realRest adversary ⟨result.1, d.parameter⟩ ⟨seed, d.parameter⟩)
+      (realRest adversary ⟨result.1, d.parameter⟩ ⟨seed, d.parameter, d.prf, result.1⟩)
       (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary) (modelPublicKey d result)
         (modelSecretKey d result)) := by
   unfold realRest Seeded.gameRest toModelAdversary
@@ -205,7 +300,7 @@ theorem erases_rest (h : Prepared seed d result cache) (adversary : leanXmss.Gen
   apply bind_congr
   intro p
   simp only [tableScheme, Concrete.scheme, valid_map, contains_map]
-  rw [verify_real]
+  rw [tag_verify_real]
   rfl
 
 end Prepared

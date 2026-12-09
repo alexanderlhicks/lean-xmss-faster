@@ -158,7 +158,7 @@ theorem evalDist_chainTrajectory_eq_programmed
               · intro input heq
                 subst input
                 exact (atHashAddress_tweakableHashInput_iff
-                  parameter _ _ _).2 rfl
+                  parameter _ _ _).2 ⟨rfl, by simp⟩
               · apply Concrete.chainTrajectory_queryBound_zero_of_avoids
                 intro offset hoffset hoffsetValid heq
                 have hstep := (ChainKey.chainDomain_injective heq).2.2
@@ -166,7 +166,7 @@ theorem evalDist_chainTrajectory_eq_programmed
                 omega
             · apply habsent ⟨position + steps, hvalid⟩
               exact (atHashAddress_tweakableHashInput_iff
-                parameter _ _ _).2 rfl
+                parameter _ _ _).2 ⟨rfl, by simp⟩
             · exact hpriorActual
           simpa [actualExtension, programmedExtension, simulateQ_bind,
             StateT.run_bind, simulateQ_pure, StateT.run_pure] using

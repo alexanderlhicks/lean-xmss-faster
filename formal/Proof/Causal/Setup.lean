@@ -3,7 +3,7 @@ module
 public import Proof.SeedGame.Naturality
 public import Proof.Game.EncodingTraced
 public import Proof.Base.Marginals
-public import Proof.Reduction.Inputs
+public import Proof.Classification.Lanes
 public import VCVio.ProgramLogic.Relational.FromUnary
 public import Proof.Classification.ForgeryCases
 
@@ -264,9 +264,9 @@ theorem relTriple_coupledGlobalChainKeygenWithBaseHighFull :
   obtain ⟨⟨htable, hrunEq, leftWarm, rightWarm, hleftWarm, hrightWarm, hrunRel⟩,
     hhigh, hedges⟩ := hview
   have hleftStart : (leftView.toProgrammedView leftParameter).secretKey.keyChainStart =
-      leftView.start := startSecretKey_keyChainStart _ _
+      leftView.start := startSecretKey_keyChainStart _ _ _
   have hrightStart : (rightView.1.1.toProgrammedView leftParameter).secretKey.keyChainStart =
-      rightView.1.1.start := startSecretKey_keyChainStart _ _
+      rightView.1.1.start := startSecretKey_keyChainStart _ _ _
   refine ⟨⟨⟨htable, ?_, ?_⟩, _, _, hrunRel.2.2,
       ?_, ?_⟩, hhigh, hedges⟩
   · change PublicKey.mk leftView.run.1 leftParameter =
@@ -274,10 +274,10 @@ theorem relTriple_coupledGlobalChainKeygenWithBaseHighFull :
     rw [hrunEq]
   · intro leafIndex
     change Concrete.CacheReplay.authenticationPath leftView.run.2
-        (startSecretKey leftParameter leftView.start) leafIndex =
+        (startSecretKey leftParameter leftView.run.1 leftView.start) leafIndex =
       Concrete.CacheReplay.authenticationPath rightView.1.1.run.2
-        (startSecretKey leftParameter rightView.1.1.start) leafIndex
-    exact KeygenRunRelation.authenticationPath_eq hleftWarm hrightWarm hrunRel leafIndex
+        (startSecretKey leftParameter rightView.1.1.run.1 rightView.1.1.start) leafIndex
+    exact KeygenRunRelation.authenticationPath_eq hleftWarm hrightWarm hrunRel leafIndex _ _
   · rw [hleftStart]
     exact KeygenRunRelation.leftReplayEndpoints hleftWarm hrunRel
   · rw [hrightStart]
@@ -414,13 +414,16 @@ noncomputable def globalFilteredCausalKeygenState
 
 @[simp]
 theorem globalChainInputProbe?_encodingInput
-    (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (input : Message × Randomness) :
     globalChainInputProbe? parameter
-      (Concrete.CacheView.encodingInput parameter leafIndex input) = none := by
-  apply globalChainInputProbe?_eq_none_of_tweakableHashInput
-  intro key chain step
-  simp [ChainKey.chainDomain]
+      (Concrete.CacheView.encodingInput parameter root leafIndex input) = none := by
+  unfold globalChainInputProbe?
+  rw [dite_eq_right]
+  rintro ⟨data, hdata⟩
+  rw [Concrete.CacheView.encodingInput, Concrete.CacheView.keyChainInput] at hdata
+  exact encodingHashInput_ne_tweakableHashInput _ _ _ _ _ _ _ _
+    (by rw [Concrete.digestBytes, length_valueBytes]; omega) hdata
 
 @[simp]
 theorem globalChainInputProbe?_keyLeafInput
@@ -522,7 +525,7 @@ def GlobalFilteredCausalStateRelation
     (leftCache : QueryCache HashSpec)
     (rightState : GlobalCausalHashState) : Prop :=
   HashCachesAgreeOn
-      (GlobalSigningComparableHashInput left.secretKey.parameter)
+      (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root)
       leftCache rightState.cache ∧
     FilteredCacheExtensionRelation left.cache leftCache rightState.cache ∧
     left.cache ≤ leftCache ∧
@@ -549,7 +552,7 @@ theorem GlobalFilteredCausalStateRelation.recordedStateSetCache
     (secretKey : SecretKey) (input : HashInput)
     (newLeft newRight : QueryCache HashSpec)
     (hagrees : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput left.secretKey.parameter)
+      (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root)
       newLeft newRight)
     (hfiltered : FilteredCacheExtensionRelation left.cache newLeft newRight)
     (hle : leftCache ≤ newLeft) :
@@ -588,14 +591,14 @@ noncomputable def globalFilteredCausalRevealResultState
   }
 
 theorem hashCachesAgreeOn_globalFilteredCausalRevealResultState
-    {parameter : PublicParameter}
+    {parameter : PublicParameter} {root : Digest}
     {leftCache : QueryCache HashSpec} {rightState : GlobalCausalHashState}
     (hagrees : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput parameter) leftCache rightState.cache)
+      (GlobalSigningComparableHashInput parameter root) leftCache rightState.cache)
     (secretKey : SecretKey) (input : HashInput)
     (index : GlobalChainValueIndex) (value : Digest) (output : HashOutput)
-    (hinput : ¬ GlobalSigningComparableHashInput parameter input) :
-    HashCachesAgreeOn (GlobalSigningComparableHashInput parameter) leftCache
+    (hinput : ¬ GlobalSigningComparableHashInput parameter root input) :
+    HashCachesAgreeOn (GlobalSigningComparableHashInput parameter root) leftCache
       (globalFilteredCausalRevealResultState secretKey input rightState index value
         output).cache := by
   intro candidate hcandidate
@@ -672,7 +675,7 @@ theorem GlobalFilteredCausalStateRelation.revealResultState
     (secretKey : SecretKey) (input : HashInput)
     (index : GlobalChainValueIndex) (value : Digest) (output : HashOutput)
     (hinput : ¬ GlobalSigningComparableHashInput
-      left.secretKey.parameter input)
+      left.secretKey.parameter left.secretKey.root input)
     (hleft : leftCache input = some output)
     (hvalue : right.2 index = value) :
     GlobalFilteredCausalStateRelation left right leftCache
@@ -699,26 +702,26 @@ def GlobalFilteredHashResultRelation
     GlobalFilteredCausalStateRelation left right leftResult.2 rightResult.1.2
 
 structure GlobalFilteredResultRelation (Output : Type)
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (leftBase initialLeft initialRight : QueryCache HashSpec)
     (leftResult rightResult : Output × QueryCache HashSpec) : Prop where
   output_eq : leftResult.1 = rightResult.1
   caches_agree : HashCachesAgreeOn
-    (GlobalSigningComparableHashInput parameter) leftResult.2 rightResult.2
+    (GlobalSigningComparableHashInput parameter root) leftResult.2 rightResult.2
   left_le : initialLeft ≤ leftResult.2
   right_le : initialRight ≤ rightResult.2
   filtered : FilteredCacheExtensionRelation leftBase leftResult.2 rightResult.2
 
 theorem relTriple_globalRawHash_run_filtered
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (leftBase left right : QueryCache HashSpec)
     (hagrees : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput parameter) left right)
+      (GlobalSigningComparableHashInput parameter root) left right)
     (hfiltered : FilteredCacheExtensionRelation leftBase left right)
     (input : HashInput)
-    (hinput : GlobalSigningComparableHashInput parameter input) :
+    (hinput : GlobalSigningComparableHashInput parameter root input) :
     RelTriple ((randomOracle input).run left) ((randomOracle input).run right)
-      (GlobalFilteredResultRelation HashOutput parameter leftBase left right) := by
+      (GlobalFilteredResultRelation HashOutput parameter root leftBase left right) := by
   cases hleft : left input with
   | none =>
       have hright : right input = none := by
@@ -731,7 +734,7 @@ theorem relTriple_globalRawHash_run_filtered
       intro leftOutput rightOutput houtput
       subst rightOutput
       exact relTriple_pure_pure ⟨rfl,
-        hagrees.cacheQuery (GlobalSigningComparableHashInput parameter)
+        hagrees.cacheQuery (GlobalSigningComparableHashInput parameter root)
           left right input leftOutput,
         QueryCache.le_cacheQuery left hleft,
         QueryCache.le_cacheQuery right hright,
@@ -745,19 +748,19 @@ theorem relTriple_globalRawHash_run_filtered
       exact relTriple_pure_pure ⟨rfl, hagrees, le_rfl, le_rfl, hfiltered⟩
 
 theorem relTriple_globalEncodingHash_run_filtered
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (leftBase left right : QueryCache HashSpec)
     (hagrees : HashCachesAgreeOn
-      (GlobalSigningComparableHashInput parameter) left right)
+      (GlobalSigningComparableHashInput parameter root) left right)
     (hfiltered : FilteredCacheExtensionRelation leftBase left right)
     (leafIndex : LeafIndex) (message : Message) (randomness : Randomness) :
     RelTriple
       ((simulateQ randomOracle
-        (Concrete.encodingHash parameter leafIndex message randomness)).run left)
+        (Concrete.encodingHash parameter root leafIndex message randomness)).run left)
       ((simulateQ randomOracle
-        (Concrete.encodingHash parameter leafIndex message randomness)).run right)
-      (GlobalFilteredResultRelation Digest parameter leftBase left right) := by
-  let input := Concrete.CacheView.encodingInput parameter leafIndex
+        (Concrete.encodingHash parameter root leafIndex message randomness)).run right)
+      (GlobalFilteredResultRelation Digest parameter root leftBase left right) := by
+  let input := Concrete.CacheView.encodingInput parameter root leafIndex
     (message, randomness)
   rw [Concrete.simulateQ_encodingHash_run, Concrete.simulateQ_encodingHash_run]
   change RelTriple
@@ -765,10 +768,10 @@ theorem relTriple_globalEncodingHash_run_filtered
       (truncateHash result.1, result.2)) <$> (randomOracle input).run left)
     ((fun result : HashOutput × QueryCache HashSpec =>
       (truncateHash result.1, result.2)) <$> (randomOracle input).run right)
-    (GlobalFilteredResultRelation Digest parameter leftBase left right)
+    (GlobalFilteredResultRelation Digest parameter root leftBase left right)
   apply relTriple_map
   apply relTriple_post_mono
-    (relTriple_globalRawHash_run_filtered parameter leftBase left right hagrees
+    (relTriple_globalRawHash_run_filtered parameter root leftBase left right hagrees
       hfiltered input ⟨leafIndex, message, randomness, rfl⟩)
   intro leftResult rightResult hresult
   exact ⟨congrArg truncateHash hresult.output_eq, hresult.caches_agree,
@@ -803,15 +806,14 @@ theorem programmedGlobal_filteredKeygen_stateRelation
   · intro input hinput
     obtain ⟨leafIndex, message, randomness, rfl⟩ := hinput
     have hleftNone := Concrete.keygen_cache_none_encodingInput
-      left.keyResult hleftKey leafIndex (message, randomness)
-    change left.cache (Concrete.CacheView.encodingInput
-      left.secretKey.parameter leafIndex (message, randomness)) = none at hleftNone
+      left.keyResult hleftKey left.secretKey.parameter left.secretKey.root leafIndex
+        (message, randomness)
+    change left.cache (Concrete.CacheView.encodingInput left.secretKey.parameter left.secretKey.root leafIndex (message, randomness)) = none at hleftNone
     have hnotMerkle : ¬ MerkleHashInput right.1.1.secretKey.parameter
-        (Concrete.CacheView.encodingInput left.secretKey.parameter leafIndex
+        (Concrete.CacheView.encodingInput left.secretKey.parameter left.secretKey.root leafIndex
           (message, randomness)) := by
-      rw [← hparameter]
-      exact not_merkleHashInput_of_atHashAddress _ (.encoding leafIndex) _
-        ((atHashAddress_tweakableHashInput_iff _ _ _ _).2 rfl) id
+      rintro ⟨domain, -, hdomain⟩
+      exact not_atHashAddress_encodingHashInput _ _ _ _ _ _ _ hdomain
     simpa [globalFilteredCausalKeygenState, hnotMerkle] using hleftNone
   · intro input
     by_cases hmerkle : MerkleHashInput right.1.1.secretKey.parameter input
@@ -927,7 +929,7 @@ noncomputable def globalFilteredCausalSigningAttempt
       (Option Signature × GlobalCausalHashState) := do
   let encoded ← RevealProbeOracleSimulation.liftProbComp
     ((simulateQ randomOracle
-      (Concrete.encodingHash keyView.secretKey.parameter request.leafIndex
+      (Concrete.encodingHash keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
         request.message randomness)).run state.cache)
   let encodedState := { state with cache := encoded.2 }
   match TargetSum.decodeDigest encoded.1 with
@@ -1074,6 +1076,14 @@ theorem relTriple_programmed_globalFilteredCausalSigningAttempt
         congrArg PublicKey.parameter hrel.1.toStable.1.2.1
       _ = right.1.1.secretKey.parameter :=
         keygen_parameter_eq right.1.1.keyResult hrightKey
+  have hroot : left.secretKey.root = right.1.1.secretKey.root := by
+    calc
+      left.secretKey.root = left.publicKey.root :=
+        (keygen_root_eq left.keyResult hleftKey).symm
+      _ = right.1.1.publicKey.root :=
+        congrArg PublicKey.root hrel.1.toStable.1.2.1
+      _ = right.1.1.secretKey.root :=
+        keygen_root_eq right.1.1.keyResult hrightKey
   unfold globalFilteredCausalSigningAttempt
   unfold Concrete.signAttempt
   simp only [simulateQ_bind, StateT.run_bind]
@@ -1081,10 +1091,10 @@ theorem relTriple_programmed_globalFilteredCausalSigningAttempt
     RevealProbeOracleSimulation.simulate_eagerTrace_liftProbComp]
   simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind,
     Function.comp_apply, List.nil_append]
-  rw [← hparameter]
+  rw [← hparameter, ← hroot]
   apply relTriple_bind
     (relTriple_globalEncodingHash_run_filtered
-      left.secretKey.parameter left.cache leftCache rightState.cache
+      left.secretKey.parameter left.secretKey.root left.cache leftCache rightState.cache
         hstate.1 hstate.2.1 request.leafIndex request.message leftRandomness)
   intro leftEncoded rightEncoded hencoded
   have hdigestEq : leftEncoded.1 = rightEncoded.1 := hencoded.output_eq
@@ -1132,7 +1142,7 @@ theorem relTriple_programmed_globalFilteredCausalSigningAttempt
           (hstate.2.2.1.trans hencoded.left_le) request.leafIndex
             leftRandomness encoding
       have hcachesFinal : HashCachesAgreeOn
-          (GlobalSigningComparableHashInput left.secretKey.parameter)
+          (GlobalSigningComparableHashInput left.secretKey.parameter left.secretKey.root)
           leftEncoded.2
           (globalSignatureFullRevealResult right.1.2 request
             encoding rightSignature encodedState).2.cache := by
@@ -1262,10 +1272,10 @@ theorem relTriple_programmed_globalFilteredCausalSigningQuery
       rightState hstate request
 
 theorem globalChainTableEdgeInput_not_signingComparable
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (table : GlobalChainValueIndex → Digest)
     (edge : GlobalChainEdgeIndex) :
-    ¬ GlobalSigningComparableHashInput parameter
+    ¬ GlobalSigningComparableHashInput parameter root
       (globalChainTableEdgeInput parameter table edge) := by
   rintro ⟨leafIndex, message, randomness, hencoding⟩
   have hprobe : globalChainInputProbe? parameter

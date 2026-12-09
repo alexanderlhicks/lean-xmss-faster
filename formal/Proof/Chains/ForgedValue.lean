@@ -32,7 +32,7 @@ theorem outcomeChainValueHasKeygenOrigin_eq_table
       outcome chain) :
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache secretKey.parameter
+        (Concrete.CacheView.encodingHash finalCache secretKey.parameter secretKey.root
           outcome.forgery.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness)) =
         some encoding ∧
@@ -61,7 +61,7 @@ theorem winningOutcomeChainValueHasKeygenOrigin_eq_table
       secretKey outcome chain) :
     ∃ encoding,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache secretKey.parameter
+        (Concrete.CacheView.encodingHash finalCache secretKey.parameter secretKey.root
           outcome.forgery.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness)) =
         some encoding ∧

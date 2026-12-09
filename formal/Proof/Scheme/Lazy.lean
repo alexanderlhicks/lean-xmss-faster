@@ -22,8 +22,9 @@ namespace leanXmss.Security
 
 /-- A key with its secrets but no stored chain values or nodes. -/
 def SecretKey.withoutPrecomputation
-    (parameter : PublicParameter) (chainStart : LeafIndex → ChainIndex → Digest) : SecretKey :=
-  ⟨parameter, chainStart, fun _ _ _ => 0, fun _ _ => 0⟩
+    (parameter : PublicParameter) (root : Digest) (chainStart : LeafIndex → ChainIndex → Digest) :
+    SecretKey :=
+  ⟨parameter, root, chainStart, fun _ _ _ => 0, fun _ _ => 0⟩
 
 namespace Concrete
 
@@ -33,7 +34,7 @@ noncomputable def keygen : OracleComp OracleWorld (PublicKey × SecretKey) := do
   let result ← liftM
     (honestKeygen parameter secret : OracleComp HashSpec _)
   return (⟨result, parameter⟩,
-    SecretKey.withoutPrecomputation parameter secret)
+    SecretKey.withoutPrecomputation parameter result secret)
 
 attribute [irreducible] keygen
 
@@ -60,7 +61,7 @@ def signWithEncoding {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 noncomputable def signAttempt {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) : m (Option Signature) := do
-  let digest ← encodingHash secretKey.parameter leafIndex message randomness
+  let digest ← encodingHash secretKey.parameter secretKey.root leafIndex message randomness
   match TargetSum.decodeDigest digest with
   | none => pure none
   | some encoding => some <$> signWithEncoding secretKey leafIndex randomness encoding
@@ -89,7 +90,7 @@ theorem cappedSign_eq (secretKey : SecretKey)
 attribute [irreducible] cappedSign
 
 def erasePrecomputation (secretKey : SecretKey) : SecretKey :=
-  SecretKey.withoutPrecomputation secretKey.parameter secretKey.chainStart
+  SecretKey.withoutPrecomputation secretKey.parameter secretKey.root secretKey.chainStart
 
 def erasePrecomputedKeyResult (result : PublicKey × SecretKey) :
     PublicKey × SecretKey :=

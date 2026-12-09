@@ -1,6 +1,7 @@
 module
 
 public import Proof.Reduction.World
+public import Proof.Spec.Bytes
 
 section
 
@@ -10,8 +11,8 @@ section
 # A uniform table entry is a fresh randomizer
 
 Lifted to the oracle world, the table signer's trials are the reference signer's bounded attempts
-(`liftM_tableSignFrom`). The low `randomnessBits` bits of a uniform hash output are a uniform
-randomizer base (`evalDist_randomizer`), so the table signer reading a uniform entry has the
+(`liftM_tableSignFrom`). The randomizer base of a uniform hash output, its first 18 bytes read
+big-endian, is uniform (`evalDist_randomizer`), so the table signer reading a uniform entry has the
 reference signer's distribution (`evalDist_tableSign`).
 -/
 
@@ -39,16 +40,48 @@ theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.S
       | none => exact ih (trial + 1)
       | some signature => simp
 
-/-- A hash output as its residual above an 18-byte randomizer and that randomizer. -/
-def randomizerHalves : HashOutput ≃ (Residual × Randomness) where
-  toFun output := (output.extractLsb' randomnessBits residualBits, output.extractLsb' 0 randomnessBits)
-  invFun pair := pair.1 ++ pair.2
-  left_inv output := BitVec.extractLsb'_append_extractLsb' (w := residualBits) (len := randomnessBits)
-    (x := output)
-  right_inv pair := by
-    apply Prod.ext
-    · exact BitVec.extractLsb'_append_eq_left
-    · exact BitVec.extractLsb'_append_eq_right
+/-- A randomizer's 18 bytes, read back big-endian. -/
+def readBack (digest : Digest) : Randomness :=
+  leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 digest)
+
+theorem readBack_injective : Function.Injective readBack := by
+  intro x y h
+  have hn : (leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 x)).toNat =
+      (leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 y)).toNat := congrArg BitVec.toNat h
+  rw [leanXmss.Spec.ofBigEndianBytes_toNat, leanXmss.Spec.ofBigEndianBytes_toNat] at hn
+  have hx := leanXmss.Spec.toNat_lt (bytesLE 18 x)
+  have hy := leanXmss.Spec.toNat_lt (bytesLE 18 y)
+  rw [length_bytesLE_digest] at hx hy
+  rw [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at hn
+  have hb := congrArg (leanXmss.Spec.be 18) hn
+  have ex := leanXmss.Spec.be_toNat (bytesLE 18 x)
+  have ey := leanXmss.Spec.be_toNat (bytesLE 18 y)
+  rw [length_bytesLE_digest] at ex ey
+  rw [ex, ey] at hb
+  exact bytesLE_injective 18 hb
+
+theorem readBack_bijective : Function.Bijective readBack :=
+  (Finite.injective_iff_bijective).mp readBack_injective
+
+theorem take_bytesLE_keccakAnswer (output : HashOutput) :
+    (bytesLE 32 (Bridge.keccakAnswer output)).take 18 = bytesLE 18 (truncateHash output) := by
+  refine List.ext_getElem (by simp [bytesLE]) fun i h1 h2 => ?_
+  have hi : i < 18 := by simpa [bytesLE] using h2
+  simp only [bytesLE, List.getElem_take, List.getElem_ofFn]
+  congr 1
+  show (BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 256)) = BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 144)
+  ext j hj
+  simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_extractLsb']
+  have : 8 * i + j < 144 := by omega
+  have : 8 * i + j < 256 := by omega
+  simp [*]
+
+/-- The randomizer base of an answer is the read-back of its digest. -/
+theorem randomizerBase_eq (output : HashOutput) :
+    randomizerBase output = readBack (truncateHash output) := by
+  unfold randomizerBase leanXmss.Generic.randomizerOf readBack
+  rw [show leanXmss.HashSig.littleEndianBytes 32 (Bridge.keccakAnswer output) =
+    bytesLE 32 (Bridge.keccakAnswer output) from rfl, take_bytesLE_keccakAnswer]
 
 noncomputable local instance : SampleableType Randomness := SampleableType.ofFintype Randomness
 
@@ -56,24 +89,16 @@ theorem evalDist_uniform_discard {A B : Type} [SampleableType A] (next : ProbCom
     (do let _ ← $ᵗ A; next) =ᵈ (next) :=
   OracleComp.EvalDistEq.bind_const _ _
 
-/-- The first 18 bytes of a uniform hash output are a uniform randomizer base. -/
+/-- The randomizer base of a uniform hash output is a uniform randomizer. -/
 theorem evalDist_randomizer :
-    ((fun output : HashOutput => output.extractLsb' 0 randomnessBits) <$> ($ᵗ HashOutput)) =ᵈ
-      (Concrete.signingRandomness) := by
-  have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
-    (α := HashOutput) (β := Residual × Randomness) randomizerHalves.bijective
-  have hpair := evalDist_independent_uniform_pair (α := Residual) (β := Randomness)
-  calc
-    _ =ᵈ (Prod.snd <$> (randomizerHalves <$> ($ᵗ HashOutput))) := by
-      simp only [Functor.map_map]; rfl
-    _ =ᵈ (Prod.snd <$> ($ᵗ (Residual × Randomness))) := h.map _
-    _ =ᵈ (Prod.snd <$> (do
-        let high ← $ᵗ (Residual)
-        let low ← $ᵗ Randomness
-        pure (high, low))) := hpair.symm.map _
-    _ =ᵈ _ := by
-      simp only [map_bind, bind_pure_comp, Functor.map_map, id_map', Concrete.signingRandomness_eq]
-      exact evalDist_uniform_discard (A := Residual) ($ᵗ Randomness)
+    (randomizerBase <$> ($ᵗ HashOutput)) =ᵈ (Concrete.signingRandomness) := by
+  have h1 : randomizerBase = readBack ∘ truncateHash := funext randomizerBase_eq
+  rw [h1, Concrete.signingRandomness_eq]
+  rw [show (readBack ∘ truncateHash) <$> ($ᵗ HashOutput : ProbComp HashOutput) =
+    readBack <$> (truncateHash <$> ($ᵗ HashOutput : ProbComp HashOutput)) from
+      (comp_map _ _ _)]
+  exact (EvalDistEq.map Rom.evalDist_truncate_uniformHashOutput readBack).trans
+    (SampleableType.map_uniformSample_evalDistEq_of_bijective readBack_bijective)
 
 /-- A uniform table entry as the randomizer base gives the reference signer. -/
 theorem evalDist_tableSign (hash : QueryImpl HashSpec (StateT State ProbComp))

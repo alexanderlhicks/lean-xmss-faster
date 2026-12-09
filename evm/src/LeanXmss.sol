@@ -9,1073 +9,986 @@ pragma solidity ^0.8.24;
 contract LeanXmss {
     function verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool) {
         assembly {
-            // Memory: P at 0x00, the address at 0x20, the payload from 0x30 in words of 32 bytes (see evm/gen.py).
-            // The block uses memory from 0 without allocating, free-memory pointer included, and always ends in
-            // `return`: not to be inlined.
+            // Memory: P at 0x00, the address at 0x12, the payload from 0x28; the one-time key's input at 0x60
+            // (see evm/gen.py). The block uses memory from 0 without allocating, free-memory pointer included, and
+            // always ends in `return`: not to be inlined.
             if or(or(shl(144, root), shl(144, P)), shl(32, m1)) { revert(0, 0) }
             if iszero(eq(sig.offset, 0xc4)) { revert(0, 0) }
             if iszero(eq(sig.length, 1894)) { mstore(0, 0) return(0, 32) }
-            let le := and(calldataload(0xc4), 0xffffffff00000000000000000000000000000000000000000000000000000000)
-            // the digest: P | ADRS(MESSAGE, e) | m0 | m1[0:4] | R
-            mstore(0x00, P)
-            mstore(0x20, or(le, 0xc000000000000000000000000000000000000000000000000))
-            mstore(0x30, m0)
-            mstore(0x50, m1)
-            calldatacopy(0x54, 0xc8, 18)
-            let d := keccak256(0, 0x74)
+            let e
+            {
+                let w := calldataload(0xc4)                 // the leaf index, little-endian
+                e := or(or(byte(0, w), shl(8, byte(1, w))), or(shl(16, byte(2, w)), shl(24, byte(3, w))))
+            }
+            // the digest: Keccak-256(R | P | root | FRAME | m | BE32(e))
+            mstore(0x00, calldataload(0xc8))
+            mstore(0x12, P)
+            mstore(0x24, root)
+            mstore(0x36, 0x1a6c65616e584d53533a6e31383a6833323a77347637325431343700000000)
+            mstore(0x52, m0)
+            mstore(0x72, or(m1, shl(192, e)))
+            let d := keccak256(0, 0x7a)
             {
                 let x := add(and(d, 0x3333333333333333333333333333333333330000000000000000000000000000), and(shr(2, d), 0x3333333333333333333333333333333333330000000000000000000000000000))
                 x := add(and(x, 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0000000000000000000000000000), and(shr(4, x), 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0000000000000000000000000000))
                 if iszero(eq(shr(248, mul(x, 0x10101010101010101010101010101010101)), 147)) { mstore(0, 0) return(0, 32) }
             }
-            // the chains: P | ADRS(CHAIN, e, step) | value | le16(i); the ends at 0x30 + 32 i
-            mstore(0x20, le)
-            mstore(0x40, 0)
+            // the chains: P | ADRSc(CHAIN, e, i, step) | value; the ends at 0x88 + 18 i
+            mstore(0x00, P)
+            mstore(0x12, shl(144, e))
+            mstore(0x60, P)
+            mstore(0x72, or(0x100000000000000000000000000000000000000000000, shl(144, e)))
             let n3 := not(and(d, shr(1, d)))
             let nd := not(d)
-            let end0, end1
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x70, 0xfe, 18) }
-            default {
-                mstore8(0x50, 2)
-                calldatacopy(0x30, 0xfe, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x70, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
             switch and(n3, 0x4000000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x90, 0x110, 18) }
+            case 0 { mstore(0x88, calldataload(0xda)) }
             default {
-                mstore8(0x50, 3)
-                calldatacopy(0x30, 0x110, 18)
+                mstore(0x28, calldataload(0xda))
                 if and(nd, 0x8000000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
                 }
-                mstore8(0x27, 65) mstore(0x90, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                mstore8(0x27, 2) mstore(0x88, keccak256(0, 0x3a))
             }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0xb0, 0x122, 18) }
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x9a, calldataload(0xec)) }
             default {
-                mstore8(0x50, 4)
-                calldatacopy(0x30, 0x122, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                mstore8(0x23, 1) mstore(0x28, calldataload(0xec))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
                 }
-                mstore8(0x27, 65) mstore(0xb0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0xd0, 0x134, 18) }
-            default {
-                mstore8(0x50, 5)
-                calldatacopy(0x30, 0x134, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0xd0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0xf0, 0x146, 18) }
-            default {
-                mstore8(0x50, 6)
-                calldatacopy(0x30, 0x146, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0xf0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x110, 0x158, 18) }
-            default {
-                mstore8(0x50, 7)
-                calldatacopy(0x30, 0x158, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x110, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x130, 0x16a, 18) }
-            default {
-                mstore8(0x50, 8)
-                calldatacopy(0x30, 0x16a, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x130, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x150, 0x17c, 18) }
-            default {
-                mstore8(0x50, 9)
-                calldatacopy(0x30, 0x17c, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x150, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x170, 0x18e, 18) }
-            default {
-                mstore8(0x50, 10)
-                calldatacopy(0x30, 0x18e, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x170, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x190, 0x1a0, 18) }
-            default {
-                mstore8(0x50, 11)
-                calldatacopy(0x30, 0x1a0, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x190, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x1b0, 0x1b2, 18) }
-            default {
-                mstore8(0x50, 12)
-                calldatacopy(0x30, 0x1b2, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x1b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x1d0, 0x1c4, 18) }
-            default {
-                mstore8(0x50, 13)
-                calldatacopy(0x30, 0x1c4, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x1d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x1f0, 0x1d6, 18) }
-            default {
-                mstore8(0x50, 14)
-                calldatacopy(0x30, 0x1d6, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x1f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x210, 0x1e8, 18) }
-            default {
-                mstore8(0x50, 15)
-                calldatacopy(0x30, 0x1e8, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x210, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x230, 0x1fa, 18) }
-            default {
-                mstore8(0x50, 16)
-                calldatacopy(0x30, 0x1fa, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x230, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x250, 0x20c, 18) }
-            default {
-                mstore8(0x50, 17)
-                calldatacopy(0x30, 0x20c, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x250, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x270, 0x21e, 18) }
-            default {
-                mstore8(0x50, 18)
-                calldatacopy(0x30, 0x21e, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x270, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x290, 0x230, 18) }
-            default {
-                mstore8(0x50, 19)
-                calldatacopy(0x30, 0x230, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x290, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x2b0, 0x242, 18) }
-            default {
-                mstore8(0x50, 20)
-                calldatacopy(0x30, 0x242, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x2b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x2d0, 0x254, 18) }
-            default {
-                mstore8(0x50, 21)
-                calldatacopy(0x30, 0x254, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x2d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x2f0, 0x266, 18) }
-            default {
-                mstore8(0x50, 22)
-                calldatacopy(0x30, 0x266, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x2f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x310, 0x278, 18) }
-            default {
-                mstore8(0x50, 23)
-                calldatacopy(0x30, 0x278, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x310, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x330, 0x28a, 18) }
-            default {
-                mstore8(0x50, 24)
-                calldatacopy(0x30, 0x28a, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x330, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x350, 0x29c, 18) }
-            default {
-                mstore8(0x50, 25)
-                calldatacopy(0x30, 0x29c, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x350, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x370, 0x2ae, 18) }
-            default {
-                mstore8(0x50, 26)
-                calldatacopy(0x30, 0x2ae, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x370, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x390, 0x2c0, 18) }
-            default {
-                mstore8(0x50, 27)
-                calldatacopy(0x30, 0x2c0, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x390, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x3b0, 0x2d2, 18) }
-            default {
-                mstore8(0x50, 28)
-                calldatacopy(0x30, 0x2d2, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x3b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x3d0, 0x2e4, 18) }
-            default {
-                mstore8(0x50, 29)
-                calldatacopy(0x30, 0x2e4, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x3d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x3f0, 0x2f6, 18) }
-            default {
-                mstore8(0x50, 30)
-                calldatacopy(0x30, 0x2f6, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x3f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x410, 0x308, 18) }
-            default {
-                mstore8(0x50, 31)
-                calldatacopy(0x30, 0x308, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x410, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x430, 0x31a, 18) }
-            default {
-                mstore8(0x50, 32)
-                calldatacopy(0x30, 0x31a, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x430, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x450, 0x32c, 18) }
-            default {
-                mstore8(0x50, 33)
-                calldatacopy(0x30, 0x32c, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x450, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x470, 0x33e, 18) }
-            default {
-                mstore8(0x50, 34)
-                calldatacopy(0x30, 0x33e, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x470, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x490, 0x350, 18) }
-            default {
-                mstore8(0x50, 35)
-                calldatacopy(0x30, 0x350, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x490, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x4b0, 0x362, 18) }
-            default {
-                mstore8(0x50, 36)
-                calldatacopy(0x30, 0x362, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x4b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x4d0, 0x374, 18) }
-            default {
-                mstore8(0x50, 37)
-                calldatacopy(0x30, 0x374, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x4d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x4f0, 0x386, 18) }
-            default {
-                mstore8(0x50, 38)
-                calldatacopy(0x30, 0x386, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x4f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x510, 0x398, 18) }
-            default {
-                mstore8(0x50, 39)
-                calldatacopy(0x30, 0x398, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x510, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x530, 0x3aa, 18) }
-            default {
-                mstore8(0x50, 40)
-                calldatacopy(0x30, 0x3aa, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x530, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x550, 0x3bc, 18) }
-            default {
-                mstore8(0x50, 41)
-                calldatacopy(0x30, 0x3bc, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x550, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x570, 0x3ce, 18) }
-            default {
-                mstore8(0x50, 42)
-                calldatacopy(0x30, 0x3ce, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x570, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x590, 0x3e0, 18) }
-            default {
-                mstore8(0x50, 43)
-                calldatacopy(0x30, 0x3e0, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x590, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x5b0, 0x3f2, 18) }
-            default {
-                mstore8(0x50, 44)
-                calldatacopy(0x30, 0x3f2, 18)
-                if and(nd, 0x20000000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x5b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x5d0, 0x404, 18) }
-            default {
-                mstore8(0x50, 45)
-                calldatacopy(0x30, 0x404, 18)
-                if and(nd, 0x80000000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x5d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x5f0, 0x416, 18) }
-            default {
-                mstore8(0x50, 46)
-                calldatacopy(0x30, 0x416, 18)
-                if and(nd, 0x200000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x5f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x610, 0x428, 18) }
-            default {
-                mstore8(0x50, 47)
-                calldatacopy(0x30, 0x428, 18)
-                if and(nd, 0x800000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x610, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x630, 0x43a, 18) }
-            default {
-                mstore8(0x50, 48)
-                calldatacopy(0x30, 0x43a, 18)
-                if and(nd, 0x200000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x630, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x650, 0x44c, 18) }
-            default {
-                mstore8(0x50, 49)
-                calldatacopy(0x30, 0x44c, 18)
-                if and(nd, 0x800000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x650, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x670, 0x45e, 18) }
-            default {
-                mstore8(0x50, 50)
-                calldatacopy(0x30, 0x45e, 18)
-                if and(nd, 0x2000000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x670, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x690, 0x470, 18) }
-            default {
-                mstore8(0x50, 51)
-                calldatacopy(0x30, 0x470, 18)
-                if and(nd, 0x8000000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x690, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x6b0, 0x482, 18) }
-            default {
-                mstore8(0x50, 52)
-                calldatacopy(0x30, 0x482, 18)
-                if and(nd, 0x2000000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x6b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x6d0, 0x494, 18) }
-            default {
-                mstore8(0x50, 53)
-                calldatacopy(0x30, 0x494, 18)
-                if and(nd, 0x8000000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x6d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x6f0, 0x4a6, 18) }
-            default {
-                mstore8(0x50, 54)
-                calldatacopy(0x30, 0x4a6, 18)
-                if and(nd, 0x20000000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x6f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000000)
-            case 0 { calldatacopy(0x710, 0x4b8, 18) }
-            default {
-                mstore8(0x50, 55)
-                calldatacopy(0x30, 0x4b8, 18)
-                if and(nd, 0x80000000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x710, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000000)
-            case 0 { calldatacopy(0x730, 0x4ca, 18) }
-            default {
-                mstore8(0x50, 56)
-                calldatacopy(0x30, 0x4ca, 18)
-                if and(nd, 0x20000000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x730, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000000)
-            case 0 { calldatacopy(0x750, 0x4dc, 18) }
-            default {
-                mstore8(0x50, 57)
-                calldatacopy(0x30, 0x4dc, 18)
-                if and(nd, 0x80000000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x750, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000000)
-            case 0 { calldatacopy(0x770, 0x4ee, 18) }
-            default {
-                mstore8(0x50, 58)
-                calldatacopy(0x30, 0x4ee, 18)
-                if and(nd, 0x200000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x770, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000000)
-            case 0 { calldatacopy(0x790, 0x500, 18) }
-            default {
-                mstore8(0x50, 59)
-                calldatacopy(0x30, 0x500, 18)
-                if and(nd, 0x800000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x790, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000000)
-            case 0 { calldatacopy(0x7b0, 0x512, 18) }
-            default {
-                mstore8(0x50, 60)
-                calldatacopy(0x30, 0x512, 18)
-                if and(nd, 0x200000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x7b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000000)
-            case 0 { calldatacopy(0x7d0, 0x524, 18) }
-            default {
-                mstore8(0x50, 61)
-                calldatacopy(0x30, 0x524, 18)
-                if and(nd, 0x800000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x7d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000000)
-            case 0 { calldatacopy(0x7f0, 0x536, 18) }
-            default {
-                mstore8(0x50, 62)
-                calldatacopy(0x30, 0x536, 18)
-                if and(nd, 0x2000000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x7f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000000)
-            case 0 { calldatacopy(0x810, 0x548, 18) }
-            default {
-                mstore8(0x50, 63)
-                calldatacopy(0x30, 0x548, 18)
-                if and(nd, 0x8000000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x810, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x1000000000000000000000000000000)
-            case 0 { calldatacopy(0x830, 0x55a, 18) }
-            default {
-                mstore8(0x50, 64)
-                calldatacopy(0x30, 0x55a, 18)
-                if and(nd, 0x2000000000000000000000000000000) {
-                    if and(nd, 0x1000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x830, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x4000000000000000000000000000000)
-            case 0 { calldatacopy(0x850, 0x56c, 18) }
-            default {
-                mstore8(0x50, 65)
-                calldatacopy(0x30, 0x56c, 18)
-                if and(nd, 0x8000000000000000000000000000000) {
-                    if and(nd, 0x4000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x850, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000000)
-            case 0 { calldatacopy(0x870, 0x57e, 18) }
-            default {
-                mstore8(0x50, 66)
-                calldatacopy(0x30, 0x57e, 18)
-                if and(nd, 0x20000000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x870, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000000)
-            case 0 { calldatacopy(0x890, 0x590, 18) }
-            default {
-                mstore8(0x50, 67)
-                calldatacopy(0x30, 0x590, 18)
-                if and(nd, 0x80000000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x890, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x10000000000000000000000000000)
-            case 0 { calldatacopy(0x8b0, 0x5a2, 18) }
-            default {
-                mstore8(0x50, 68)
-                calldatacopy(0x30, 0x5a2, 18)
-                if and(nd, 0x20000000000000000000000000000) {
-                    if and(nd, 0x10000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x8b0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x40000000000000000000000000000)
-            case 0 { calldatacopy(0x8d0, 0x5b4, 18) }
-            default {
-                mstore8(0x50, 69)
-                calldatacopy(0x30, 0x5b4, 18)
-                if and(nd, 0x80000000000000000000000000000) {
-                    if and(nd, 0x40000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x8d0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x100000000000000000000000000000)
-            case 0 { calldatacopy(0x8f0, 0x5c6, 18) }
-            default {
-                mstore8(0x50, 70)
-                calldatacopy(0x30, 0x5c6, 18)
-                if and(nd, 0x200000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x8f0, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-            }
-            switch and(n3, 0x400000000000000000000000000000)
-            case 0 { calldatacopy(0x910, 0x5d8, 18) }
-            default {
-                mstore8(0x50, 71)
-                calldatacopy(0x30, 0x5d8, 18)
-                if and(nd, 0x800000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
-                }
-                mstore8(0x27, 65) mstore(0x910, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                mstore8(0x27, 2) mstore(0x9a, keccak256(0, 0x3a))
             }
             switch and(n3, 0x400000000000000000000000000000000000000000000000000000000000000)
-            case 0 { end1 := and(calldataload(0xec), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000) }
+            case 0 { mstore(0xac, calldataload(0xfe)) }
             default {
-                mstore8(0x50, 1)
-                calldatacopy(0x30, 0xec, 18)
+                mstore8(0x23, 2) mstore(0x28, calldataload(0xfe))
                 if and(nd, 0x800000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
                 }
-                mstore8(0x27, 65) end1 := and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+                mstore8(0x27, 2) mstore(0xac, keccak256(0, 0x3a))
             }
             switch and(n3, 0x100000000000000000000000000000000000000000000000000000000000000)
-            case 0 { end0 := and(calldataload(0xda), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000) }
+            case 0 { mstore(0xbe, calldataload(0x110)) }
             default {
-                mstore8(0x50, 0)
-                calldatacopy(0x30, 0xda, 18)
+                mstore8(0x23, 3) mstore(0x28, calldataload(0x110))
                 if and(nd, 0x200000000000000000000000000000000000000000000000000000000000000) {
-                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 1) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)) }
-                    mstore8(0x27, 33) mstore(0x30, and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000))
+                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
                 }
-                mstore8(0x27, 65) end0 := and(keccak256(0, 0x60), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+                mstore8(0x27, 2) mstore(0xbe, keccak256(0, 0x3a))
             }
-            // the one-time key: P | ADRS(LEAF, e) | the 72 ends
-            mstore(0x20, or(le, 0x2000000000000000000000000000000000000000000000000))
-            mstore(0x30, end0)
-            mstore(0x50, end1)
-            let h := and(keccak256(0, 0x930), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
-            // the path: P | ADRS(NODE, z, e >> z) | left | right
-            let Q := add(shr(2, and(add(and(mul(and(mul(shr(224, le), 0x1000000000000010000000000000100000000000001), 0xff00000000000000ff00000000000000ff00000000000000ff), 0x101010101010101), 0x102040810204080010204081020408001020408102040800102040810204080), 0x7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f), 0x8080808080808080808080808080808080808080808080808080808080808080)), 0x3030303030303030303030303030303030303030303030303030303030303030)
-            {
-                let l := le
-                mstore(0x82, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0xc2, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x102, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x142, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x182, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x1c2, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x202, l)
-            l := or(and(shr(1, l), 0x7f7f7f7f00000000000000000000000000000000000000000000000000000000), and(shl(15, l), 0x8080808000000000000000000000000000000000000000000000000000000000))
-            mstore(0x242, l)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0xd0, calldataload(0x122)) }
+            default {
+                mstore8(0x23, 4) mstore(0x28, calldataload(0x122))
+                if and(nd, 0x80000000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0xd0, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(0, Q)
-                mstore(0x20, or(mload(0xc2), 0x1000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x5ea, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0xe2, calldataload(0x134)) }
+            default {
+                mstore8(0x23, 5) mstore(0x28, calldataload(0x134))
+                if and(nd, 0x20000000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0xe2, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(1, Q)
-                mstore(0x20, or(mload(0x102), 0x2000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x5fc, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0xf4, calldataload(0x146)) }
+            default {
+                mstore8(0x23, 6) mstore(0x28, calldataload(0x146))
+                if and(nd, 0x8000000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0xf4, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(2, Q)
-                mstore(0x20, or(mload(0x142), 0x3000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x60e, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x106, calldataload(0x158)) }
+            default {
+                mstore8(0x23, 7) mstore(0x28, calldataload(0x158))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x106, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(3, Q)
-                mstore(0x20, or(mload(0x182), 0x4000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x620, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x400000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x118, calldataload(0x16a)) }
+            default {
+                mstore8(0x23, 8) mstore(0x28, calldataload(0x16a))
+                if and(nd, 0x800000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x118, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(4, Q)
-                mstore(0x20, or(mload(0x1c2), 0x5000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x632, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x100000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x12a, calldataload(0x17c)) }
+            default {
+                mstore8(0x23, 9) mstore(0x28, calldataload(0x17c))
+                if and(nd, 0x200000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x12a, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(5, Q)
-                mstore(0x20, or(mload(0x202), 0x6000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x644, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x13c, calldataload(0x18e)) }
+            default {
+                mstore8(0x23, 10) mstore(0x28, calldataload(0x18e))
+                if and(nd, 0x80000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x13c, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(6, Q)
-                mstore(0x20, or(mload(0x242), 0x7000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x656, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x14e, calldataload(0x1a0)) }
+            default {
+                mstore8(0x23, 11) mstore(0x28, calldataload(0x1a0))
+                if and(nd, 0x20000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x14e, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(7, Q)
-                mstore(0x20, or(mload(0x83), 0x8000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x668, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x160, calldataload(0x1b2)) }
+            default {
+                mstore8(0x23, 12) mstore(0x28, calldataload(0x1b2))
+                if and(nd, 0x8000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x160, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(8, Q)
-                mstore(0x20, or(mload(0xc3), 0x9000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x67a, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x172, calldataload(0x1c4)) }
+            default {
+                mstore8(0x23, 13) mstore(0x28, calldataload(0x1c4))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x172, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(9, Q)
-                mstore(0x20, or(mload(0x103), 0xa000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x68c, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x400000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x184, calldataload(0x1d6)) }
+            default {
+                mstore8(0x23, 14) mstore(0x28, calldataload(0x1d6))
+                if and(nd, 0x800000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x184, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(10, Q)
-                mstore(0x20, or(mload(0x143), 0xb000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x69e, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x100000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x196, calldataload(0x1e8)) }
+            default {
+                mstore8(0x23, 15) mstore(0x28, calldataload(0x1e8))
+                if and(nd, 0x200000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x196, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(11, Q)
-                mstore(0x20, or(mload(0x183), 0xc000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x6b0, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x1a8, calldataload(0x1fa)) }
+            default {
+                mstore8(0x23, 16) mstore(0x28, calldataload(0x1fa))
+                if and(nd, 0x80000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x1a8, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(12, Q)
-                mstore(0x20, or(mload(0x1c3), 0xd000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x6c2, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x1ba, calldataload(0x20c)) }
+            default {
+                mstore8(0x23, 17) mstore(0x28, calldataload(0x20c))
+                if and(nd, 0x20000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x1ba, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(13, Q)
-                mstore(0x20, or(mload(0x203), 0xe000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x6d4, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x4000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x1cc, calldataload(0x21e)) }
+            default {
+                mstore8(0x23, 18) mstore(0x28, calldataload(0x21e))
+                if and(nd, 0x8000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x1cc, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(14, Q)
-                mstore(0x20, or(mload(0x243), 0xf000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x6e6, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x1de, calldataload(0x230)) }
+            default {
+                mstore8(0x23, 19) mstore(0x28, calldataload(0x230))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x1de, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(15, Q)
-                mstore(0x20, or(mload(0x84), 0x10000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x6f8, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x400000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x1f0, calldataload(0x242)) }
+            default {
+                mstore8(0x23, 20) mstore(0x28, calldataload(0x242))
+                if and(nd, 0x800000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x1f0, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(16, Q)
-                mstore(0x20, or(mload(0xc4), 0x11000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x70a, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x100000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x202, calldataload(0x254)) }
+            default {
+                mstore8(0x23, 21) mstore(0x28, calldataload(0x254))
+                if and(nd, 0x200000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x202, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(17, Q)
-                mstore(0x20, or(mload(0x104), 0x12000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x71c, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x214, calldataload(0x266)) }
+            default {
+                mstore8(0x23, 22) mstore(0x28, calldataload(0x266))
+                if and(nd, 0x80000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x214, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(18, Q)
-                mstore(0x20, or(mload(0x144), 0x13000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x72e, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x226, calldataload(0x278)) }
+            default {
+                mstore8(0x23, 23) mstore(0x28, calldataload(0x278))
+                if and(nd, 0x20000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x226, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(19, Q)
-                mstore(0x20, or(mload(0x184), 0x14000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x740, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x4000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x238, calldataload(0x28a)) }
+            default {
+                mstore8(0x23, 24) mstore(0x28, calldataload(0x28a))
+                if and(nd, 0x8000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x238, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(20, Q)
-                mstore(0x20, or(mload(0x1c4), 0x15000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x752, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x24a, calldataload(0x29c)) }
+            default {
+                mstore8(0x23, 25) mstore(0x28, calldataload(0x29c))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x24a, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(21, Q)
-                mstore(0x20, or(mload(0x204), 0x16000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x764, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x400000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x25c, calldataload(0x2ae)) }
+            default {
+                mstore8(0x23, 26) mstore(0x28, calldataload(0x2ae))
+                if and(nd, 0x800000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x25c, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(22, Q)
-                mstore(0x20, or(mload(0x244), 0x17000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x776, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x100000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x26e, calldataload(0x2c0)) }
+            default {
+                mstore8(0x23, 27) mstore(0x28, calldataload(0x2c0))
+                if and(nd, 0x200000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x26e, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(23, Q)
-                mstore(0x20, or(mload(0x85), 0x18000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x788, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x280, calldataload(0x2d2)) }
+            default {
+                mstore8(0x23, 28) mstore(0x28, calldataload(0x2d2))
+                if and(nd, 0x80000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x280, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(24, Q)
-                mstore(0x20, or(mload(0xc5), 0x19000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x79a, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x292, calldataload(0x2e4)) }
+            default {
+                mstore8(0x23, 29) mstore(0x28, calldataload(0x2e4))
+                if and(nd, 0x20000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x292, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(25, Q)
-                mstore(0x20, or(mload(0x105), 0x1a000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x7ac, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x4000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2a4, calldataload(0x2f6)) }
+            default {
+                mstore8(0x23, 30) mstore(0x28, calldataload(0x2f6))
+                if and(nd, 0x8000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2a4, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(26, Q)
-                mstore(0x20, or(mload(0x145), 0x1b000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x7be, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x1000000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2b6, calldataload(0x308)) }
+            default {
+                mstore8(0x23, 31) mstore(0x28, calldataload(0x308))
+                if and(nd, 0x2000000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2b6, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(27, Q)
-                mstore(0x20, or(mload(0x185), 0x1c000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x7d0, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x400000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2c8, calldataload(0x31a)) }
+            default {
+                mstore8(0x23, 32) mstore(0x28, calldataload(0x31a))
+                if and(nd, 0x800000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2c8, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(28, Q)
-                mstore(0x20, or(mload(0x1c5), 0x1d000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x7e2, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x100000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2da, calldataload(0x32c)) }
+            default {
+                mstore8(0x23, 33) mstore(0x28, calldataload(0x32c))
+                if and(nd, 0x200000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2da, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(29, Q)
-                mstore(0x20, or(mload(0x205), 0x1e000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x7f4, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x40000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2ec, calldataload(0x33e)) }
+            default {
+                mstore8(0x23, 34) mstore(0x28, calldataload(0x33e))
+                if and(nd, 0x80000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2ec, keccak256(0, 0x3a))
             }
-            {
-                let b := byte(30, Q)
-                mstore(0x20, or(mload(0x245), 0x1f000003000000000000000000000000000000000000000000000000))
-                mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x806, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+            switch and(n3, 0x10000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x2fe, calldataload(0x350)) }
+            default {
+                mstore8(0x23, 35) mstore(0x28, calldataload(0x350))
+                if and(nd, 0x20000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x2fe, keccak256(0, 0x3a))
             }
+            switch and(n3, 0x4000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x310, calldataload(0x362)) }
+            default {
+                mstore8(0x23, 36) mstore(0x28, calldataload(0x362))
+                if and(nd, 0x8000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x310, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000000000000000000)
+            case 0 { mstore(0x322, calldataload(0x374)) }
+            default {
+                mstore8(0x23, 37) mstore(0x28, calldataload(0x374))
+                if and(nd, 0x2000000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x322, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000000000000000000)
+            case 0 { mstore(0x334, calldataload(0x386)) }
+            default {
+                mstore8(0x23, 38) mstore(0x28, calldataload(0x386))
+                if and(nd, 0x800000000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x334, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000000000000000000)
+            case 0 { mstore(0x346, calldataload(0x398)) }
+            default {
+                mstore8(0x23, 39) mstore(0x28, calldataload(0x398))
+                if and(nd, 0x200000000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x346, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000000000000000000)
+            case 0 { mstore(0x358, calldataload(0x3aa)) }
+            default {
+                mstore8(0x23, 40) mstore(0x28, calldataload(0x3aa))
+                if and(nd, 0x80000000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x358, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000000000000000000)
+            case 0 { mstore(0x36a, calldataload(0x3bc)) }
+            default {
+                mstore8(0x23, 41) mstore(0x28, calldataload(0x3bc))
+                if and(nd, 0x20000000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x36a, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x4000000000000000000000000000000000000000000)
+            case 0 { mstore(0x37c, calldataload(0x3ce)) }
+            default {
+                mstore8(0x23, 42) mstore(0x28, calldataload(0x3ce))
+                if and(nd, 0x8000000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x37c, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000000000000000)
+            case 0 { mstore(0x38e, calldataload(0x3e0)) }
+            default {
+                mstore8(0x23, 43) mstore(0x28, calldataload(0x3e0))
+                if and(nd, 0x2000000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x38e, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000000000000000)
+            case 0 { mstore(0x3a0, calldataload(0x3f2)) }
+            default {
+                mstore8(0x23, 44) mstore(0x28, calldataload(0x3f2))
+                if and(nd, 0x800000000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3a0, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000000000000000)
+            case 0 { mstore(0x3b2, calldataload(0x404)) }
+            default {
+                mstore8(0x23, 45) mstore(0x28, calldataload(0x404))
+                if and(nd, 0x200000000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3b2, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000000000000000)
+            case 0 { mstore(0x3c4, calldataload(0x416)) }
+            default {
+                mstore8(0x23, 46) mstore(0x28, calldataload(0x416))
+                if and(nd, 0x80000000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3c4, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000000000000000)
+            case 0 { mstore(0x3d6, calldataload(0x428)) }
+            default {
+                mstore8(0x23, 47) mstore(0x28, calldataload(0x428))
+                if and(nd, 0x20000000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3d6, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x4000000000000000000000000000000000000000)
+            case 0 { mstore(0x3e8, calldataload(0x43a)) }
+            default {
+                mstore8(0x23, 48) mstore(0x28, calldataload(0x43a))
+                if and(nd, 0x8000000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3e8, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000000000000)
+            case 0 { mstore(0x3fa, calldataload(0x44c)) }
+            default {
+                mstore8(0x23, 49) mstore(0x28, calldataload(0x44c))
+                if and(nd, 0x2000000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x3fa, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000000000000)
+            case 0 { mstore(0x40c, calldataload(0x45e)) }
+            default {
+                mstore8(0x23, 50) mstore(0x28, calldataload(0x45e))
+                if and(nd, 0x800000000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x40c, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000000000000)
+            case 0 { mstore(0x41e, calldataload(0x470)) }
+            default {
+                mstore8(0x23, 51) mstore(0x28, calldataload(0x470))
+                if and(nd, 0x200000000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x41e, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000000000000)
+            case 0 { mstore(0x430, calldataload(0x482)) }
+            default {
+                mstore8(0x23, 52) mstore(0x28, calldataload(0x482))
+                if and(nd, 0x80000000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x430, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000000000000)
+            case 0 { mstore(0x442, calldataload(0x494)) }
+            default {
+                mstore8(0x23, 53) mstore(0x28, calldataload(0x494))
+                if and(nd, 0x20000000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x442, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x4000000000000000000000000000000000000)
+            case 0 { mstore(0x454, calldataload(0x4a6)) }
+            default {
+                mstore8(0x23, 54) mstore(0x28, calldataload(0x4a6))
+                if and(nd, 0x8000000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x454, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000000000)
+            case 0 { mstore(0x466, calldataload(0x4b8)) }
+            default {
+                mstore8(0x23, 55) mstore(0x28, calldataload(0x4b8))
+                if and(nd, 0x2000000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x466, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000000000)
+            case 0 { mstore(0x478, calldataload(0x4ca)) }
+            default {
+                mstore8(0x23, 56) mstore(0x28, calldataload(0x4ca))
+                if and(nd, 0x800000000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x478, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000000000)
+            case 0 { mstore(0x48a, calldataload(0x4dc)) }
+            default {
+                mstore8(0x23, 57) mstore(0x28, calldataload(0x4dc))
+                if and(nd, 0x200000000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x48a, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000000000)
+            case 0 { mstore(0x49c, calldataload(0x4ee)) }
+            default {
+                mstore8(0x23, 58) mstore(0x28, calldataload(0x4ee))
+                if and(nd, 0x80000000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x49c, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000000000)
+            case 0 { mstore(0x4ae, calldataload(0x500)) }
+            default {
+                mstore8(0x23, 59) mstore(0x28, calldataload(0x500))
+                if and(nd, 0x20000000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x4ae, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x4000000000000000000000000000000000)
+            case 0 { mstore(0x4c0, calldataload(0x512)) }
+            default {
+                mstore8(0x23, 60) mstore(0x28, calldataload(0x512))
+                if and(nd, 0x8000000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x4c0, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000000)
+            case 0 { mstore(0x4d2, calldataload(0x524)) }
+            default {
+                mstore8(0x23, 61) mstore(0x28, calldataload(0x524))
+                if and(nd, 0x2000000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x4d2, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000000)
+            case 0 { mstore(0x4e4, calldataload(0x536)) }
+            default {
+                mstore8(0x23, 62) mstore(0x28, calldataload(0x536))
+                if and(nd, 0x800000000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x4e4, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000000)
+            case 0 { mstore(0x4f6, calldataload(0x548)) }
+            default {
+                mstore8(0x23, 63) mstore(0x28, calldataload(0x548))
+                if and(nd, 0x200000000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x4f6, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000000)
+            case 0 { mstore(0x508, calldataload(0x55a)) }
+            default {
+                mstore8(0x23, 64) mstore(0x28, calldataload(0x55a))
+                if and(nd, 0x80000000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x508, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000000)
+            case 0 { mstore(0x51a, calldataload(0x56c)) }
+            default {
+                mstore8(0x23, 65) mstore(0x28, calldataload(0x56c))
+                if and(nd, 0x20000000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x51a, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x4000000000000000000000000000000)
+            case 0 { mstore(0x52c, calldataload(0x57e)) }
+            default {
+                mstore8(0x23, 66) mstore(0x28, calldataload(0x57e))
+                if and(nd, 0x8000000000000000000000000000000) {
+                    if and(nd, 0x4000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x52c, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x1000000000000000000000000000000)
+            case 0 { mstore(0x53e, calldataload(0x590)) }
+            default {
+                mstore8(0x23, 67) mstore(0x28, calldataload(0x590))
+                if and(nd, 0x2000000000000000000000000000000) {
+                    if and(nd, 0x1000000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x53e, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x400000000000000000000000000000)
+            case 0 { mstore(0x550, calldataload(0x5a2)) }
+            default {
+                mstore8(0x23, 68) mstore(0x28, calldataload(0x5a2))
+                if and(nd, 0x800000000000000000000000000000) {
+                    if and(nd, 0x400000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x550, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x100000000000000000000000000000)
+            case 0 { mstore(0x562, calldataload(0x5b4)) }
+            default {
+                mstore8(0x23, 69) mstore(0x28, calldataload(0x5b4))
+                if and(nd, 0x200000000000000000000000000000) {
+                    if and(nd, 0x100000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x562, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x40000000000000000000000000000)
+            case 0 { mstore(0x574, calldataload(0x5c6)) }
+            default {
+                mstore8(0x23, 70) mstore(0x28, calldataload(0x5c6))
+                if and(nd, 0x80000000000000000000000000000) {
+                    if and(nd, 0x40000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x574, keccak256(0, 0x3a))
+            }
+            switch and(n3, 0x10000000000000000000000000000)
+            case 0 { mstore(0x586, calldataload(0x5d8)) }
+            default {
+                mstore8(0x23, 71) mstore(0x28, calldataload(0x5d8))
+                if and(nd, 0x20000000000000000000000000000) {
+                    if and(nd, 0x10000000000000000000000000000) { mstore8(0x27, 0) mstore(0x28, keccak256(0, 0x3a)) }
+                    mstore8(0x27, 1) mstore(0x28, keccak256(0, 0x3a))
+                }
+                mstore8(0x27, 2) mstore(0x586, keccak256(0, 0x3a))
+            }
+            // the one-time key: P | ADRSc(WOTS_PK, e) | the 72 ends
+            let h := keccak256(0x60, 0x538)
+            // the path: P | ADRSc(TREE, 0, z, e >> z) | left | right
+            let Q := add(mul(shr(7, and(add(and(mul(and(mul(e, 0x1000000000000010000000000000100000000000001), 0xff00000000000000ff00000000000000ff00000000000000ff), 0x101010101010101), 0x8040201008040201804020100804020180402010080402018040201008040201), 0x7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f), 0x8080808080808080808080808080808080808080808080808080808080808080)), 0x12), 0x2828282828282828282828282828282828282828282828282828282828282828)
+            mstore(0x12, or(0x200000000000000010000000000000000000000000000, shl(79, e)))
             {
                 let b := byte(31, Q)
-                mstore(0x20, 0x20000003000000000000000000000000000000000000000000000000)
                 mstore(b, h)
-                calldatacopy(xor(b, 0x60), 0x818, 18)
-                h := and(keccak256(0, 0x70), 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000)
+                calldatacopy(xor(b, 0x12), 0x5ea, 18)
             }
-            mstore(0, eq(h, root))
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000020000000000000000000000000000, shl(78, e)))
+            {
+                let b := byte(30, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x5fc, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000030000000000000000000000000000, shl(77, e)))
+            {
+                let b := byte(29, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x60e, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000040000000000000000000000000000, shl(76, e)))
+            {
+                let b := byte(28, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x620, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000050000000000000000000000000000, shl(75, e)))
+            {
+                let b := byte(27, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x632, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000060000000000000000000000000000, shl(74, e)))
+            {
+                let b := byte(26, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x644, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000070000000000000000000000000000, shl(73, e)))
+            {
+                let b := byte(25, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x656, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000080000000000000000000000000000, shl(72, e)))
+            {
+                let b := byte(24, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x668, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000090000000000000000000000000000, shl(71, e)))
+            {
+                let b := byte(23, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x67a, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000a0000000000000000000000000000, shl(70, e)))
+            {
+                let b := byte(22, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x68c, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000b0000000000000000000000000000, shl(69, e)))
+            {
+                let b := byte(21, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x69e, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000c0000000000000000000000000000, shl(68, e)))
+            {
+                let b := byte(20, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x6b0, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000d0000000000000000000000000000, shl(67, e)))
+            {
+                let b := byte(19, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x6c2, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000e0000000000000000000000000000, shl(66, e)))
+            {
+                let b := byte(18, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x6d4, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000000f0000000000000000000000000000, shl(65, e)))
+            {
+                let b := byte(17, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x6e6, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000100000000000000000000000000000, shl(64, e)))
+            {
+                let b := byte(16, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x6f8, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000110000000000000000000000000000, shl(63, e)))
+            {
+                let b := byte(15, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x70a, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000120000000000000000000000000000, shl(62, e)))
+            {
+                let b := byte(14, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x71c, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000130000000000000000000000000000, shl(61, e)))
+            {
+                let b := byte(13, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x72e, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000140000000000000000000000000000, shl(60, e)))
+            {
+                let b := byte(12, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x740, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000150000000000000000000000000000, shl(59, e)))
+            {
+                let b := byte(11, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x752, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000160000000000000000000000000000, shl(58, e)))
+            {
+                let b := byte(10, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x764, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000170000000000000000000000000000, shl(57, e)))
+            {
+                let b := byte(9, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x776, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000180000000000000000000000000000, shl(56, e)))
+            {
+                let b := byte(8, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x788, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000190000000000000000000000000000, shl(55, e)))
+            {
+                let b := byte(7, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x79a, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001a0000000000000000000000000000, shl(54, e)))
+            {
+                let b := byte(6, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x7ac, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001b0000000000000000000000000000, shl(53, e)))
+            {
+                let b := byte(5, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x7be, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001c0000000000000000000000000000, shl(52, e)))
+            {
+                let b := byte(4, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x7d0, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001d0000000000000000000000000000, shl(51, e)))
+            {
+                let b := byte(3, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x7e2, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001e0000000000000000000000000000, shl(50, e)))
+            {
+                let b := byte(2, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x7f4, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x2000000000000001f0000000000000000000000000000, shl(49, e)))
+            {
+                let b := byte(1, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x806, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0x12, or(0x200000000000000200000000000000000000000000000, shl(48, e)))
+            {
+                let b := byte(0, Q)
+                mstore(b, h)
+                calldatacopy(xor(b, 0x12), 0x818, 18)
+            }
+            h := keccak256(0, 0x4c)
+            mstore(0, eq(and(h, 0xffffffffffffffffffffffffffffffffffff0000000000000000000000000000), root))
             return(0, 32)
         }
     }

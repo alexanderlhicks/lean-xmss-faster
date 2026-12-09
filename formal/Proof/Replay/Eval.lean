@@ -41,13 +41,14 @@ theorem eval_tweakableHash (cache : QueryCache HashSpec)
 
 @[simp]
 theorem eval_encodingHash (cache : QueryCache HashSpec)
-    (parameter : PublicParameter) (leafIndex : LeafIndex) (message : Message)
+    (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) :
     evalWithAnswerFn (answerFn cache)
-      (Concrete.encodingHash parameter leafIndex message randomness : OracleComp HashSpec Digest) =
-      CacheView.encodingHash cache parameter leafIndex (message, randomness) := by
+      (Concrete.encodingHash parameter root leafIndex message randomness :
+        OracleComp HashSpec Digest) =
+      CacheView.encodingHash cache parameter root leafIndex (message, randomness) := by
   simp [Concrete.encodingHash, CacheView.encodingHash, CacheView.encodingInput,
-    CacheView.tweakableHash]
+    Concrete.oracleHash, answerFn]
 
 @[simp]
 theorem eval_chainWalk (cache : QueryCache HashSpec)
@@ -183,19 +184,19 @@ theorem eval_replayHash_treeNode (cache : QueryCache HashSpec)
   exact eval_treeNode cache parameter secret levels node
 
 @[simp]
-theorem precomputedSecretKey_chainValue (parameter : PublicParameter)
+theorem precomputedSecretKey_chainValue (parameter : PublicParameter) (root : Digest)
     (secret : LeafIndex → ChainIndex → Digest) (cache : QueryCache HashSpec)
     (leafIndex : LeafIndex) (chain : ChainIndex) (digit : Digit) :
-    (Concrete.precomputedSecretKey parameter secret cache).chainValue leafIndex chain digit =
+    (Concrete.precomputedSecretKey parameter root secret cache).chainValue leafIndex chain digit =
       Wots.walk (CacheView.chainStep cache parameter leafIndex chain) 0 digit.val
         (secret leafIndex chain) :=
   eval_replayHash_chainWalk cache parameter leafIndex chain 0 digit.val (secret leafIndex chain)
 
 @[simp]
-theorem precomputedSecretKey_treeValue (parameter : PublicParameter)
+theorem precomputedSecretKey_treeValue (parameter : PublicParameter) (root : Digest)
     (secret : LeafIndex → ChainIndex → Digest) (cache : QueryCache HashSpec)
     (height : MerkleHeight) (node : MerkleNode) :
-    (Concrete.precomputedSecretKey parameter secret cache).treeValue height node =
+    (Concrete.precomputedSecretKey parameter root secret cache).treeValue height node =
       treeNode cache parameter secret height.val node :=
   eval_replayHash_treeNode cache parameter secret height.val node
 
@@ -215,23 +216,23 @@ def signWithEncoding (cache : QueryCache HashSpec) (secretKey : SecretKey)
   ⟨randomness, signedChainValues cache secretKey leafIndex encoding,
     authenticationPath cache secretKey leafIndex⟩
 
-theorem precomputedSignedChainValues_eq (parameter : PublicParameter)
+theorem precomputedSignedChainValues_eq (parameter : PublicParameter) (root : Digest)
     (secret : LeafIndex → ChainIndex → Digest) (cache : QueryCache HashSpec)
     (leafIndex : LeafIndex) (encoding : Encoding) :
-    (fun chain => (Concrete.precomputedSecretKey parameter secret cache).chainValue leafIndex chain (encoding chain)) =
-      signedChainValues cache (Concrete.precomputedSecretKey parameter secret cache)
+    (fun chain => (Concrete.precomputedSecretKey parameter root secret cache).chainValue leafIndex chain (encoding chain)) =
+      signedChainValues cache (Concrete.precomputedSecretKey parameter root secret cache)
         leafIndex encoding := by
   funext chain
-  exact precomputedSecretKey_chainValue parameter secret cache leafIndex chain (encoding chain)
+  exact precomputedSecretKey_chainValue parameter root secret cache leafIndex chain (encoding chain)
 
-theorem precomputedAuthenticationPath_eq (parameter : PublicParameter)
+theorem precomputedAuthenticationPath_eq (parameter : PublicParameter) (root : Digest)
     (secret : LeafIndex → ChainIndex → Digest) (cache : QueryCache HashSpec) (leafIndex : LeafIndex) :
-    (fun level : Fin treeHeight => (Concrete.precomputedSecretKey parameter secret cache).treeValue
+    (fun level : Fin treeHeight => (Concrete.precomputedSecretKey parameter root secret cache).treeValue
         level.castSucc (Concrete.authenticationPathNode leafIndex level)) =
-      authenticationPath cache (Concrete.precomputedSecretKey parameter secret cache)
+      authenticationPath cache (Concrete.precomputedSecretKey parameter root secret cache)
         leafIndex := by
   funext level
-  exact precomputedSecretKey_treeValue parameter secret cache level.castSucc
+  exact precomputedSecretKey_treeValue parameter root secret cache level.castSucc
     (Concrete.authenticationPathNode leafIndex level)
 
 @[simp]
@@ -277,7 +278,7 @@ theorem eval_verify (cache : QueryCache HashSpec) (publicKey : PublicKey)
   unfold Concrete.verify Concrete.verifyFromCache Concrete.rootFromCache
   simp only [evalWithAnswerFn_bind, eval_encodingHash]
   cases TargetSum.decodeDigest
-    (CacheView.encodingHash cache publicKey.parameter leafIndex (message, signature.randomness)) <;> simp
+    (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex (message, signature.randomness)) <;> simp
 
 theorem randomOracle_query_caches (input : HashInput)
     (initialCache : QueryCache HashSpec) (output : HashOutput)

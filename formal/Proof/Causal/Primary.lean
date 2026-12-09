@@ -294,7 +294,7 @@ theorem simulate_eagerTrace_globalFilteredCausalSigningAttempt_chainStep
   rw [support_map] at hencodedTrace
   obtain ⟨encoded, hencoded, rfl⟩ := hencodedTrace
   simp only [List.nil_append] at hresult
-  let encodingInput := Concrete.CacheView.encodingInput keyView.secretKey.parameter
+  let encodingInput := Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root
     request.leafIndex (request.message, randomness)
   have hmapped : encoded ∈ support
       ((fun result : HashOutput × QueryCache HashSpec =>
@@ -749,7 +749,7 @@ theorem actionTracedForgeryEncoding_valid_or_zero
       ∀ chain, (actionTracedForgeryEncoding result chain).val = 0 := by
   unfold actionTracedForgeryEncoding
   cases hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash result.1.2.2 result.1.1.1.2.parameter
+      (Concrete.CacheView.encodingHash result.1.2.2 result.1.1.1.2.parameter result.1.1.1.2.root
         result.1.2.1.forgery.leafIndex
         (result.1.2.1.forgery.message, result.1.2.1.forgery.signature.randomness)) with
   | none => exact Or.inr fun _ => rfl
@@ -890,12 +890,15 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
         right.1.1.1.secretKey.parameter :=
       (programmedGlobal_secretKey_parameter_eq left.1 right.1 hrel.1
         hleftKeySupport hrightKeySupport).symm
+    have hroot : left.1.secretKey.root = right.1.1.1.secretKey.root :=
+      (programmedGlobal_secretKey_root_eq left.1 right.1 hrel.1
+        hleftKeySupport hrightKeySupport).symm
     have hforgery : left.2.1.1 = right.2.1.1 :=
       congrArg Prod.fst hgood.1
     have htrace : left.2.2.2 = right.2.2.2 := hgood.2.2
     have hdecodeLeft : TargetSum.decodeDigest
         (Concrete.CacheView.encodingHash left.2.2.1
-          left.1.secretKey.parameter left.2.1.1.leafIndex
+          left.1.secretKey.parameter left.1.secretKey.root left.2.1.1.leafIndex
           (left.2.1.1.message, left.2.1.1.signature.randomness)) =
         some encoding := by
       simpa [sourceGlobalProgramResult, sourceGlobalExecutionResult,
@@ -911,20 +914,20 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
       exact hchainOrigin.1.forged_chain_coordinate_not_mem_returned encoding
         hdecodeLeft
     have hhash : Concrete.CacheView.encodingHash left.2.2.1
-          left.1.secretKey.parameter left.2.1.1.leafIndex
+          left.1.secretKey.parameter left.1.secretKey.root left.2.1.1.leafIndex
           (left.2.1.1.message, left.2.1.1.signature.randomness) =
         Concrete.CacheView.encodingHash right.2.2.1.causal.cache
-          left.1.secretKey.parameter left.2.1.1.leafIndex
+          left.1.secretKey.parameter left.1.secretKey.root left.2.1.1.leafIndex
           (left.2.1.1.message, left.2.1.1.signature.randomness) := by
       unfold Concrete.CacheView.encodingHash Concrete.CacheView.digestAt
       rw [hcausal.1 _ ⟨left.2.1.1.leafIndex, left.2.1.1.message,
         left.2.1.1.signature.randomness, rfl⟩]
     have hrightDecode : TargetSum.decodeDigest
         (Concrete.CacheView.encodingHash right.2.2.1.causal.cache
-          right.1.1.1.secretKey.parameter right.2.1.1.leafIndex
+          right.1.1.1.secretKey.parameter right.1.1.1.secretKey.root right.2.1.1.leafIndex
           (right.2.1.1.message, right.2.1.1.signature.randomness)) =
         some encoding := by
-      rw [← hparameter, ← hforgery, ← hhash]
+      rw [← hparameter, ← hroot, ← hforgery, ← hhash]
       exact hdecodeLeft
     have hencoding : actionTracedForgeryEncoding
         (globalHighMonitoredErasedResult right) = encoding := by
@@ -932,12 +935,13 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
       rw [show Concrete.CacheView.encodingHash
           (globalHighMonitoredErasedResult right).1.2.2
           (globalHighMonitoredErasedResult right).1.1.1.2.parameter
+          (globalHighMonitoredErasedResult right).1.1.1.2.root
           (globalHighMonitoredErasedResult right).1.2.1.forgery.leafIndex
           ((globalHighMonitoredErasedResult right).1.2.1.forgery.message,
             (globalHighMonitoredErasedResult
               right).1.2.1.forgery.signature.randomness) =
           Concrete.CacheView.encodingHash right.2.2.1.causal.cache
-            right.1.1.1.secretKey.parameter right.2.1.1.leafIndex
+            right.1.1.1.secretKey.parameter right.1.1.1.secretKey.root right.2.1.1.leafIndex
             (right.2.1.1.message, right.2.1.1.signature.randomness) by
         rfl]
       rw [hrightDecode]
@@ -965,11 +969,13 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
       intro hmem
       apply hsourceUnrevealed
       apply globalReturnedChainValueCovered_of_comparableCaches
-        left.1.secretKey.parameter left.2.2.1 right.2.2.1.causal.cache
+        left.1.secretKey.parameter left.1.secretKey.root left.2.2.1 right.2.2.1.causal.cache
           left.1.secretKey right.1.1.1.secretKey left.2.2.2.toSigningLog
             right.2.2.2.toSigningLog
       · rfl
       · exact hparameter.symm
+      · rfl
+      · exact hroot.symm
       · exact congrArg AttackerActionTrace.toSigningLog htrace.symm
       · exact hcausal.1
       · simpa [hforgery] using hmem
@@ -1019,7 +1025,12 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
             right.2.1.1.signature encoding chain 0
             (by have hlt := (encoding chain).isLt; omega)
             initialCache right.2.2.1.causal.cache right.2.2.1.causal.cache hverify
-            (by rw [hpublicParameter]; exact hrightDecode) le_rfl
+            (by
+              rw [hpublicParameter]
+              erw [keygen_root_eq right.1.1.1.keyResult
+                (trajectoryProgrammedGlobalChainKeygen_support_keyResult right.1.1.1
+                  hrightKeySupport)]
+              exact hrightDecode) le_rfl
         rw [hpublicParameter] at hcached
         have hsome := Option.isSome_iff_exists.2 ⟨output, hcached⟩
         have hprobed := globalHighMonitoredDetailedExecution_support_chainProbed adversary

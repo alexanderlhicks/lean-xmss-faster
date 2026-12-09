@@ -76,7 +76,7 @@ noncomputable def precomputedKeygen :
   let result ← liftM
     (honestKeygen parameter secret : OracleComp HashSpec _).withQueryLog
   let cache := hashCacheOfLog result.2
-  return (⟨result.1, parameter⟩, precomputedSecretKey parameter secret cache)
+  return (⟨result.1, parameter⟩, precomputedSecretKey parameter result.1 secret cache)
 
 attribute [irreducible] samplePublicParameter sampleSecret precomputedKeygen
 

@@ -1,18 +1,18 @@
 module
 
 public import Proof.Transfer.SufCma
-public import Scheme.Keccak
+public import Scheme.Shake
 
 /-!
 # Hash values, serialization and the generic combinators
 
-The sizes and types of leanXMSS's proof form; its tweakable hash's input and truncation
-(`hasherInput`, `truncateHash`); and, over a permutation `π` in any monad (namespace
-`leanXmss.HashSig.OverPermutation`), the hash `H` (`keccakHash`), the hash chains and Merkle paths
-(`walkChain`, `foldPath`) and Merkle trees (`buildTree`).
+The sizes and types of leanXMSS's proof form; its byte orders, its tweakable hash's input and
+truncation (`hasherInput`, `truncateHash`); what a SHAKE256 call reads (`XofRead`); and, over a
+permutation `π` in any monad (namespace `leanXmss.HashSig.OverPermutation`), the two hashes, Keccak-256
+(`keccakHash`) and SHAKE256 (`xofHash`), the hash chains and Merkle paths (`walkChain`, `foldPath`) and
+Merkle trees (`buildTree`).
 
-A hash value is 18 bytes; inside a hash input every 18-byte value is zero-padded to 32 bytes
-(`padDigest`), as in `Scheme/Spec.lean` (`Spec.pad`).
+A hash value is 18 bytes, laid out unpadded in hash inputs, as in `Scheme/Spec.lean`.
 -/
 
 @[expose] public section
@@ -28,7 +28,7 @@ def digestBits : Nat := 144
 /-- `w`: the bits of a Winternitz digit (`2`). -/
 def winternitzBits : Nat := 2
 def chainLength : Nat := 2 ^ winternitzBits
-/-- The key's secret seed `S_0`, `256` bits. -/
+/-- The key's secret seed `S`, `256` bits. -/
 abbrev MasterSeed := BitVec 256
 /-- A digest: a tweakable hash's output, `n` bits (a chain value, a Merkle node, a root). -/
 abbrev Digest := BitVec digestBits
@@ -36,14 +36,43 @@ abbrev Digest := BitVec digestBits
 abbrev HashOutput := BitVec 256
 /-- A message, `288` bits (`36` bytes). -/
 abbrev Message := BitVec 288
-/-- The public parameter `P`, `144` bits, prefixed (padded) to every addressed hash call. -/
+/-- The public parameter `P`, `144` bits, the prefix of every addressed hash call. -/
 abbrev PublicParameter := BitVec digestBits
+/-- A randomizer, laid out big-endian: the signer counts up from `R0`. -/
 abbrev Randomizer := Digest
+/-- `SK.prf`, the randomizer's secret, `256` bits. -/
+abbrev PrfKey := BitVec 256
 /-- A Winternitz digit: a position on a hash chain. -/
 abbrev WinternitzDigit := Fin chainLength
 /-- A step along a chain, from position `t` to `t + 1`: `0` to `chainLength - 2`. -/
 abbrev ChainStep := Fin (chainLength - 1)
 abbrev HashInput := List UInt8
+
+/-! ## What a SHAKE256 call reads -/
+
+/-- The bytes of the longest SHAKE256 read, a one-time key's `72` chain starts: `1296`. -/
+def xofBytes : Nat := 18 * 72
+
+/-- An answer of SHAKE256 as a random oracle: `xofBytes` bytes, byte `i` its bits `8 i .. 8 i + 7`. -/
+abbrev XofOutput := BitVec (8 * xofBytes)
+
+/-- What a SHAKE256 call is read to: `P` and `SK.prf`, or the chain starts of a one-time key. -/
+inductive XofRead where
+  | keys
+  | chains
+deriving DecidableEq
+
+/-- The bytes read: `18 + 32` and `18 · 72`. -/
+def XofRead.bytes : XofRead → Nat
+  | .keys => 50
+  | .chains => xofBytes
+
+theorem XofRead.bytes_le (read : XofRead) : read.bytes ≤ xofBytes := by
+  cases read <;> simp [XofRead.bytes, xofBytes]
+
+/-- What a call reads of a SHAKE256 answer: its first `read.bytes` bytes, the others zeroed. -/
+def xofPrefix (read : XofRead) (output : XofOutput) : XofOutput :=
+  BitVec.ofNat (8 * xofBytes) (output.toNat % 2 ^ (8 * read.bytes))
 
 /-- `Truncate_18`: keep the first 18 bytes of a hash output, the low 144 bits of the
 little-endian bit vector. -/
@@ -57,27 +86,39 @@ structure PublicKey where
   parameter : PublicParameter
 deriving DecidableEq
 
+/-! ## Byte orders -/
+
+/-- `LE_{8 byteCount}(value)`: the `byteCount` bytes of `value`, least significant first. -/
 def littleEndianBytes (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
   List.ofFn fun index : Fin byteCount =>
     UInt8.ofBitVec (value.extractLsb' (8 * index.val) 8)
 
-/-- An 18-byte value in a hash input: its bytes, little-endian, then 14 zero bytes (32 bytes). -/
-def padDigest (value : Digest) : HashInput :=
-  littleEndianBytes 18 value ++ List.replicate 14 0
+/-- `BE_{8 byteCount}(value)`: the `byteCount` bytes of `value`, most significant first. -/
+def bigEndianBytes (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
+  List.ofFn fun index : Fin byteCount =>
+    UInt8.ofBitVec (value.extractLsb' (8 * (byteCount - 1 - index.val)) 8)
+
+/-- The bytes as a little-endian number: byte `i` is bits `8 i .. 8 i + 7`. -/
+def ofLittleEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byteCount) :=
+  BitVec.ofNat (8 * byteCount) (bytes.foldr (fun byte acc ↦ byte.toNat + 256 * acc) 0)
+
+/-- The bytes as a big-endian number: the first byte most significant. -/
+def ofBigEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byteCount) :=
+  BitVec.ofNat (8 * byteCount) (bytes.foldl (fun acc byte ↦ 256 * acc + byte.toNat) 0)
 
 /-- `root || P`, 36 bytes. -/
 def PublicKey.toBytes (publicKey : PublicKey) : List UInt8 :=
   littleEndianBytes 18 publicKey.root ++ littleEndianBytes 18 publicKey.parameter
 
-/-- `pad(d_0) || ... || pad(d_{n-1})`, 32 bytes each: a one-time key's chain ends, which its leaf
-hashes. -/
+/-- `d_0 || ... || d_{n-1}`, 18 bytes each: a one-time key's chain ends, which its leaf hashes. -/
 def digestsPayload {n : Nat} (digests : Fin n → Digest) : HashInput :=
-  (List.ofFn digests).flatMap padDigest
+  (List.ofFn digests).flatMap (littleEndianBytes 18)
 
-/-- The first `n` base-`2^w` digits of a digest, little endian: digit `i` is bits `w i` to
-`w i + w - 1`, how far a WOTS+C signature opens chain `i`. -/
+/-- Digit `i` of a digest, as FIPS 205's `base_2b` reads it: the two bits of byte `i / 4` at
+`6 - 2 (i % 4)`, each byte's most significant digit first; how far a WOTS+C signature opens chain
+`i`. -/
 def digestDigits {n : Nat} (digest : Digest) (i : Fin n) : WinternitzDigit :=
-  (digest.extractLsb' (winternitzBits * i.val) winternitzBits).toFin
+  (digest.extractLsb' (8 * (i.val / 4) + 6 - 2 * (i.val % 4)) winternitzBits).toFin
 
 def digitSum {n : Nat} (word : Fin n → WinternitzDigit) : Nat := ∑ i, (word i).val
 
@@ -85,10 +126,18 @@ def digitSum {n : Nat} (word : Fin n → WinternitzDigit) : Nat := ∑ i, (word 
 compiles a match on a decoded digest (72 digits exceed its recursion depth). -/
 attribute [irreducible] digitSum
 
-/-- `pad(prefix) || address || payload`: the input of the tweakable hash
-`Truncate_18(H(pad(P) || A || payload))`, `P` the public parameter. -/
+/-- `prefix || address || payload`: the input of the tweakable hash
+`Truncate_18(H(P || A || payload))`, `P` the public parameter. -/
 def hasherInput (hashPrefix : PublicParameter) (address payload : HashInput) : HashInput :=
-  padDigest hashPrefix ++ address ++ payload
+  littleEndianBytes 18 hashPrefix ++ address ++ payload
+
+/-- Bytes `18 i .. 18 i + 17` of a SHAKE256 answer: the start of chain `i`. -/
+def secretOf (i : Nat) (output : XofOutput) : Digest :=
+  output.extractLsb' (digestBits * i) digestBits
+
+/-- How the bytes read from SHAKE256 are read: as a little-endian number. -/
+def xofReading (bytes : List UInt8) : XofOutput :=
+  BitVec.ofNat (8 * xofBytes) (bytes.foldr (fun b acc ↦ b.toNat + 256 * acc) 0)
 
 noncomputable def sampleMasterSeed : ProbComp MasterSeed :=
   letI := SampleableType.ofFintype MasterSeed
@@ -97,9 +146,9 @@ noncomputable def sampleMasterSeed : ProbComp MasterSeed :=
 namespace OverPermutation
 
 open leanXmss.Model (KeccakState)
-open leanXmss.Keccak (digestBytes keccak256With)
+open leanXmss.Keccak (digestBytes keccak256With shake256With)
 
-/-! ## Chains, Merkle paths and trees, and the hash, over a permutation `π` -/
+/-! ## Chains, Merkle paths and trees, and the two hashes, over a permutation `π` -/
 
 /-- Run the `n` computations in index order and collect their results. Index `i` reads the first
 result or the rest's at `i - 1` directly, as `Fin.cases` would, whose compiled form evaluates
@@ -123,9 +172,9 @@ def walkChain {m : Type → Type} [Monad m] {stepFunctionCount : Nat}
       let previous ← walkChain step start steps value
       if h : start + steps < stepFunctionCount then step ⟨start + steps, h⟩ previous else pure 0
 
-/-- `pad(left) || pad(right)`, 64 bytes. -/
+/-- `left || right`, 36 bytes. -/
 def nodePayload (left right : Digest) : HashInput :=
-  padDigest left ++ padDigest right
+  littleEndianBytes 18 left ++ littleEndianBytes 18 right
 
 /-- Fold the leaf at index `leafIndex` and its path, the sibling at level `l` being
 `siblingAtLevel l`, up `levels` levels: the node at level `l + 1` is
@@ -156,6 +205,11 @@ variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 def keccakHash (input : HashInput) : m HashOutput :=
   (fun digest ↦ BitVec.ofNat 256 ((digestBytes digest).foldr (fun b acc ↦ b.toNat + 256 * acc) 0))
     <$> keccak256With π input
+
+/-- **SHAKE256** over the permutation `π` (`shake256With`), read to `read.bytes` bytes, the bytes
+read as a little-endian number (`xofReading`). -/
+def xofHash (input : HashInput) (read : XofRead) : m XofOutput :=
+  (fun bytes ↦ xofReading bytes.toList) <$> shake256With π input read.bytes
 
 end OverPermutation
 

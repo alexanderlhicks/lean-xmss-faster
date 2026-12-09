@@ -5,13 +5,12 @@ public import Proof.Generic.HashSignatures
 /-!
 # leanXMSS, the proofs' form
 
-The leanXMSS scheme (key generation, signing, verification, hashing with Keccak-256 over a
-permutation `π`) with structured keys and signatures (namespace `leanXmss.Generic`), on the types and
-combinators of `Proof/Generic/HashSignatures.lean`, and the internal SUF-CMA game of
+The leanXMSS scheme (key generation, signing, verification, hashing with Keccak-256 and SHAKE256
+over a permutation `π`) with structured keys and signatures (namespace `leanXmss.Generic`), on the
+types and combinators of `Proof/Generic/HashSignatures.lean`, and the internal SUF-CMA game of
 `Proof/Transfer/SufCma.lean` instantiated with it (`RandomPermutationModel.sufCmaScheme`). Over a
-fixed permutation it computes what `Scheme/Spec.lean` computes, byte for byte: the same hash inputs
-(`Spec.th`'s `pad P ‖ A ‖ x`); only the order of the calls differs (the tree is built depth first,
-a key's chain starts are derived before its chains are walked).
+fixed permutation it computes what `Scheme/Spec.lean` computes, byte for byte: the same hash inputs;
+only the order of the calls differs (the tree is built depth first).
 -/
 
 @[expose] public section
@@ -24,20 +23,24 @@ open OracleComp OracleSpec ENNReal
 The scheme of `Scheme/Spec.lean`: one Merkle tree of height 32 over the `2^32` WOTS+C
 one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
 
-* WOTS+C: 72 chains of 4 positions. An 18-byte digest is read as 72 base-4 digits, little endian,
-  one per chain; it is a codeword when they sum to 147.
-* Every hash input is `pad(P) || A || payload`: the 18-byte public parameter zero-padded to 32
-  bytes, leanXMSS's 16-byte address `lo (4 bytes) || hi (3 bytes) || (type + 32 step) || 0^64`, then
-  the payload, in which every 18-byte value is zero-padded to 32 bytes. A chain step's address
-  carries the step but not the chain, whose index follows the value in the payload.
-* `H` is the leanVM hash, Keccak-256 on the bytes of its input, over a permutation `π` of the Keccak
-  state (`keccakHash`): in the end statement (the last section) the random permutation.
-* The secret key is the 32-byte seed `S_0` and the public parameter `P` (`SecretKey`). Every
-  secret derives from `S = H("leanXMSS" || S_0)`, all 32 bytes: chain `i` of key `e` starts at
-  `Th(P, A_prf(i, e), S)`, and `P` is `Th(0, A_param, S || LE_32(0) || LE_32(2^32 - 1))`; key
-  generation keeps `P` in the key, and the signer derives `S` again at each signature.
-* Signing a message `M` with key `e`: `R0 = Th(P, A_rnd(e), S || M)`, then the least `c < 2^32`
-  such that `Th(P, A_msg(e), M || pad(R0 + c))` is a codeword, `R0 + c` modulo `2^144`.
+* WOTS+C: 72 chains of 4 positions. An 18-byte digest is read as 72 base-4 digits, each byte's most
+  significant digit first (FIPS 205's `base_2b`), one per chain; it is a codeword when they sum to
+  147.
+* Every addressed hash input is `P || A || X`: the 18-byte public parameter, FIPS 205's 22-byte
+  compressed address `A` (`addressBytes`: layer and tree zero, then the type, the key pair and two
+  words, big-endian), then the 18-byte values concatenated, or the seed. A chain step carries its
+  key, chain and position, a leaf its key, a node its level and index.
+* `H` is Keccak-256 over a permutation `π` of the Keccak state (`keccakHash`), and the secrets
+  derive with SHAKE256 over the same `π` (`xofHash`).
+* The secret key is the 32-byte seed `S` with what key generation derives from it.
+  `P || SK.prf = SHAKE256(T || A_keys || S)` read to `18 + 32` bytes, `T` the scheme's name and the
+  key's first and last leaf index, `0` and `2^32 - 1` (`keysTag`); the starts of key `e`'s chains
+  are `SHAKE256(P || A_prf(e) || S)` read to `18 · 72` bytes.
+* The digest of `M` at leaf index `e` under the randomizer `R` is the first 18 bytes of
+  `H(R || P || root || M' || BE_32(e))`, 122 bytes, `M'` FIPS 205's pure framing of `M` under the
+  26-byte context (`frame`). Signing: `R0 = Truncate_18(H(SK.prf || P || M' || BE_32(e)))`, then
+  the least `c < 2^32` such that the digest under `R0 + c mod 2^144`, both read big-endian, is a
+  codeword.
 -/
 
 namespace leanXmss.Generic
@@ -63,12 +66,14 @@ abbrev ChainIndex := Fin chainCount
 /-- The `v` digits a codeword assigns to the chains: how far each chain is opened. -/
 abbrev Encoding := ChainIndex → WinternitzDigit
 
-/-- The secret key: the key's seed `S_0`, from which every secret derives, and the public
-parameter `P`, which key generation derived from it. The deployed key also holds levels 10 to 32
-of the tree, hashes that this signer computes again. -/
+/-- The secret key: the seed `S`, from which every secret derives, and what key generation derived
+from it, the public parameter `P`, the randomizer's secret `SK.prf` and the root. The deployed key
+also holds levels 10 to 32 of the tree, hashes that this signer computes again. -/
 structure SecretKey where
-  keySeed : MasterSeed
+  seed : MasterSeed
   parameter : PublicParameter
+  prfKey : PrfKey
+  root : Digest
 
 /-- The leaf index, the randomizer, the chain values, then the path: 1894 bytes. -/
 structure Signature where
@@ -81,59 +86,103 @@ structure Signature where
   authenticationPath : Fin logLifetime → Digest
 deriving DecidableEq
 
-/-- A hash call's address `A`, field by field; `addressBytes` lays it out in 16 bytes. -/
-structure TweakFields where
-  /-- The hash call's type. -/
-  tag : BitVec 5
-  /-- The chain step, for a chain's hash. -/
-  step : BitVec 3
-  /-- The high field, `24` bits, which each hash type fills (`hashDomainFields`). -/
-  hi : BitVec 24
-  /-- The low field, `32` bits, likewise (a key or node index). -/
-  lo : BitVec 32
+/-- A hash call's address `A`, field by field: FIPS 205's compressed address at layer `0` and
+tree `0`; `addressBytes` lays it out in 22 bytes. -/
+structure AddressFields where
+  /-- The hash call's type, FIPS 205's numbering. -/
+  type : BitVec 8
+  /-- The key pair: a one-time key's leaf index. -/
+  keyPair : BitVec 32
+  word2 : BitVec 32
+  word3 : BitVec 32
 deriving DecidableEq
 
-/-- The 16 address bytes `lo || hi || (tag + 32 * step) || 0^64`, each field little-endian. -/
-def addressBytes (fields : TweakFields) : HashInput :=
-  littleEndianBytes 4 fields.lo ++ littleEndianBytes 3 fields.hi ++
-    littleEndianBytes 1 (fields.step ++ fields.tag) ++ littleEndianBytes 8 0
+/-- The 22 address bytes
+`BE_8(0) || BE_64(0) || BE_8(type) || BE_32(keyPair) || BE_32(word2) || BE_32(word3)`. -/
+def addressBytes (fields : AddressFields) : HashInput :=
+  bigEndianBytes 1 0 ++ bigEndianBytes 8 0 ++ bigEndianBytes 1 fields.type ++
+    bigEndianBytes 4 fields.keyPair ++ bigEndianBytes 4 fields.word2 ++
+    bigEndianBytes 4 fields.word3
 
-def tweakFields (tag step hi lo : Nat) : TweakFields :=
-  ⟨BitVec.ofNat 5 tag, BitVec.ofNat 3 step, BitVec.ofNat 24 hi, BitVec.ofNat 32 lo⟩
+def addressFields (type keyPair word2 word3 : Nat) : AddressFields :=
+  ⟨BitVec.ofNat 8 type, BitVec.ofNat 32 keyPair, BitVec.ofNat 32 word2, BitVec.ofNat 32 word3⟩
 
-def thInput (parameter : PublicParameter) (fields : TweakFields) (payload : HashInput) :
+def thInput (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput) :
     HashInput :=
   hasherInput parameter (addressBytes fields) payload
 
-/-- The verification hash domains. A node at `level` is node `nodeIndex` of tree level `level`,
-above the leaf indices `idx` with `idx / 2^level = nodeIndex`. -/
+/-- The verification's addressed hash domains. A node at `level` is node `nodeIndex` of tree level
+`level`, above the leaf indices `idx` with `idx / 2^level = nodeIndex`. -/
 inductive HashDomain where
-  | chain (key : LeafIndex) (step : ChainStep)
+  /-- Chain `chain` of key `key`, the step leaving position `step`. -/
+  | chain (key : LeafIndex) (chain : ChainIndex) (step : ChainStep)
   /-- Key `key`'s leaf, the hash of its chain ends. -/
   | leaf (key : LeafIndex)
   | node (level : Nat) (nodeIndex : Nat)
-  | message (key : LeafIndex)
 deriving DecidableEq
 
-def hashDomainFields : HashDomain → TweakFields
-  | .chain key step => tweakFields 1 step 0 key
-  | .leaf key => tweakFields 2 0 0 key
-  | .node level nodeIndex => tweakFields 3 0 level nodeIndex
-  | .message key => tweakFields 12 0 0 key
+/-- The types `0`, `1` and `2` are FIPS 205's: a chain step, a one-time key's leaf, a tree node. -/
+def hashDomainFields : HashDomain → AddressFields
+  | .chain key chain step => addressFields 0 key chain step
+  | .leaf key => addressFields 1 key 0 0
+  | .node level nodeIndex => addressFields 2 0 level nodeIndex
 
-/-- `leanXMSS`, the 8 ASCII bytes hashed before the key's seed. -/
-def seedTag : HashInput := [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53]
+/-- `"leanXMSS" || 0^2 || BE_32(first) || BE_32(last)`, the 18 bytes that sit where `P` sits in
+the keys' derivation: the scheme's name and the key's first and last leaf index, `0` and
+`2^32 - 1`. -/
+def keysTag : HashInput :=
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0, 0] ++ bigEndianBytes 4 (BitVec.ofNat 32 0) ++
+    bigEndianBytes 4 (BitVec.ofNat 32 (lifetime - 1))
 
-/-- The seed derivations: the parameter (under `P = 0`), and the start of chain `i` of a one-time
-key (`A_prf(i, e)`, type `0`). -/
+/-- The secret seed's derivations: the keys `P || SK.prf`, and the chain starts of a one-time
+key. -/
 inductive KeygenDomain where
-  | parameter
-  | oneTimeChain (key : LeafIndex) (chainIndex : ChainIndex)
+  | keys
+  | oneTimeKey (key : LeafIndex)
 deriving DecidableEq
 
-def keygenDomainFields : KeygenDomain → TweakFields
-  | .parameter => tweakFields 5 0 0 0
-  | .oneTimeChain key chainIndex => tweakFields 0 0 chainIndex key
+/-- Type `9` is the keys'; type `5` is FIPS 205's chain start. -/
+def keygenDomainFields : KeygenDomain → AddressFields
+  | .keys => addressFields 9 0 0 0
+  | .oneTimeKey key => addressFields 5 key 0 0
+
+/-- `keysTag || A_keys || S`, 72 bytes: the input of the keys' derivation. -/
+def keysInput (seed : MasterSeed) : HashInput :=
+  keysTag ++ addressBytes (keygenDomainFields .keys) ++ littleEndianBytes 32 seed
+
+/-- `P || A_prf(e) || S`, 72 bytes: the input of the chain starts of key `e`. -/
+def secretsInput (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) : HashInput :=
+  thInput parameter (keygenDomainFields (.oneTimeKey key)) (littleEndianBytes 32 seed)
+
+/-- `P`, the first 18 bytes of the keys' derivation. -/
+def keyParameter (keys : XofOutput) : PublicParameter := keys.extractLsb' 0 digestBits
+
+/-- `SK.prf`, its next 32 bytes. -/
+def keyPrf (keys : XofOutput) : PrfKey := keys.extractLsb' digestBits 256
+
+/-- The signed context `ctx`: the 26 ASCII bytes `leanXMSS:n18:h32:w4v72T147`. -/
+def context : HashInput :=
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x31, 0x38, 0x3a, 0x68, 0x33, 0x32,
+    0x3a, 0x77, 0x34, 0x76, 0x37, 0x32, 0x54, 0x31, 0x34, 0x37]
+
+/-- `BE_8(0) || BE_8(26) || ctx`, FIPS 205's pure framing before the message, 28 bytes. -/
+def frame : HashInput := [0, 26] ++ context
+
+/-- The message digest's input `R || P || root || M' || BE_32(e)`, 122 bytes. -/
+def digestInput (randomizer : Randomizer) (parameter : PublicParameter) (root : Digest)
+    (message : Message) (key : LeafIndex) : HashInput :=
+  bigEndianBytes 18 randomizer ++ littleEndianBytes 18 parameter ++ littleEndianBytes 18 root ++
+    frame ++ littleEndianBytes 36 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
+
+/-- The randomizer base's input `SK.prf || P || M' || BE_32(e)`, 118 bytes. -/
+def randomizerInput (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
+    (key : LeafIndex) : HashInput :=
+  littleEndianBytes 32 prfKey ++ littleEndianBytes 18 parameter ++ frame ++
+    littleEndianBytes 36 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
+
+/-- The first 18 bytes of a hash output read big-endian: a randomizer. -/
+def randomizerOf (output : HashOutput) : Randomizer :=
+  ofBigEndianBytes 18 ((littleEndianBytes 32 output).take 18)
 
 section TweakableHash
 
@@ -142,13 +191,14 @@ open leanXmss.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
-/-- `Th(P, A, M) = Truncate_18(H(pad(P) || A || M))`. -/
-def th (parameter : PublicParameter) (fields : TweakFields) (payload : HashInput) : m Digest := do
+/-- `Th(P, A, M) = Truncate_18(H(P || A || M))`. -/
+def th (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput) : m Digest := do
   return truncateHash (← keccakHash π (thInput parameter fields payload))
 
-/-- `S = H("leanXMSS" || S_0)`, all 32 bytes: the seed the scheme derives every secret from. -/
-def schemeSeedOf (masterSeed : MasterSeed) : m MasterSeed :=
-  keccakHash π (seedTag ++ littleEndianBytes 32 masterSeed)
+/-- `P || SK.prf = SHAKE256(keysTag || A_keys || S)`, read to `18 + 32` bytes. -/
+def deriveKeys (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
+  let keys ← xofHash π (keysInput seed) .keys
+  return (keyParameter keys, keyPrf keys)
 
 end TweakableHash
 
@@ -180,15 +230,12 @@ abbrev tweakableHash (parameter : PublicParameter) (domain : HashDomain) (payloa
 
 /-! #### The one-time signature -/
 
-/-- `pad(value) || LE_128(i)`, 48 bytes. -/
-def chainPayload (chainIndex : ChainIndex) (value : Digest) : HashInput :=
-  padDigest value ++ littleEndianBytes 16 (BitVec.ofNat 128 chainIndex.val)
-
-/-- Chain `i` of a one-time key; the step leaving position `s` carries step `s`. -/
+/-- Chain `i` of a one-time key: the step leaving position `s` hashes the value at chain `i`'s
+address of step `s`. -/
 def chainWalk (parameter : PublicParameter) (key : LeafIndex) (chainIndex : ChainIndex) :
     Nat → Nat → Digest → m Digest :=
   walkChain fun step value ↦
-    tweakableHash π parameter (.chain key step) (chainPayload chainIndex value)
+    tweakableHash π parameter (.chain key chainIndex step) (littleEndianBytes 18 value)
 
 /-- The verifier's half of a chain: walk the remaining `3 - x_i` steps. -/
 def recoverChain (parameter : PublicParameter) (key : LeafIndex) (chainIndex : ChainIndex)
@@ -199,17 +246,16 @@ def leafHash (parameter : PublicParameter) (key : LeafIndex) (endpoints : ChainI
     m Digest :=
   tweakableHash π parameter (.leaf key) (digestsPayload endpoints)
 
-/-- `D = Th(P, A_msg(e), M || pad(rho))`. -/
-def messageDigest (parameter : PublicParameter) (key : LeafIndex) (message : Message)
-    (randomizer : Randomizer) : m Digest :=
-  tweakableHash π parameter (.message key)
-    (littleEndianBytes 36 message ++ padDigest randomizer)
+/-- `D`, the first 18 bytes of `H(R || P || root || M' || BE_32(e))`. -/
+def messageDigest (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
+    (message : Message) (randomizer : Randomizer) : m Digest := do
+  return truncateHash (← keccakHash π (digestInput randomizer parameter root message key))
 
 /-- `Ots.leaf`: the leaf a claimed one-time signature recovers, or nothing if its
 digest is not a codeword. -/
-def otsLeaf (parameter : PublicParameter) (key : LeafIndex) (message : Message)
+def otsLeaf (parameter : PublicParameter) (root : Digest) (key : LeafIndex) (message : Message)
     (randomizer : Randomizer) (values : ChainIndex → Digest) : m (Option Digest) := do
-  let digest ← messageDigest π parameter key message randomizer
+  let digest ← messageDigest π parameter root key message randomizer
   let some encoding := Codeword.decode digest | return none
   let endpoints ← sequenceFin fun chainIndex =>
     recoverChain π parameter key chainIndex (encoding chainIndex) (values chainIndex)
@@ -227,11 +273,11 @@ def treeFold (parameter : PublicParameter) (key : LeafIndex) (path : Fin logLife
 /-! #### Verification -/
 
 /-- `Ver(pk, m, sigma)`: recover the leaf of the signature's key from the message, fold it and the
-path into a root, and compare it with the public key. -/
+path into a root, and compare it with the public key's. -/
 def verify (publicKey : PublicKey) (message : Message) (signature : Signature) : m Bool := do
   let leafIndex := signature.leafIndex
-  let some leaf ← otsLeaf π publicKey.parameter leafIndex message signature.randomizer
-      signature.chainValues | return false
+  let some leaf ← otsLeaf π publicKey.parameter publicKey.root leafIndex message
+      signature.randomizer signature.chainValues | return false
   let root ← treeFold π publicKey.parameter leafIndex signature.authenticationPath logLifetime leaf
   return decide (root = publicKey.root)
 
@@ -249,12 +295,12 @@ open leanXmss.Model (KeccakState)
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
-/-- The starts of the `v` chains of a one-time key: chain `i` of key `e` starts at
-`Th(P, A_prf(i, e), S)`. -/
+/-- The starts of the `v` chains of a one-time key, `SHAKE256(P || A_prf(e) || S)` read to `18 v`
+bytes: chain `i` starts at bytes `18 i` to `18 i + 17`. -/
 def otsSecrets (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
-    m (ChainIndex → Digest) :=
-  sequenceFin fun chainIndex : ChainIndex =>
-    th π parameter (keygenDomainFields (.oneTimeChain key chainIndex)) (littleEndianBytes 32 seed)
+    m (ChainIndex → Digest) := do
+  let output ← xofHash π (secretsInput parameter key seed) .chains
+  return fun chainIndex ↦ secretOf chainIndex.val output
 
 def oneTimePublicKey (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     m (ChainIndex → Digest) := do
@@ -262,28 +308,33 @@ def oneTimePublicKey (parameter : PublicParameter) (key : LeafIndex) (seed : Mas
   sequenceFin fun chainIndex =>
     chainWalk π parameter key chainIndex 0 (chainLength - 1) (secrets chainIndex)
 
-def otsSignFrom (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
+def otsSignFrom (parameter : PublicParameter) (root : Digest) (key : LeafIndex) (seed : MasterSeed)
     (message : Message) (randomizerBase : Randomizer) :
     Nat → Nat → m (Option (Randomizer × (ChainIndex → Digest)))
   | 0, _ => pure none
   | attempts + 1, trial => do
       let randomizer := randomizerBase + BitVec.ofNat digestBits trial
-      let digest ← messageDigest π parameter key message randomizer
+      let digest ← messageDigest π parameter root key message randomizer
       match Codeword.decode digest with
       | some encoding => do
           let secrets ← otsSecrets π parameter key seed
           let values ← sequenceFin fun chainIndex =>
             chainWalk π parameter key chainIndex 0 (encoding chainIndex).val (secrets chainIndex)
           return some (randomizer, values)
-      | none => otsSignFrom parameter key seed message randomizerBase attempts (trial + 1)
+      | none => otsSignFrom parameter root key seed message randomizerBase attempts (trial + 1)
+
+/-- `R0 = Truncate_18(H(SK.prf || P || M' || BE_32(e)))`, read big-endian: the first randomizer of
+a message at leaf index `e`. -/
+def randomizerBaseOf (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
+    (key : LeafIndex) : m Randomizer := do
+  return randomizerOf (← keccakHash π (randomizerInput prfKey parameter message key))
 
 /-- `Ots.sign`: derive `R0`, take the least admissible trial, then open the chains. -/
-def otsSign (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) : m (Option (Randomizer × (ChainIndex → Digest))) := do
-  -- `R0`, the randomizer base (type `7`)
-  let randomizerBase ← th π parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
-  otsSignFrom π parameter key seed message randomizerBase randomizerAttemptLimit 0
+def otsSign (parameter : PublicParameter) (prfKey : PrfKey) (root : Digest) (key : LeafIndex)
+    (seed : MasterSeed) (message : Message) :
+    m (Option (Randomizer × (ChainIndex → Digest))) := do
+  let randomizerBase ← randomizerBaseOf π prfKey parameter message key
+  otsSignFrom π parameter root key seed message randomizerBase randomizerAttemptLimit 0
 
 /-- Node `nodeIndex` at level `level` of the tree, from the one-time keys below it: node `j` of
 level `level` is above the leaf indices `idx` with `idx / 2^level = j`. -/
@@ -299,36 +350,20 @@ def treePath (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex)
   sequenceFin fun level =>
     treeNode π parameter seed level.val (Nat.xor (key.val / 2 ^ level.val) 1)
 
-/-- The public parameter of the scheme seed `S`:
-`Th(0^144, A_param, S || LE_32(0) || LE_32(2^32 - 1))`, the seed, then the first and the last leaf
-index of the key, which has them all. -/
-def publicParameterOf (seed : MasterSeed) : m PublicParameter :=
-  th π 0 (keygenDomainFields .parameter)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 4 (BitVec.ofNat 32 0) ++
-      littleEndianBytes 4 (BitVec.ofNat 32 (lifetime - 1)))
-
-/-- `Gen`: hash the seed `S_0` into `S`, derive the public parameter and build the tree; the
-secret key is `S_0` and the public parameter. -/
-def keygenFromSeed (masterSeed : MasterSeed) : m (PublicKey × SecretKey) := do
-  let seed ← schemeSeedOf π masterSeed
-  let parameter ← publicParameterOf π seed
+/-- `Gen`: derive `P` and `SK.prf` from the seed `S` and build the tree; the secret key keeps `S`,
+`P`, `SK.prf` and the root. -/
+def keygenFromSeed (seed : MasterSeed) : m (PublicKey × SecretKey) := do
+  let (parameter, prfKey) ← deriveKeys π seed
   let root ← treeNode π parameter seed logLifetime 0
-  return (⟨root, parameter⟩, ⟨masterSeed, parameter⟩)
+  return (⟨root, parameter⟩, ⟨seed, parameter, prfKey, root⟩)
 
-/-- `Sign` at leaf index `idx` with the scheme seed `S` and the public parameter: key `idx` signs
-`m`, and the signature carries the key's path. -/
-def signWithSchemeSeed (seed : MasterSeed) (parameter : PublicParameter) (leafIndex : LeafIndex)
-    (message : Message) : m (Option Signature) := do
-  let some (randomizer, values) ← otsSign π parameter leafIndex seed message | return none
-  let path ← treePath π parameter seed leafIndex
-  return some ⟨leafIndex, randomizer, values, path⟩
-
-/-- `Sign` at leaf index `idx`: the scheme seed `S = H(leanXMSS || S_0)` of the key's seed, then
-the signature with `S` and the key's public parameter. -/
+/-- `Sign` at leaf index `idx`: key `idx` signs `m`, and the signature carries the key's path. -/
 def sign (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message) :
     m (Option Signature) := do
-  let seed ← schemeSeedOf π secretKey.keySeed
-  signWithSchemeSeed π seed secretKey.parameter leafIndex message
+  let some (randomizer, values) ← otsSign π secretKey.parameter secretKey.prfKey secretKey.root
+      leafIndex secretKey.seed message | return none
+  let path ← treePath π secretKey.parameter secretKey.seed leafIndex
+  return some ⟨leafIndex, randomizer, values, path⟩
 
 end KeyGenerationAndSigning
 

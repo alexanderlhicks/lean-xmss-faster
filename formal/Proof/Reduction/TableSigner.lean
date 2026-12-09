@@ -3,11 +3,10 @@ module
 public import Proof.Classification.ForgeryCases
 public import Proof.Base.QueryBound
 public import Proof.Game.EncodingTraced
-public import Proof.Reduction.Inputs
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.SimSemantics.StateT.Measure
 public import Proof.SeedGame.Naturality
-public import Proof.Rom.Game
+public import Proof.SeedGame.Translate
 
 section
 
@@ -16,8 +15,8 @@ section
 /-!
 # The signer with a table of randomizer bases
 
-`tableSign` reads a request's randomizer base from a table of hash outputs (`RandomizerOutputs`)
-instead of deriving it, then tries `signingAttemptLimit` consecutive randomizers from that base
+`tableSign` reads a request's randomizer base from a table of hash outputs (`RandomizerOutputs`,
+read as the signer reads its derivation, `randomizerBase`) instead of deriving it, then tries `signingAttemptLimit` consecutive randomizers from that base
 against the precomputed key (`tableSignFrom`). `tableScheme` is the scheme with this signer, key
 generation and verification unchanged.
 -/
@@ -57,10 +56,15 @@ def tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.SecretKey)
       | some signature => return some signature
       | none => tableSignFrom base secretKey leafIndex message attempts (trial + 1)
 
+/-- The randomizer base a derivation's answer gives: the first 18 bytes of Keccak-256's answer, read
+big-endian. -/
+def randomizerBase (output : HashOutput) : Randomness :=
+  leanXmss.Generic.randomizerOf (Bridge.keccakAnswer output)
+
 /-- The signer with its randomizer base read from a table of the derivations' answers. -/
 def tableSign (randomizers : RandomizerOutputs) (secretKey : leanXmss.Security.SecretKey)
     (leafIndex : LeafIndex) (message : Message) : m (Option Signature) :=
-  tableSignFrom ((randomizers ⟨leafIndex, message⟩).extractLsb' 0 randomnessBits)
+  tableSignFrom (randomizerBase (randomizers ⟨leafIndex, message⟩))
     secretKey leafIndex message signingAttemptLimit 0
 
 noncomputable def tableScheme (randomizers : RandomizerOutputs) : Scheme leanXmss.Security.SecretKey where

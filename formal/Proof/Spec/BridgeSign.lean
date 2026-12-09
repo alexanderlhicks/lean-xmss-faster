@@ -74,9 +74,8 @@ theorem treePath_id (P : PublicParameter) (s : MasterSeed) (key : LeafIndex) :
 
 theorem runFixed_path (sk : Generic.SecretKey) (key : LeafIndex) :
     runFixed σ (path (encSecretKey σ sk) key.val) =
-      (List.ofFn (treePath (m := Id) (idπ σ) sk.parameter (schemeSeedOf (m := Id) (idπ σ) sk.keySeed)
-        key)).map encDigest := by
-  set s := schemeSeedOf (m := Id) (idπ σ) sk.keySeed
+      (List.ofFn (treePath (m := Id) (idπ σ) sk.parameter sk.seed key)).map encDigest := by
+  set s := sk.seed
   set P := sk.parameter
   have hkey : key.val < 2 ^ H := key.isLt
   have hfirst : key.val / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED ≤ 2 ^ H := by
@@ -107,66 +106,69 @@ theorem runFixed_path (sk : Generic.SecretKey) (key : LeafIndex) :
 
 /-! ## Signing -/
 
-theorem runFixed_randomizerBase (P : PublicParameter) (s : MasterSeed) (key : LeafIndex)
-    (msg : Message) :
-    ofLe (runFixed σ (th (encDigest P) (adrs RANDOMIZER 0 key.val) (le 32 s.toNat ++ encMessage msg))) =
-      (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
-        (littleEndianBytes 32 s ++ littleEndianBytes 36 msg)).toNat := by
-  rw [adrs_eq RANDOMIZER 0 0 key.val (by decide) (by decide), ← le32_eq, encMessage_eq,
-    runFixed_th_enc, encDigest, ofLe_le, Nat.mod_eq_of_lt]
-  · rfl
-  · rw [show (256 : ℕ) ^ N = 2 ^ digestBits by decide]
-    exact BitVec.isLt _
+theorem randomizerInput_eq (prf : PrfKey) (P : Digest) (msg : Message) (key : LeafIndex) :
+    randomizerInput prf P msg key =
+      le 32 prf.toNat ++ encDigest P ++ FRAME ++ encMessage msg ++ be 4 key.val := by
+  rw [randomizerInput, littleEndianBytes_eq, ← encDigest_eq, ← encMessage_eq,
+    show bigEndianBytes 4 (BitVec.ofNat 32 key.val) = bigEndianBytes 4 (BitVec.ofNat (8 * 4) key.val)
+      from rfl, be_ofNat_eq, show frame = FRAME by decide +kernel]
 
-theorem otsSign_id (P : PublicParameter) (key : LeafIndex) (s : MasterSeed) (msg : Message) :
-    otsSign (m := Id) (idπ σ) P key s msg =
-      (firstCodeword σ P key msg (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
-        (littleEndianBytes 32 s ++ littleEndianBytes 36 msg)) randomizerAttemptLimit 0).map fun rd ↦
+theorem runFixed_randomizerBase (prf : PrfKey) (P : Digest) (key : LeafIndex) (msg : Message) :
+    toNat ((runFixed σ (keccak256 (le 32 prf.toNat ++ encDigest P ++ FRAME ++ encMessage msg ++
+        be 4 key.val))).take N) =
+      (randomizerBaseOf (m := Id) (idπ σ) prf P msg key).toNat := by
+  rw [← randomizerInput_eq, ← le_keccakHash]
+  show _ = (ofBigEndianBytes 18 ((littleEndianBytes 32
+    (keccakHash (m := Id) (idπ σ) (randomizerInput prf P msg key))).take 18)).toNat
+  have h := toNat_lt ((le 32 (keccakHash (m := Id) (idπ σ) (randomizerInput prf P msg key)).toNat).take N)
+  rw [List.length_take, le_length, show min N 32 = 18 by decide] at h
+  rw [ofBigEndianBytes_toNat, littleEndianBytes_eq]
+  exact (Nat.mod_eq_of_lt h).symm
+
+theorem otsSign_id (P : PublicParameter) (prf : PrfKey) (root : Digest) (key : LeafIndex)
+    (s : MasterSeed) (msg : Message) :
+    otsSign (m := Id) (idπ σ) P prf root key s msg =
+      (firstCodeword σ P root key msg (randomizerBaseOf (m := Id) (idπ σ) prf P msg key)
+        randomizerAttemptLimit 0).map fun rd ↦
           (rd.1, openChains σ P key s (digestDigits rd.2)) := by
   simp only [otsSign, id_bind]
-  exact otsSignFrom_id σ _ _ _ _ _ _ _
+  exact otsSignFrom_id σ _ _ _ _ _ _ _ _
 
 theorem runFixed_values (P : PublicParameter) (s : MasterSeed) (key : LeafIndex) (d : Digest) :
-    ((List.range V).map fun i ↦ runFixed σ (chain (encDigest P) key.val i
-        (runFixed σ (secret (encDigest P) (le 32 s.toNat) key.val i)) 0
-        ((digits (encDigest d)).getD i 0))) =
+    runFixed σ (((List.ofFn (otsSecrets (m := Id) (idπ σ) P key s)).map encDigest).zipIdx.mapM
+        fun (start, i) ↦ chain (encDigest P) key.val i start 0 ((digitList d).getD i 0)) =
       (List.ofFn (openChains σ P key s (digestDigits d))).map encDigest := by
-  rw [List.map_ofFn]
-  refine map_range_eq_ofFn (n := chainCount) _ _ fun ci ↦ ?_
-  have hd := (digestDigits d ci : WinternitzDigit).isLt
-  rw [runFixed_secret, getD_digits_encDigest,
-    runFixed_chain' σ P key ci _ 0 _ (digestDigits d ci : WinternitzDigit).val (by omega)
-      (by show _ ≤ 3; have : (digestDigits d ci : WinternitzDigit).val < 4 := hd; omega)]
-  rfl
-
-theorem flatten_map_encDigest {n : ℕ} (f : Fin n → Digest) :
-    ((List.ofFn f).map encDigest).flatten = (List.ofFn f).flatMap encDigest := by
-  rw [List.flatMap_def]
+  have hd : ∀ ci : ChainIndex, (digestDigits d ci : WinternitzDigit).val ≤ 3 := fun ci ↦ by
+    have : (digestDigits d ci : WinternitzDigit).val < 4 := (digestDigits d ci).isLt
+    omega
+  have h := runFixed_walks σ P key (otsSecrets (m := Id) (idπ σ) P key s) (fun _ ↦ 0)
+    (fun i ↦ (digitList d).getD i 0) (fun ci ↦ (digestDigits d ci : WinternitzDigit).val)
+    (fun ci ↦ by rw [getD_digitList]; simp) (fun ci ↦ by rw [getD_digitList]; exact hd ci)
+  exact h
 
 /-- **Signing**: under a fixed permutation the spec's signer, with the spec's key of a proofs' key,
 returns the encoding of the proofs' signature. -/
 theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Message) :
     runFixed σ (sign (encSecretKey σ sk) key.val (encMessage msg)) =
       Option.map encSignature (KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key msg) := by
-  set s := schemeSeedOf (m := Id) (idπ σ) sk.keySeed
-  set P := sk.parameter
   have hcond : ¬((encMessage msg).length ≠ MSG_LEN ∨ 2 ^ H ≤ key.val) := by
     have : key.val < 2 ^ H := key.isLt
     simp only [encMessage, le_length, MSG_LEN]
     omega
   rw [sign, ite_eq_right hcond]
-  simp only [runFixed_bind, runFixed_map]
-  rw [show (encSecretKey σ sk).P = encDigest P from rfl,
-    show (encSecretKey σ sk).S = le 32 s.toNat from rfl, runFixed_randomizerBase,
-    show ATTEMPTS = randomizerAttemptLimit from rfl, runFixed_search]
-  simp only [KeyGenerationAndSigning.sign, signWithSchemeSeed, id_bind]
+  simp only [runFixed_bind]
+  rw [show (encSecretKey σ sk).P = encDigest sk.parameter from rfl,
+    show (encSecretKey σ sk).S = le 32 sk.seed.toNat from rfl,
+    show (encSecretKey σ sk).prf = le 32 sk.prfKey.toNat from rfl,
+    show (encSecretKey σ sk).root = encDigest sk.root from rfl, runFixed_randomizerBase,
+    show ATTEMPTS = randomizerAttemptLimit from rfl, runFixed_randomizer]
+  simp only [KeyGenerationAndSigning.sign, id_bind]
   rw [otsSign_id]
-  rcases firstCodeword σ P key msg _ randomizerAttemptLimit 0 with _ | ⟨r, d⟩
+  rcases firstCodeword σ sk.parameter sk.root key msg _ randomizerAttemptLimit 0 with _ | ⟨r, d⟩
   · simp only [Option.map_none, runFixed_pure]
     rfl
-  · simp only [Option.map_some, runFixed_bind, runFixed_mapM, runFixed_pure]
-    rw [runFixed_values, runFixed_path]
-    simp only [id_pure, Option.map_some, encSignature, flatten_map_encDigest]
-    rfl
+  · simp only [Option.map_some, runFixed_bind, runFixed_pure]
+    rw [runFixed_wotsSecrets, runFixed_values, runFixed_path]
+    simp only [id_pure, Option.map_some, encSignature, List.flatMap_def]
 
 end leanXmss.Spec

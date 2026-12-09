@@ -522,7 +522,8 @@ theorem applyProgrammedQueryMonitor_evalDist_eq
             symm
             exact OracleComp.EvalDistEq.bind_const _ _
           · simp only [heq, ↓reduceIte, EvalDistEq.refl]
-    _ =ᵈ (Rom.sampledHashOutputWithDigest >>= continuation) := .of_eq rfl
+    _ =ᵈ (Rom.sampledHashOutputWithDigest >>= continuation) :=
+      .of_eq (by simp only [Rom.sampledHashOutputWithDigest, bind_assoc, pure_bind])
     _ =ᵈ ($ᵗ HashOutput >>= fun output =>
           continuation (truncateHash output, output)) :=
       Rom.evalDist_sampledHashOutputWithDigest_bind_eq_uniform_bind continuation
@@ -562,7 +563,8 @@ theorem applyProgrammedSignAttemptMonitor_evalDist_eq
               exact OracleComp.EvalDistEq.bind_const _ _
             · simp only [hmem, ↓reduceIte, EvalDistEq.refl]
       · simp only [hvalid, ↓reduceIte, EvalDistEq.refl]
-    _ =ᵈ (Rom.sampledHashOutputWithDigest >>= continuation) := .of_eq rfl
+    _ =ᵈ (Rom.sampledHashOutputWithDigest >>= continuation) :=
+      .of_eq (by simp only [Rom.sampledHashOutputWithDigest, bind_assoc, pure_bind])
     _ =ᵈ ($ᵗ HashOutput >>= fun output =>
           continuation (truncateHash output, output)) :=
       Rom.evalDist_sampledHashOutputWithDigest_bind_eq_uniform_bind continuation

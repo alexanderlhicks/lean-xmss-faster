@@ -1,34 +1,36 @@
 module
 
 public import Proof.Signing.Generic
+public import Proof.Spec.Bytes
 public import Mathlib.Data.Nat.Bitwise
 import all Batteries.Data.List.Basic
 
 @[expose] public section
 
 /-!
-# A returned signature verifies, under any fixed hash
+# A returned signature verifies, under any fixed hashes
 
-The scheme over a fixed hash `f` (in `Id`) whose outputs have at least `N` bytes, a fixed
-permutation for one (`Gen` with `M = Id`): a signature that the signer returns under the key of a
-seed verifies under the public key of that seed (`verify_signTries`). The signed chains lead to the
-ends of the one-time key, whose leaf is the leaf of the tree at the leaf index; the path holds the
-siblings of the nodes above it, the levels below `CACHED` rebuilt by the signer and the levels from
-`CACHED` up read from the key, so climbing reaches the root. The tree is `tree`: `merkle` builds its
-levels (`merkle_run`).
+The scheme over a fixed Keccak-256 `f` whose outputs have at least `N` bytes and a fixed SHAKE256 `g`
+whose outputs have the length a call reads (in `Id`), the sponges under a fixed permutation for one
+(`Gen` with `M = Id`): a signature that the signer returns under the key of a seed verifies under the
+public key of that seed (`verify_signTries`). The signed chains lead to the ends of the one-time
+key, whose leaf is the leaf of the tree at the leaf index; the path holds the siblings of the nodes
+above it, the levels below `CACHED` rebuilt by the signer and the levels from `CACHED` up read from
+the key, so climbing reaches the root. The tree is `tree`: `merkle` builds its levels
+(`merkle_run`).
 -/
 
 namespace leanXmss.Spec.Gen
 
-open Calls
+open HashSig (XofRead)
 
 section Fixed
 
-variable (f : Bytes → Id Bytes)
+variable (f : Bytes → Id Bytes) (g : Bytes → XofRead → Id Bytes)
 
 /-! ### Blocks -/
 
-theorem th_run (P a x : Bytes) : (th f P a x).run = (f (pad P ++ a ++ x)).run.take N := rfl
+theorem th_run (P a x : Bytes) : (th f P a x).run = (f (P ++ a ++ x)).run.take N := rfl
 
 theorem th_length (hf : ∀ d, N ≤ (f d).run.length) (P a x : Bytes) :
     (th f P a x).run.length = N := by
@@ -37,7 +39,7 @@ theorem th_length (hf : ∀ d, N ≤ (f d).run.length) (P a x : Bytes) :
 
 theorem chain_run (P : Bytes) (e i : ℕ) (v : Bytes) (s t : ℕ) :
     (chain f P e i v s t).run = (List.range' s (t - s)).foldl
-      (fun v j ↦ (th f P (adrs CHAIN 0 e j) (pad v ++ le 16 i)).run) v := by
+      (fun v j ↦ (th f P (adrs CHAIN e i j) v).run) v := by
   rw [chain, List.idRun_foldlM]
 
 theorem chain_compose (P : Bytes) (e i : ℕ) (v : Bytes) {s x t : ℕ} (hs : s ≤ x) (hx : x ≤ t) :
@@ -58,23 +60,21 @@ theorem chain_length (hf : ∀ d, N ≤ (f d).run.length) (P : Bytes) (e i : ℕ
   | nil => exact hv
   | cons j l ih => exact ih (th_length f hf _ _ _)
 
-theorem wotsPk_run (P S : Bytes) (e : ℕ) :
-    (wotsPk f P S e).run = (leaf f P e ((List.range V).map fun i ↦
-      (chain f P e i (secret f P S e i).run 0 (W - 1)).run)).run := by
-  simp only [wotsPk, Id.run_bind, List.idRun_mapM]
+/-- The start of chain `i` of the one-time key at `e`. -/
+def start (P S : Bytes) (e i : ℕ) : Bytes := (wotsSecrets g P S e).run.getD i []
+
+theorem zipIdx_map_range {α : Type} (h : ℕ → α) (n : ℕ) :
+    ((List.range n).map h).zipIdx = (List.range n).map fun i ↦ (h i, i) := by
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp [List.getElem_zipIdx]
 
 /-! ### The tree -/
 
 /-- Node `j` of level `z` of the tree over the one-time keys of `P` and `S`. -/
 def tree (P S : Bytes) : ℕ → ℕ → Bytes
-  | 0, j => (wotsPk f P S j).run
-  | z + 1, j => (node f P (z + 1) j (tree P S z (2 * j)) (tree P S z (2 * j + 1))).run
-
-theorem tree_length (hf : ∀ d, N ≤ (f d).run.length) (P S : Bytes) (z j : ℕ) :
-    (tree f P S z j).length = N := by
-  cases z with
-  | zero => rw [tree, wotsPk_run]; exact th_length f hf _ _ _
-  | succ z => rw [tree]; exact th_length f hf _ _ _
+  | 0, j => (wotsPk f g P S j).run
+  | z + 1, j => (treeNode f P (z + 1) j (tree P S z (2 * j) ++ tree P S z (2 * j + 1))).run
 
 theorem two_mul_div_pow {first h : ℕ} (hd : 2 ^ (h + 1) ∣ first) :
     2 * (first / 2 ^ (h + 1)) = first / 2 ^ h := by
@@ -82,17 +82,17 @@ theorem two_mul_div_pow {first h : ℕ} (hd : 2 ^ (h + 1) ∣ first) :
   rw [Nat.mul_div_cancel_left _ (by positivity), pow_succ, Nat.mul_assoc,
     Nat.mul_div_cancel_left _ (by positivity)]
 
-theorem getD_map_range {α : Type} (g : ℕ → α) {n j : ℕ} (hj : j < n) (d : α) :
-    ((List.range n).map g).getD j d = g j := by
+theorem getD_map_range {α : Type} (h : ℕ → α) {n j : ℕ} (hj : j < n) (d : α) :
+    ((List.range n).map h).getD j d = h j := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj]
   rfl
 
 /-- The levels that `merkle` builds over the leaves of the tree from `first` on, `first` a multiple
 of `2^h`: level `z` holds the nodes of level `z` from `first / 2^z` on. -/
 theorem merkle_run (P S : Bytes) : ∀ (h first len : ℕ), 2 ^ h ∣ first →
-    (merkle f P first h ((List.range len).map fun j ↦ tree f P S 0 (first + j))).run =
+    (merkle (treeNode f P) first h ((List.range len).map fun j ↦ tree f g P S 0 (first + j))).run =
       (List.range (h + 1)).map fun z ↦
-        (List.range (len / 2 ^ z)).map fun j ↦ tree f P S z (first / 2 ^ z + j)
+        (List.range (len / 2 ^ z)).map fun j ↦ tree f g P S z (first / 2 ^ z + j)
   | 0, first, len, _ => by
     simp [merkle]
   | h + 1, first, len, hd => by
@@ -118,26 +118,26 @@ theorem merkle_run (P S : Bytes) : ∀ (h first len : ℕ), 2 ^ h ∣ first →
 
 /-- The levels of the tree of height `h`. -/
 def levels (P S : Bytes) (h : ℕ) : List (List Bytes) :=
-  (List.range (h + 1)).map fun z ↦ (List.range (2 ^ h / 2 ^ z)).map fun j ↦ tree f P S z j
+  (List.range (h + 1)).map fun z ↦ (List.range (2 ^ h / 2 ^ z)).map fun j ↦ tree f g P S z j
 
-theorem keygenWith_run (seed : Bytes) (h c : ℕ) :
-    (keygenWith f (2 ^ h) h c seed).run =
-      let S := (f (TAG ++ seed)).run
-      let P := (parameter f S).run
-      (tree f P S h 0 ++ P, ⟨S, P, tree f P S h 0, (levels f P S h).drop c⟩) := by
-  simp only [keygenWith, schemeSeed, Id.run_bind, Id.run_pure, List.idRun_mapM]
-  have hleaves : ∀ (P S : Bytes), ((List.range (2 ^ h)).map fun e ↦ (wotsPk f P S e).run) =
-      (List.range (2 ^ h)).map fun j ↦ tree f P S 0 (0 + j) := by
-    intro P S
+theorem keygenWith_run (S : Bytes) (h c : ℕ) :
+    (keygenWith f g (2 ^ h) h c S).run =
+      let o := (g (keysInput S) .keys).run
+      (tree f g (o.take N) S h 0 ++ o.take N,
+        ⟨S, o.take N, o.drop N, tree f g (o.take N) S h 0, (levels f g (o.take N) S h).drop c⟩) := by
+  simp only [keygenWith, Id.run_bind, Id.run_pure, List.idRun_mapM]
+  have hleaves : ∀ (P : Bytes), ((List.range (2 ^ h)).map fun e ↦ (wotsPk f g P S e).run) =
+      (List.range (2 ^ h)).map fun j ↦ tree f g P S 0 (0 + j) := by
+    intro P
     refine List.map_congr_left fun j _ ↦ ?_
     rw [Nat.zero_add, tree]
-  rw [hleaves, merkle_run f _ _ h 0 (2 ^ h) (dvd_zero _)]
-  have hl : ∀ P S, ((List.range (h + 1)).map fun z ↦
-      (List.range (2 ^ h / 2 ^ z)).map fun j ↦ tree f P S z (0 / 2 ^ z + j)) = levels f P S h := by
-    intro P S
+  rw [hleaves, merkle_run f g _ _ h 0 (2 ^ h) (dvd_zero _)]
+  have hl : ∀ P, ((List.range (h + 1)).map fun z ↦
+      (List.range (2 ^ h / 2 ^ z)).map fun j ↦ tree f g P S z (0 / 2 ^ z + j)) = levels f g P S h := by
+    intro P
     simp only [levels, Nat.zero_div, Nat.zero_add]
-  have hroot : ∀ P S, ((levels f P S h).getD h []).getD 0 [] = tree f P S h 0 := by
-    intro P S
+  have hroot : ∀ P, ((levels f g P S h).getD h []).getD 0 [] = tree f g P S h 0 := by
+    intro P
     rw [levels, getD_map_range _ (Nat.lt_succ_self h), Nat.div_self (by positivity),
       getD_map_range _ Nat.one_pos]
   simp only [hl, hroot]
@@ -177,14 +177,14 @@ theorem getD_drop {α : Type} (l : List α) (c i : ℕ) (d : α) :
 /-! ### The path -/
 
 /-- The path of leaf `e`: the siblings of the nodes above the leaf. -/
-theorem pathWith_run (P S root : Bytes) {c h e : ℕ} (he : e < 2 ^ h) :
-    (pathWith f c h ⟨S, P, root, (levels f P S h).drop c⟩ e).run =
-      (List.range h).map fun z ↦ tree f P S z (Nat.xor (e / 2 ^ z) 1) := by
+theorem pathWith_run (P S prf root : Bytes) {c h e : ℕ} (he : e < 2 ^ h) :
+    (pathWith f g c h ⟨S, P, prf, root, (levels f g P S h).drop c⟩ e).run =
+      (List.range h).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1) := by
   simp only [pathWith, Id.run_bind, Id.run_pure, List.idRun_mapM]
-  have hleaves : ((List.range (2 ^ c)).map fun j ↦ (wotsPk f P S (e / 2 ^ c * 2 ^ c + j)).run) =
-      (List.range (2 ^ c)).map fun j ↦ tree f P S 0 (e / 2 ^ c * 2 ^ c + j) :=
+  have hleaves : ((List.range (2 ^ c)).map fun j ↦ (wotsPk f g P S (e / 2 ^ c * 2 ^ c + j)).run) =
+      (List.range (2 ^ c)).map fun j ↦ tree f g P S 0 (e / 2 ^ c * 2 ^ c + j) :=
     List.map_congr_left fun j _ ↦ by rw [tree]
-  rw [hleaves, merkle_run f P S c _ (2 ^ c) (Nat.dvd_mul_left _ _)]
+  rw [hleaves, merkle_run f g P S c _ (2 ^ c) (Nat.dvd_mul_left _ _)]
   refine List.map_congr_left fun z hz ↦ ?_
   have hz' := List.mem_range.mp hz
   split_ifs with hzc
@@ -217,18 +217,12 @@ theorem pathWith_run (P S root : Bytes) {c h e : ℕ} (he : e < 2 ^ h) :
 
 /-! ### Climbing -/
 
-theorem zipIdx_map_range {α : Type} (g : ℕ → α) (n : ℕ) :
-    ((List.range n).map g).zipIdx = (List.range n).map fun i ↦ (g i, i) := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  simp [List.getElem_zipIdx]
-
 /-- Climbing from the leaf at `e` with the siblings of the nodes above it reaches the node above it
 at level `n`. -/
 theorem climb_run (P S : Bytes) (e : ℕ) : ∀ n,
-    (climb f P (tree f P S 0 e) e
-      ((List.range n).map fun z ↦ tree f P S z (Nat.xor (e / 2 ^ z) 1))).run =
-      tree f P S n (e / 2 ^ n) := by
+    (climb (treeNode f P) (tree f g P S 0 e) e
+      ((List.range n).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1))).run =
+      tree f g P S n (e / 2 ^ n) := by
   intro n
   rw [climb, List.idRun_foldlM, zipIdx_map_range]
   induction n with
@@ -259,44 +253,79 @@ theorem chunks_flatten {n : ℕ} (hn : 0 < n) :
       have := congrArg List.length h
       simp only [List.length_append, List.length_nil] at this
       omega
-    rw [List.flatten_cons, chunks, toChunks_eq_cons n hn _ hne, List.take_left' hx,
+    rw [List.flatten_cons, chunks, Calls.toChunks_eq_cons n hn _ hne, List.take_left' hx,
       List.drop_left' hx, ← chunks, chunks_flatten hn L fun y hy ↦ hL y (List.mem_cons_of_mem _ hy)]
 
 theorem flatten_length (L : List Bytes) (hL : ∀ v ∈ L, v.length = N) :
-    L.flatten.length = L.length * N := by
-  induction L with
-  | nil => simp
-  | cons v L ih =>
-    rw [List.flatten_cons, List.length_append, hL v List.mem_cons_self,
-      ih fun w hw ↦ hL w (List.mem_cons_of_mem _ hw), List.length_cons, Nat.succ_mul,
-      Nat.add_comm]
+    L.flatten.length = L.length * N :=
+  Calls.flatten_length_const N L hL
 
 /-! ### Searching -/
 
-theorem searchTries_some (P : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
-    ∀ (a c : ℕ) {R : Bytes} {x : List ℕ}, (searchTries f P e m R0 a c).run.1 = some (R, x) →
-      R.length = N ∧ x = digits (digest f P e m R).run ∧ x.sum = T
-  | 0, c, R, x, h => by simp [searchTries] at h
+theorem digitsOf_lt (d : Bytes) : ∀ a ∈ digitsOf d, a < W := by
+  intro a ha
+  simp only [digitsOf, List.mem_map] at ha
+  obtain ⟨i, -, rfl⟩ := ha
+  exact Nat.mod_lt _ (by decide)
+
+theorem randomizerTries_some (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
+    ∀ (a c : ℕ) {R : Bytes} {x : List ℕ}, (randomizerTries f P root e m R0 a c).run.1 = some (R, x) →
+      R.length = N ∧ x = (digits f P root e m R).run ∧ x.sum = T
+  | 0, c, R, x, h => by simp [randomizerTries] at h
   | a + 1, c, R, x, h => by
-    simp only [searchTries, Id.run_bind] at h
+    simp only [randomizerTries, Id.run_bind] at h
     split_ifs at h with hs
     · simp only [Id.run_pure, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨le_length _ _, rfl, hs⟩
+      exact ⟨Calls.be_length _ _, rfl, hs⟩
     · rw [Id.run_map] at h
-      exact searchTries_some P e m R0 a (c + 1) h
+      exact randomizerTries_some P root e m R0 a (c + 1) h
+
+/-! ### Lengths -/
+
+variable (hg : ∀ d k, (g d k).run.length = k.bytes)
+include hg
+
+theorem wotsSecrets_length (P S : Bytes) (e : ℕ) : (wotsSecrets g P S e).run.length = V :=
+  Calls.chunks_length V N (by decide) _ (hg _ _)
+
+theorem wotsSecrets_run (P S : Bytes) (e : ℕ) :
+    (wotsSecrets g P S e).run = (List.range V).map (start g P S e) := by
+  conv_lhs => rw [← Calls.map_range_getD (wotsSecrets g P S e).run []]
+  rw [wotsSecrets_length g hg]
+  rfl
+
+theorem start_length (P S : Bytes) (e : ℕ) {i : ℕ} (hi : i < V) :
+    (start g P S e i).length = N := by
+  unfold start
+  have hi' : i < (wotsSecrets g P S e).run.length := by rw [wotsSecrets_length g hg]; exact hi
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
+  exact Calls.chunks_mem_length V N (by decide) _ (hg _ _) _ (List.getElem_mem _)
+
+theorem wotsPk_run (P S : Bytes) (e : ℕ) :
+    (wotsPk f g P S e).run = (th f P (adrs WOTS_PK e) ((List.range V).map fun i ↦
+      (chain f P e i (start g P S e i) 0 (W - 1)).run).flatten).run := by
+  simp only [wotsPk, Id.run_bind, List.idRun_mapM]
+  rw [wotsSecrets_run g hg, zipIdx_map_range, List.map_map]
+  rfl
+
+theorem tree_length (hf : ∀ d, N ≤ (f d).run.length) (P S : Bytes) (z j : ℕ) :
+    (tree f g P S z j).length = N := by
+  cases z with
+  | zero => rw [tree, wotsPk_run f g hg]; exact th_length f hf _ _ _
+  | succ z => rw [tree]; exact th_length f hf _ _ _
 
 /-! ### Signing -/
 
 /-- A signature that the signer returns under the key of key generation: the randomizer, the opened
 chains and the path. -/
-theorem signTriesWith_some {A c h : ℕ} (P S : Bytes) {e : ℕ} {m sig : Bytes}
-    (hsig : (signTriesWith f A c h (2 ^ h) ⟨S, P, tree f P S h 0, (levels f P S h).drop c⟩ e m).run.1 =
-      some sig) :
-    e < 2 ^ h ∧ m.length = MSG_LEN ∧ ∃ R x, R.length = N ∧ x = digits (digest f P e m R).run ∧
-      x.sum = T ∧ sig = le 4 e ++ R ++
-        ((List.range V).map fun i ↦ (chain f P e i (secret f P S e i).run 0 (x.getD i 0)).run).flatten ++
-        ((List.range h).map fun z ↦ tree f P S z (Nat.xor (e / 2 ^ z) 1)).flatten := by
+theorem signTriesWith_some {A c h : ℕ} (P S prf : Bytes) {e : ℕ} {m sig : Bytes}
+    (hsig : (signTriesWith f g A c h (2 ^ h)
+      ⟨S, P, prf, tree f g P S h 0, (levels f g P S h).drop c⟩ e m).run.1 = some sig) :
+    e < 2 ^ h ∧ m.length = MSG_LEN ∧ ∃ R x, R.length = N ∧
+      x = (digits f P (tree f g P S h 0) e m R).run ∧ x.sum = T ∧ sig = le 4 e ++ R ++
+        ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
+        ((List.range h).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)).flatten := by
   unfold signTriesWith at hsig
   split_ifs at hsig with hcond
   · simp at hsig
@@ -306,13 +335,14 @@ theorem signTriesWith_some {A c h : ℕ} (P S : Bytes) {e : ℕ} {m sig : Bytes}
     have he : e < 2 ^ h := by
       by_contra hc
       exact hcond (Or.inr (Nat.le_of_not_lt hc))
-    simp only [Id.run_bind, Id.run_map] at hsig
-    generalize hr : (searchTries f P e m _ A 0).run = r at hsig
+    simp only [Id.run_bind] at hsig
+    generalize hr : (randomizerTries f P (tree f g P S h 0) e m _ A 0).run = r at hsig
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
     · simp at hsig
-    · obtain ⟨hR, hx, hs⟩ := searchTries_some f P e m _ A 0 (by rw [hr])
+    · obtain ⟨hR, hx, hs⟩ := randomizerTries_some f P _ e m _ A 0 (by rw [hr])
       simp only [Id.run_bind, Id.run_pure, List.idRun_mapM, Option.some.injEq] at hsig
-      rw [pathWith_run f P S _ he] at hsig
+      rw [pathWith_run f g P S prf _ he, wotsSecrets_run g hg, zipIdx_map_range, List.map_map]
+        at hsig
       exact ⟨he, hm, R, x, hR, hx, hs, hsig.symm⟩
 
 /-! ### Verifying -/
@@ -320,85 +350,101 @@ theorem signTriesWith_some {A c h : ℕ} (P S : Bytes) {e : ℕ} {m sig : Bytes}
 variable (hf : ∀ d, N ≤ (f d).run.length)
 include hf
 
-/-- The parts of a signature that the signer returns verify under the root and the parameter. -/
-theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H) {m R : Bytes}
-    (hm : m.length = MSG_LEN) (hR : R.length = N) {x : List ℕ}
-    (hx : x = digits (digest f P e m R).run) (hs : x.sum = T) :
-    (verify f (tree f P S H 0 ++ P) m (le 4 e ++ R ++
-      ((List.range V).map fun i ↦ (chain f P e i (secret f P S e i).run 0 (x.getD i 0)).run).flatten ++
-      ((List.range H).map fun z ↦ tree f P S z (Nat.xor (e / 2 ^ z) 1)).flatten)).run = true := by
-  generalize hvals : ((List.range V).map fun i ↦
-    (chain f P e i (secret f P S e i).run 0 (x.getD i 0)).run) = vals
-  generalize hpth : ((List.range H).map fun z ↦ tree f P S z (Nat.xor (e / 2 ^ z) 1)) = pth
-  have hroot := tree_length f hf P S H 0
-  have hvl : ∀ v ∈ vals, v.length = N := by
-    rw [← hvals]
+/-- The one-time public key from the opened chains is the leaf. -/
+theorem wotsPkFromSig_parts (P S root : Bytes) (e : ℕ) {m R : Bytes} {x : List ℕ}
+    (hx : x = (digits f P root e m R).run) (hs : x.sum = T) :
+    (wotsPkFromSig f P root e m R
+      ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten).run =
+      some (tree f g P S 0 e) := by
+  have hvl : ∀ v ∈ (List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run,
+      v.length = N := by
     intro v hv
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hv
-    exact chain_length f hf _ _ _ (th_length f hf _ _ _) _ _
-  have hpl : ∀ v ∈ pth, v.length = N := by
-    rw [← hpth]
-    intro v hv
-    obtain ⟨z, -, rfl⟩ := List.mem_map.mp hv
-    exact tree_length f hf _ _ _ _
-  have hvlen : vals.flatten.length = V * N := by
-    rw [flatten_length vals hvl, ← hvals, List.length_map, List.length_range]
-  have hplen : pth.flatten.length = H * N := by
-    rw [flatten_length pth hpl, ← hpth, List.length_map, List.length_range]
-  have hsig : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
-    simp only [List.length_append, le_length, hR, hvlen, hplen]
-    rfl
-  have hpk : (tree f P S H 0 ++ P).length = 2 * N := by
-    rw [List.length_append, hroot, hP, Nat.two_mul]
-  have h4 : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = le 4 e := by
-    rw [List.append_assoc, List.append_assoc, List.take_left' (le_length 4 e)]
-  have hR' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
-    rw [List.append_assoc, List.append_assoc, List.drop_left' (le_length 4 e), List.take_left' hR]
-  have hv' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N)).take (V * N) =
-      vals.flatten := by
-    rw [List.append_assoc (le 4 e ++ R), List.drop_left' (by rw [List.length_append, le_length, hR]),
-      List.take_left' hvlen]
-  have hp' : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N + V * N) = pth.flatten :=
-    List.drop_left' (by rw [List.length_append, List.length_append, le_length, hR, hvlen])
-  have he' : ofLe (le 4 e) = e := by
-    rw [ofLe_le, Nat.mod_eq_of_lt]
-    exact he.trans_eq (by norm_num [H])
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
+    exact chain_length f hf _ _ _ (start_length g hg _ _ _ (List.mem_range.mp hi)) _ _
   have hxd : ∀ i, x.getD i 0 ≤ W - 1 := by
     intro i
     rw [List.getD_eq_getElem?_getD]
     cases hxi : x[i]? with
     | none => exact Nat.zero_le _
     | some a =>
-      have := digits_lt _ a (hx ▸ List.mem_of_getElem? hxi)
+      have hxD : x = digitsOf (f (digestInput P root e m R)).run := hx
+      have := digitsOf_lt _ a (hxD ▸ List.mem_of_getElem? hxi)
       simp only [Option.getD_some]
+      unfold W at this ⊢
       omega
-  have hends : ((chunks vals.flatten N).zipIdx.map fun (p : Bytes × ℕ) ↦
-      (chain f P e p.2 p.1 (x.getD p.2 0) (W - 1)).run) =
-      (List.range V).map fun i ↦ (chain f P e i (secret f P S e i).run 0 (W - 1)).run := by
-    rw [chunks_flatten (by decide) vals hvl, ← hvals, zipIdx_map_range, List.map_map]
-    refine List.map_congr_left fun i _ ↦ ?_
-    exact chain_compose f P e i _ (Nat.zero_le _) (hxd i)
-  have hleaf : (leaf f P e ((List.range V).map fun i ↦
-      (chain f P e i (secret f P S e i).run 0 (W - 1)).run)).run = tree f P S 0 e := by
-    rw [tree, wotsPk_run]
-  have hclimb : (climb f P (tree f P S 0 e) e (chunks pth.flatten N)).run = tree f P S H 0 := by
+  unfold wotsPkFromSig
+  simp only [Id.run_bind, ← hx]
+  rw [ite_eq_right (by rw [hs]; simp)]
+  simp only [Id.run_bind, Id.run_map, List.idRun_mapM]
+  rw [chunks_flatten (by decide) _ hvl, zipIdx_map_range, List.map_map, tree, wotsPk_run f g hg]
+  refine congrArg (fun L ↦ some (th f P (adrs WOTS_PK e) (List.flatten L)).run) ?_
+  refine List.map_congr_left fun i _ ↦ ?_
+  exact chain_compose f P e i _ (Nat.zero_le _) (hxd i)
+
+/-- The parts of a signature that the signer returns verify under the root and the parameter. -/
+theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H) {m R : Bytes}
+    (hm : m.length = MSG_LEN) (hR : R.length = N) {x : List ℕ}
+    (hx : x = (digits f P (tree f g P S H 0) e m R).run) (hs : x.sum = T) :
+    (verify f (tree f g P S H 0 ++ P) m (le 4 e ++ R ++
+      ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
+      ((List.range H).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)).flatten)).run = true := by
+  have hleaf := wotsPkFromSig_parts f g hg hf P S (tree f g P S H 0) e hx hs
+  generalize hvals : ((List.range V).map fun i ↦
+    (chain f P e i (start g P S e i) 0 (x.getD i 0)).run) = vals at hleaf
+  generalize hpth : ((List.range H).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)) = pth
+  have hroot := tree_length f g hg hf P S H 0
+  have hvl : ∀ v ∈ vals, v.length = N := by
+    rw [← hvals]
+    intro v hv
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
+    exact chain_length f hf _ _ _ (start_length g hg _ _ _ (List.mem_range.mp hi)) _ _
+  have hpl : ∀ v ∈ pth, v.length = N := by
+    rw [← hpth]
+    intro v hv
+    obtain ⟨z, -, rfl⟩ := List.mem_map.mp hv
+    exact tree_length f g hg hf _ _ _ _
+  have hvlen : vals.flatten.length = V * N := by
+    rw [flatten_length vals hvl, ← hvals, List.length_map, List.length_range]
+  have hplen : pth.flatten.length = H * N := by
+    rw [flatten_length pth hpl, ← hpth, List.length_map, List.length_range]
+  have hsig : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
+    simp only [List.length_append, Calls.le_length, hR, hvlen, hplen]
+    rfl
+  have hpk : (tree f g P S H 0 ++ P).length = 2 * N := by
+    rw [List.length_append, hroot, hP, Nat.two_mul]
+  have h4 : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = le 4 e := by
+    rw [List.append_assoc, List.append_assoc, List.take_left' (Calls.le_length 4 e)]
+  have hR' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
+    rw [List.append_assoc, List.append_assoc, List.drop_left' (Calls.le_length 4 e),
+      List.take_left' hR]
+  have hv' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N)).take (V * N) =
+      vals.flatten := by
+    rw [List.append_assoc (le 4 e ++ R),
+      List.drop_left' (by rw [List.length_append, Calls.le_length, hR]), List.take_left' hvlen]
+  have hp' : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N + V * N) = pth.flatten :=
+    List.drop_left' (by rw [List.length_append, List.length_append, Calls.le_length, hR, hvlen])
+  have he' : ofLe (le 4 e) = e := by
+    rw [ofLe_le, Nat.mod_eq_of_lt]
+    exact he.trans_eq (by norm_num [H])
+  have hclimb : (climb (treeNode f P) (tree f g P S 0 e) e (chunks pth.flatten N)).run =
+      tree f g P S H 0 := by
     rw [chunks_flatten (by decide) pth hpl, ← hpth, climb_run, Nat.div_eq_of_lt he]
   unfold verify
   rw [ite_eq_right (by rw [hpk, hm, hsig]; simp)]
   simp only [Id.run_bind, List.take_left' hroot, List.drop_left' hroot, h4, hR', hv', hp', he',
-    ← hx]
-  rw [ite_eq_right (by rw [hs]; simp)]
-  simp only [Id.run_bind, Id.run_pure, List.idRun_mapM, hends, hleaf, hclimb, beq_self_eq_true]
+    hleaf, hclimb, Id.run_pure, beq_self_eq_true]
 
-/-- **A signature that the signer returns verifies**, under the keys of the seed, whatever the hash
-(of outputs of at least `N` bytes). -/
-theorem verify_signTries (seed : Bytes) (e : ℕ) (m sig : Bytes)
-    (h : (signTries f (keygen f seed).run.2 e m).run.1 = some sig) :
-    (verify f (keygen f seed).run.1 m sig).run = true := by
+/-- **A signature that the signer returns verifies**, under the keys of the seed, whatever the
+hashes (Keccak-256 of outputs of at least `N` bytes, SHAKE256 of outputs of the length read). -/
+theorem verify_signTries (S : Bytes) (e : ℕ) (m sig : Bytes)
+    (h : (signTries f g (keygen f g S).run.2 e m).run.1 = some sig) :
+    (verify f (keygen f g S).run.1 m sig).run = true := by
   rw [keygen, keygenWith_run] at h ⊢
   rw [signTries] at h
-  obtain ⟨he, hm, R, x, hR, hx, hs, rfl⟩ := signTriesWith_some f _ _ h
-  exact verify_parts f hf _ _ (th_length f hf _ _ _) he hm hR hx hs
+  obtain ⟨he, hm, R, x, hR, hx, hs, rfl⟩ := signTriesWith_some f g hg _ _ _ h
+  refine verify_parts f g hg hf _ _ ?_ he hm hR hx hs
+  rw [List.length_take, hg]
+  rfl
 
 end Fixed
 

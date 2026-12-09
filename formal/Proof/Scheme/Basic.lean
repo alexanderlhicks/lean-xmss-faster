@@ -5,6 +5,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import Proof.Generic.Definitions
 public import Proof.Generic.Compat
 public import Proof.Generic.WithHash
+public import Proof.Transfer.Signature
 
 /-!
 # leanXMSS with a hash oracle
@@ -31,8 +32,9 @@ open leanXmss.HashSig
 `Concrete` contains the hash and verification routines; `Seeded` contains key generation and
 signing. Hashing routines work in any monad with access to `HashSpec`. -/
 
-/-- Private uniform sampling and the shared hash oracle. Only hash calls count toward the query budget. -/
-abbrev OracleWorld := unifSpec + HashSpec
+/-- Private uniform sampling and the two random oracles, Keccak-256 and SHAKE256. Only hash calls
+count toward the query budget. -/
+abbrev OracleWorld := Transfer.World HashOutput XofOutput
 
 /-! ## The chains and the tree, in their own recursion
 
@@ -54,8 +56,8 @@ theorem chainWalk_eq_succ (chainIdx : ChainIndex) (start steps : Nat) (value : D
     chainWalkWithHash (m := m) parameter key chainIdx start (steps + 1) value = (do
       let previous ← chainWalkWithHash parameter key chainIdx start steps value
       if hstep : start + steps < chainLength - 1 then
-        tweakableHashWithHash parameter (.chain key ⟨start + steps, hstep⟩)
-          (chainPayload chainIdx previous)
+        tweakableHashWithHash parameter (.chain key chainIdx ⟨start + steps, hstep⟩)
+          (littleEndianBytes 18 previous)
       else
         pure 0) := rfl
 
@@ -80,8 +82,8 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] (parameter : PublicParameter)
-  (seed : MasterSeed)
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery XofCallSpec m]
+  (parameter : PublicParameter) (seed : MasterSeed)
 
 theorem treeNode_eq_zero (nodeIdx : Nat) :
     treeNodeWithHash (m := m) parameter seed 0 nodeIdx = (do

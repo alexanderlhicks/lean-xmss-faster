@@ -27,7 +27,7 @@ theorem Concrete.keygen_support_rootTree
     ∃ (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
       (result : Digest),
       keyResult.1 = (⟨result, parameter⟩,
-        SecretKey.withoutPrecomputation parameter secret) ∧
+        SecretKey.withoutPrecomputation parameter result secret) ∧
       (result, keyResult.2) ∈ support
         ((simulateQ randomOracle
           (Concrete.honestKeygen parameter secret :
@@ -57,16 +57,15 @@ theorem Concrete.keygen_support_rootTree
   rw [hroute, h2, h1] at hresult
   exact ⟨parameter, secret, result, rfl, hresult⟩
 
-/-- Key generation's honest computation queries no encoding input. -/
-theorem Concrete.honestKeygen_queryBound_zero_encodingAddress
-    (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
-    (targetLeafIndex : LeafIndex) :
+/-- Key generation's honest computation queries no input of an encoding input's `123` bytes. -/
+theorem Concrete.honestKeygen_queryBound_zero_encodingLength
+    (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest) :
     (Concrete.honestKeygen parameter secret :
-      OracleComp HashSpec _).IsQueryBoundP
-        (AtHashAddress parameter (.encoding targetLeafIndex)) 0 :=
+      OracleComp HashSpec _).IsQueryBoundP (fun input => input.length = 123) 0 :=
   Concrete.honestKeygen_queryBound_zero parameter _
-    (fun domain payload hne hat => hne targetLeafIndex
-      ((atHashAddress_tweakableHashInput_iff parameter _ domain payload).1 hat)) secret
+    (fun domain payload hne hlength => hne (by
+      rw [length_tweakableHashInput] at hlength
+      omega)) secret
 
 theorem Concrete.keygen_cache_unique_leafAddress
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -126,30 +125,29 @@ theorem Concrete.keygen_cache_unique_merkleAddress
     keyResult.2 hroot targetLevel targetNode left right leftOutput rightOutput
     hleftP hrightP hleft hright
 
-/-- Key generation evaluates only chain, leaf, and Merkle domains, so its cache contains no encoding input. -/
+/-- Key generation evaluates only chain, leaf, and Merkle domains, whose inputs are not `123` bytes
+long, so its cache contains no encoding input. -/
 theorem Concrete.keygen_cache_none_encodingInput
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (hmem : keyResult ∈ support
       ((simulateQ romImpl Concrete.keygen).run ∅))
+    (targetParameter : PublicParameter) (targetRoot : Digest)
     (targetLeafIndex : LeafIndex) (targetInput : Message × Randomness) :
     keyResult.2
-      (Concrete.CacheView.encodingInput keyResult.1.2.parameter targetLeafIndex targetInput) =
+      (Concrete.CacheView.encodingInput targetParameter targetRoot targetLeafIndex targetInput) =
         none := by
   obtain ⟨parameter, secret, root, hkey, hroot⟩ :=
     Concrete.keygen_support_rootTree keyResult hmem
-  rw [hkey]
   apply Concrete.CacheReplay.cache_none_of_zero_query_bound
     (Concrete.honestKeygen parameter secret :
       OracleComp HashSpec _)
-    (Concrete.CacheView.encodingInput parameter targetLeafIndex targetInput)
+    (Concrete.CacheView.encodingInput targetParameter targetRoot targetLeafIndex targetInput)
     ∅ keyResult.2 root
-  · exact (Concrete.honestKeygen_queryBound_zero_encodingAddress parameter secret
-      targetLeafIndex).of_imp (by
+  · exact (Concrete.honestKeygen_queryBound_zero_encodingLength parameter secret).of_imp (by
         intro input hinput
         subst input
         rw [Concrete.CacheView.encodingInput]
-        exact atHashAddress_tweakableHashInput_iff parameter
-          (.encoding targetLeafIndex) (.encoding targetLeafIndex) _ |>.2 rfl)
+        exact length_encodingHashInput _ _ _ _ _)
   · simp
   · exact hroot
 

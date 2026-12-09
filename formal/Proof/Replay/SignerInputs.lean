@@ -27,17 +27,17 @@ namespace leanXmss.Security
 theorem Concrete.precomputedSignAttempt_queryBound_zero_at_other_encodingInput
     (secretKey : SecretKey) (leafIndex targetLeafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) (targetInput : Message × Randomness)
-    (hne : Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+    (hne : Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
         (message, randomness) ≠
-      Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) :
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) :
     (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature)).IsQueryBoundP
-        (· = Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) 0 := by
+        (· = Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) 0 := by
   rw [Concrete.precomputedSignAttempt]
   refine OracleComp.isQueryBoundP_bind (m := 0)
-    (Concrete.encodingHash_queryBound_zero_at_other_input secretKey.parameter leafIndex
+    (Concrete.encodingHash_queryBound_zero_at_other_input secretKey.parameter secretKey.root leafIndex
       message randomness
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) hne) ?_
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) hne) ?_
   intro digest _
   split <;> simp
 
@@ -51,10 +51,10 @@ theorem Concrete.precomputedSignAttempt_none_attemptedInput_ne_of_later_decode
           OracleComp HashSpec (Option Signature))).run initialCache))
     (hle : resultCache ≤ largerCache) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache secretKey.parameter targetLeafIndex
+      (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root targetLeafIndex
         targetInput) = some encoding) :
-    Concrete.CacheView.encodingInput secretKey.parameter leafIndex (message, randomness) ≠
-      Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput := by
+    Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex (message, randomness) ≠
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput := by
   intro heq
   have heval := Concrete.CacheReplay.eval_answerFn_largerCache_eq_of_mem_support
     (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
@@ -62,7 +62,7 @@ theorem Concrete.precomputedSignAttempt_none_attemptedInput_ne_of_later_decode
   unfold Concrete.precomputedSignAttempt at heval
   simp only [evalWithAnswerFn_bind, Concrete.CacheReplay.eval_encodingHash] at heval
   have hattemptDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache secretKey.parameter leafIndex
+      (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root leafIndex
         (message, randomness)) = some encoding := by
     unfold Concrete.CacheView.encodingHash at hdecode ⊢
     rw [heq]
@@ -80,16 +80,16 @@ theorem Concrete.precomputedSignAttempt_none_preserves_later_valid_encodingInput
           OracleComp HashSpec (Option Signature))).run initialCache))
     (hle : resultCache ≤ largerCache) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache secretKey.parameter targetLeafIndex
+      (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root targetLeafIndex
         targetInput) = some encoding)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     resultCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   apply Concrete.CacheReplay.cache_none_of_zero_query_bound
     (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature))
-    (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+    (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
     initialCache resultCache none
   · exact Concrete.precomputedSignAttempt_queryBound_zero_at_other_encodingInput
       secretKey leafIndex targetLeafIndex message randomness targetInput
@@ -127,19 +127,19 @@ theorem Concrete.precomputedSignAttempt_some_preserves_other_encodingInput
       ((simulateQ randomOracle
         (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
           OracleComp HashSpec (Option Signature))).run initialCache))
-    (hne : Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+    (hne : Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
         (message, signature.randomness) ≠
-      Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     resultCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   have hrandomness := Concrete.precomputedSignAttempt_some_randomness secretKey leafIndex message
     randomness initialCache resultCache signature hmem
   apply Concrete.CacheReplay.cache_none_of_zero_query_bound
     (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
       OracleComp HashSpec (Option Signature))
-    (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+    (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
     initialCache resultCache (some signature)
   · apply Concrete.precomputedSignAttempt_queryBound_zero_at_other_encodingInput
     simpa [hrandomness] using hne
@@ -157,16 +157,16 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_later_valid_other_enco
           initialCache))
     (hle : resultCache ≤ largerCache) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache secretKey.parameter targetLeafIndex
+      (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root targetLeafIndex
         targetInput) = some encoding)
     (hother : ∀ signature, result = some signature →
-      Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
           (message, signature.randomness) ≠
-        Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+        Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     resultCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   induction attempts generalizing trial initialCache resultCache result with
   | zero =>
       simp only [Concrete.precomputedSignBoundedAttempts, simulateQ_pure, StateT.run_pure,
@@ -227,16 +227,16 @@ theorem Concrete.precomputedCappedSign_preserves_later_valid_other_encodingInput
         (Concrete.precomputedCappedSign secretKey leafIndex message)).run initialCache))
     (hle : resultCache ≤ largerCache) (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache secretKey.parameter targetLeafIndex
+      (Concrete.CacheView.encodingHash largerCache secretKey.parameter secretKey.root targetLeafIndex
         targetInput) = some encoding)
     (hother : ∀ signature, result = some signature →
-      Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
           (message, signature.randomness) ≠
-        Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+        Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     resultCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   rw [Concrete.precomputedCappedSign, simulateQ_bind, StateT.run_bind,
     mem_support_bind_iff] at hmem
   obtain ⟨⟨base, baseCache⟩, hbase, hmem⟩ := hmem
@@ -257,9 +257,9 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_other_leafIndex_encodi
           initialCache))
     (hne : leafIndex ≠ targetLeafIndex)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   induction attempts generalizing trial initialCache finalCache result with
   | zero =>
       simp only [Concrete.precomputedSignBoundedAttempts, simulateQ_pure, StateT.run_pure,
@@ -288,17 +288,17 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_other_leafIndex_encodi
             OracleComp HashSpec (Option Signature))
       rw [hroute] at hattempt
       have hattemptNone : attemptCache
-          (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) =
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) =
             none := by
         apply Concrete.CacheReplay.cache_none_of_zero_query_bound
           (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
             OracleComp HashSpec (Option Signature))
-          (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput)
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput)
           initialCache attemptCache attemptResult
         · apply Concrete.precomputedSignAttempt_queryBound_zero_at_other_encodingInput
           intro heq
           exact hne (Concrete.CacheView.leafIndex_eq_of_encodingInput_eq
-            secretKey.parameter heq)
+            secretKey.parameter secretKey.root heq)
         · exact hnone
         · exact hattempt
       cases attemptResult with
@@ -319,9 +319,9 @@ theorem Concrete.precomputedCappedSign_preserves_other_leafIndex_encodingInput
         (Concrete.precomputedCappedSign secretKey leafIndex message)).run initialCache))
     (hne : leafIndex ≠ targetLeafIndex)
     (hnone : initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none) :
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none) :
     finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter targetLeafIndex targetInput) = none := by
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   rw [Concrete.precomputedCappedSign, simulateQ_bind, StateT.run_bind,
     mem_support_bind_iff] at hmem
   obtain ⟨⟨base, baseCache⟩, hbase, hmem⟩ := hmem
@@ -340,7 +340,7 @@ theorem Concrete.precomputedCappedSign_success_decode
         (Concrete.precomputedCappedSign secretKey request.leafIndex
           request.message)).run initialCache)) :
     ∃ encoding, TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash finalCache secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash finalCache secretKey.parameter secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some encoding := by
   rw [Concrete.precomputedCappedSign, simulateQ_bind, StateT.run_bind,
     mem_support_bind_iff] at hmem
@@ -375,13 +375,13 @@ theorem Concrete.precomputedCappedSign_success_encodingInput_cached
         (Concrete.precomputedCappedSign secretKey request.leafIndex
           request.message)).run initialCache)) :
     ∃ output, finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some output := by
   obtain ⟨encoding, hdecode⟩ :=
     Concrete.precomputedCappedSign_success_decode secretKey request
       initialCache finalCache signature hmem
   exact Concrete.CacheView.encodingInput_cached_of_decode_some finalCache
-    secretKey.parameter request.leafIndex request.message signature.randomness encoding hdecode
+    secretKey.parameter secretKey.root request.leafIndex request.message signature.randomness encoding hdecode
 
 end leanXmss.Security
 end

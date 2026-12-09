@@ -6,18 +6,12 @@ public import Proof.Transfer.Defs
 
 @[expose] public section
 
-/-!
-# The permutation calls of a Keccak-256 hash
-
-A hash of `n` bytes pads to `⌊n / 136⌋ + 1` blocks (`keccakPad_length`), one permutation call
-each.
--/
+/-! # The permutation calls of a hash -/
 
 namespace leanXmss.Transfer
 
-open leanXmss.Model
+open Model
 
-/-- Splitting a list whose length is a multiple of 136 gives a block per 136 bytes. -/
 theorem toBlocks_length (bs : List UInt8) (h : bs.length % 136 = 0) :
     (toBlocks bs).length = bs.length / 136 := by
   induction bs using toBlocks.induct with
@@ -28,10 +22,25 @@ theorem toBlocks_length (bs : List UInt8) (h : bs.length % 136 = 0) :
     have : 0 < bs.length + 1 := by omega
     omega
 
-/-- **A Keccak-256 hash of `n` bytes calls the permutation `⌊n / 136⌋ + 1` times.** -/
-theorem keccakPad_length (m : List UInt8) : (keccakPadding.pad m).length = m.length / 136 + 1 := by
-  change (toBlocks (keccakPadBytes m)).length = _
-  rw [toBlocks_length _ (by rw [keccakPadBytes_length]; omega), keccakPadBytes_length]
+/-- A hash of `n` bytes, Keccak-256 or SHAKE256, calls the permutation `⌊n / 136⌋ + 1` times. -/
+theorem dualPad_length (m : HashInput) :
+    (dualPadding.pad m).length = m.bytes.length / 136 + 1 := by
+  change (toBlocks (padBytes m.first m.bytes)).length = _
+  rw [toBlocks_length _ (by rw [padBytes_length]; omega), padBytes_length]
   omega
+
+/-- SHAKE256 read to `i + 1` blocks calls the permutation `i` more times. -/
+theorem xofPad_length (m : XofInput) : (xofPadding.pad m).length = m.calls := by
+  rcases m with msg | ⟨msg, i⟩
+  · exact dualPad_length (.inl msg)
+  · show (dualPad (.inr msg) ++ List.replicate i zeroBlock).length = _
+    rw [List.length_append, List.length_replicate]
+    exact congrArg (· + i) (dualPad_length (.inr msg))
+
+theorem xofOuts_length_le (m : XofInput) : (xofPadding.outs m).length ≤ m.calls := by
+  rcases m with msg | ⟨msg, i⟩
+  · simp [xofPadding, xofOuts, XofInput.calls]
+  · simp only [xofPadding, xofOuts, List.length_map, List.length_range, XofInput.calls]
+    omega
 
 end leanXmss.Transfer

@@ -21,10 +21,9 @@ open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.
 variable (σ : Equiv.Perm KeccakState)
 
 theorem runFixed_node (P a b : Digest) (z j : ℕ) :
-    runFixed σ (node (encDigest P) z j (encDigest a) (encDigest b)) =
+    runFixed σ (treeNode (encDigest P) z j (encDigest a ++ encDigest b)) =
       encDigest (tweakableHash (idπ σ) P (.node z j) (nodePayload a b)) := by
-  rw [node, adrs_eq NODE 0 z j (by decide) (by decide), pad_encDigest, pad_encDigest,
-    runFixed_th_enc]
+  rw [Spec.treeNode, adrs_eq, encDigest_eq a, encDigest_eq b, runFixed_th_enc]
   rfl
 
 /-- The spec's levels `0` to `height` above the leaves `first + j`, `j < len`, of a tree `T` whose
@@ -34,7 +33,7 @@ theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
       tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (T z (2 * j)) (T z (2 * j + 1))))
     (first len : ℕ) : ∀ height : ℕ, 2 ^ height ∣ first → ∀ leaves : List Bytes,
       leaves = (List.range len).map (fun j ↦ encDigest (T 0 (first + j))) →
-      runFixed σ (merkle (encDigest P) first height leaves) =
+      runFixed σ (merkle (treeNode (encDigest P)) first height leaves) =
         (List.range (height + 1)).map fun z ↦
           (List.range (len / 2 ^ z)).map fun j ↦ encDigest (T z (first / 2 ^ z + j))
   | 0, _, leaves, hl => by simp [merkle, hl]
@@ -63,7 +62,7 @@ theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
 
 /-- The spec's climb from a leaf along `k` siblings is the proofs' fold of the path. -/
 theorem runFixed_climb (P : Digest) (e : ℕ) (sib : ℕ → Digest) (v : Digest) : ∀ k : ℕ,
-    runFixed σ (climb (encDigest P) (encDigest v) e ((List.range k).map fun z ↦ encDigest (sib z))) =
+    runFixed σ (climb (treeNode (encDigest P)) (encDigest v) e ((List.range k).map fun z ↦ encDigest (sib z))) =
       encDigest (foldPath (m := Id) (fun l i x ↦ tweakableHash (idπ σ) P (.node (l + 1) i) x) e sib k
         v)
   | 0 => by simp [climb, foldPath]; rfl

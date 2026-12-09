@@ -29,7 +29,7 @@ theorem verify_true_chain_query_cached_as_in_largerCache
         (Concrete.verify publicKey leafIndex message signature :
           OracleComp HashSpec Bool)).run initialCache))
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache publicKey.parameter leafIndex
+      (Concrete.CacheView.encodingHash largerCache publicKey.parameter publicKey.root leafIndex
         (message, signature.randomness)) = some encoding)
     (hle : resultCache ≤ largerCache) :
     ∃ output, largerCache
@@ -57,7 +57,7 @@ theorem verify_true_chain_query_cached_as_in_largerCache
           digestCache (true, resultCache) (by
             simpa only [hactualDecode] using hafterDigest)
       have hdigestEval := eval_answerFn_largerCache_eq_of_mem_support
-        (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+        (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
           OracleComp HashSpec Digest)
         initialCache digestCache largerCache digest hdigest (hdigestResultLe.trans hle)
       rw [eval_encodingHash] at hdigestEval

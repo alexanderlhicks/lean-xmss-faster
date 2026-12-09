@@ -18,7 +18,9 @@ open OracleComp OracleSpec
 namespace leanXmss.Security
 
 @[simp]
-theorem truncateHash_zero : truncateHash 0 = 0 := by decide
+theorem truncateHash_zero : truncateHash 0 = 0 := by
+  apply BitVec.eq_of_toNat_eq
+  simp [truncateHash]
 
 namespace Concrete
 
@@ -33,10 +35,9 @@ def tweakableHash (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (domain : HashDomain) (payload : HashInput) : Digest :=
   digestAt cache (leanXmss.Security.tweakableHashInput parameter domain payload)
 
-def encodingInput (parameter : PublicParameter) (leafIndex : LeafIndex)
+def encodingInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (input : Message × Randomness) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (.encoding leafIndex)
-    (Concrete.encodingPayload input.1 input.2)
+  Concrete.encodingHashInput parameter root leafIndex input.1 input.2
 
 def chainInput (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex)
     (position : ChainStep) (value : Digest) : HashInput :=
@@ -53,9 +54,9 @@ def merkleInput (parameter : PublicParameter) (level : MerkleLevel)
   leanXmss.Security.tweakableHashInput parameter (.merkle level node)
     (Concrete.nodePayload left right)
 
-def encodingHash (cache : QueryCache HashSpec) (parameter : PublicParameter)
+def encodingHash (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest)
     (leafIndex : LeafIndex) (input : Message × Randomness) : Digest :=
-  digestAt cache (encodingInput parameter leafIndex input)
+  digestAt cache (encodingInput parameter root leafIndex input)
 
 def chainStep (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (leafIndex : LeafIndex) (chain : ChainIndex) (position : Nat) (value : Digest) : Digest :=

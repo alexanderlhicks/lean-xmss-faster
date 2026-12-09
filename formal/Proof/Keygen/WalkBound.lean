@@ -295,15 +295,14 @@ theorem Concrete.leafAt_queryBound_zero_merkleAddress
     (Concrete.leafPayload endpoints) (by simp)
 
 theorem Concrete.encodingHash_queryBound_zero_at_other_input
-    (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) (target : HashInput)
-    (hne : Concrete.CacheView.encodingInput parameter leafIndex (message, randomness) ≠
+    (hne : Concrete.CacheView.encodingInput parameter root leafIndex (message, randomness) ≠
       target) :
-    (Concrete.encodingHash parameter leafIndex message randomness :
+    (Concrete.encodingHash parameter root leafIndex message randomness :
       OracleComp HashSpec Digest).IsQueryBoundP (· = target) 0 := by
-  simp [Concrete.encodingHash, Concrete.tweakableHash, Concrete.oracleHash,
-    show ¬tweakableHashInput parameter (.encoding leafIndex)
-      (Concrete.encodingPayload message randomness) = target by
+  simp [Concrete.encodingHash, Concrete.oracleHash,
+    show ¬Concrete.encodingHashInput parameter root leafIndex message randomness = target by
         simpa only [Concrete.CacheView.encodingInput] using hne]
 
 end leanXmss.Security

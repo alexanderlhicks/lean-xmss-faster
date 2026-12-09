@@ -32,7 +32,7 @@ theorem chunks_flatMap_encDigest {n : ℕ} (f : Fin n → Digest) :
   toChunks_flatMap N (by decide) encDigest encDigest_length _
 
 theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).length = SIG := by
-  simp only [encSignature, List.length_append, le_length, encDigest_length,
+  simp only [encSignature, List.length_append, le_length, encRandomizer_length,
     flatMap_encDigest_length]
   rfl
 
@@ -41,37 +41,32 @@ theorem take_encSignature (sig : Generic.Signature) : (encSignature sig).take 4 
   exact List.take_left' (le_length _ _)
 
 theorem drop_encSignature (sig : Generic.Signature) :
-    (encSignature sig).drop 4 = encDigest sig.randomizer ++
+    (encSignature sig).drop 4 = encRandomizer sig.randomizer ++
       ((List.ofFn sig.chainValues).flatMap encDigest ++
         (List.ofFn sig.authenticationPath).flatMap encDigest) := by
   simp only [encSignature, List.append_assoc]
   exact List.drop_left' (le_length _ _)
 
 theorem randomizer_encSignature (sig : Generic.Signature) :
-    ((encSignature sig).drop 4).take N = encDigest sig.randomizer := by
+    ((encSignature sig).drop 4).take N = encRandomizer sig.randomizer := by
   rw [drop_encSignature]
-  exact List.take_left' (encDigest_length _)
+  exact List.take_left' (encRandomizer_length _)
 
 theorem values_encSignature (sig : Generic.Signature) :
     ((encSignature sig).drop (4 + N)).take (V * N) = (List.ofFn sig.chainValues).flatMap encDigest := by
-  rw [← List.drop_drop, drop_encSignature, List.drop_left' (encDigest_length _)]
+  rw [← List.drop_drop, drop_encSignature, List.drop_left' (encRandomizer_length _)]
   exact List.take_left' (flatMap_encDigest_length _)
 
 theorem path_encSignature (sig : Generic.Signature) :
     (encSignature sig).drop (4 + N + V * N) = (List.ofFn sig.authenticationPath).flatMap encDigest := by
-  rw [← List.drop_drop, ← List.drop_drop, drop_encSignature, List.drop_left' (encDigest_length _)]
+  rw [← List.drop_drop, ← List.drop_drop, drop_encSignature,
+    List.drop_left' (encRandomizer_length _)]
   exact List.drop_left' (flatMap_encDigest_length _)
 
 theorem ofLe_take_encSignature (sig : Generic.Signature) :
     ofLe ((encSignature sig).take 4) = sig.leafIndex.val := by
   rw [take_encSignature, ofLe_le, Nat.mod_eq_of_lt]
   exact sig.leafIndex.isLt.trans_le (by decide)
-
-/-- A list on `Fin n` as a list on `0 … n - 1`. -/
-theorem ofFn_map_eq_range {α β : Type} {n : ℕ} (f : Fin n → α) (g : α → β) (d : α) :
-    (List.ofFn f).map g = (List.range n).map fun i ↦ g (if h : i < n then f ⟨i, h⟩ else d) := by
-  rw [List.map_ofFn]
-  exact (map_range_eq_ofFn _ _ fun i ↦ by simp [i.isLt]).symm
 
 /-! ## Verification -/
 
@@ -81,28 +76,26 @@ theorem encDigest_beq (a b : Digest) : (encDigest a == encDigest b) = decide (a 
 
 theorem runFixed_ends (P : Digest) (key : LeafIndex) (d : Digest) (cv : ChainIndex → Digest) :
     runFixed σ (((List.ofFn cv).map encDigest).zipIdx.mapM fun (value, i) ↦
-        chain (encDigest P) key.val i value ((digits (encDigest d)).getD i 0) (W - 1)) =
+        chain (encDigest P) key.val i value ((digitList d).getD i 0) (W - 1)) =
       (List.ofFn fun ci ↦ recoverChain (m := Id) (idπ σ) P key ci (digestDigits d ci) (cv ci)).map
         encDigest := by
-  rw [ofFn_map_eq_range cv encDigest 0, zipIdx_map_range, runFixed_mapM, List.map_map, List.map_ofFn]
-  refine map_range_eq_ofFn (n := chainCount) _ _ fun ci ↦ ?_
-  have hd := (digestDigits d ci : WinternitzDigit).isLt
-  simp only [Function.comp_apply, ci.isLt, ↓reduceDIte]
-  rw [getD_digits_encDigest,
-    runFixed_chain' σ P key ci _ _ _ (chainLength - 1 - (digestDigits d ci : WinternitzDigit).val)
-      (by show 3 = _ + (3 - _); have : (digestDigits d ci : WinternitzDigit).val < 4 := hd; omega)
-      (by decide)]
-  rfl
+  have hd : ∀ ci : ChainIndex, (digestDigits d ci : WinternitzDigit).val ≤ 3 := fun ci ↦ by
+    have : (digestDigits d ci : WinternitzDigit).val < 4 := (digestDigits d ci).isLt
+    omega
+  exact runFixed_walks σ P key cv (fun i ↦ (digitList d).getD i 0) (fun _ ↦ W - 1)
+    (fun ci ↦ chainLength - 1 - (digestDigits d ci : WinternitzDigit).val)
+    (fun ci ↦ by rw [getD_digitList]; show 3 = _ + (3 - _); have := hd ci; omega)
+    (fun _ ↦ le_rfl)
 
 theorem runFixed_leaf (P : Digest) (key : LeafIndex) (f : ChainIndex → Digest) :
-    runFixed σ (leaf (encDigest P) key.val ((List.ofFn f).map encDigest)) =
+    runFixed σ (th (encDigest P) (adrs WOTS_PK key.val) ((List.ofFn f).map encDigest).flatten) =
       encDigest (leafHash (idπ σ) P key f) := by
-  rw [leaf, adrs_eq LEAF 0 0 key.val (by decide) (by decide), flatMap_pad_encDigest, runFixed_th_enc]
+  rw [adrs_eq, flatten_map_encDigest, runFixed_th_enc]
   rfl
 
 theorem runFixed_climb_path (P : Digest) (key : LeafIndex) (path : Fin logLifetime → Digest)
     (v : Digest) :
-    runFixed σ (climb (encDigest P) (encDigest v) key.val ((List.ofFn path).map encDigest)) =
+    runFixed σ (climb (treeNode (encDigest P)) (encDigest v) key.val ((List.ofFn path).map encDigest)) =
       encDigest (treeFold (m := Id) (idπ σ) P key path logLifetime v) := by
   rw [ofFn_map_eq_range path encDigest 0]
   exact runFixed_climb σ P key.val _ v logLifetime
@@ -121,18 +114,19 @@ theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Sign
   have hP : (encPublicKey pk).drop N = encDigest pk.parameter := List.drop_left' (encDigest_length _)
   rw [verify, ite_eq_right hcond]
   simp only [runFixed_bind, hroot, hP, ofLe_take_encSignature, randomizer_encSignature,
-    runFixed_digest, values_encSignature, chunks_flatMap_encDigest, path_encSignature]
+    values_encSignature, chunks_flatMap_encDigest, path_encSignature, wotsPkFromSig,
+    runFixed_digits]
   simp only [Verification.verify, otsLeaf, id_bind]
   unfold Codeword.decode
-  by_cases hv : Codeword.Valid (messageDigest (m := Id) (idπ σ) pk.parameter sig.leafIndex msg
+  by_cases hv : Codeword.Valid (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
     sig.randomizer)
-  · have hv' : ¬(digits (encDigest (messageDigest (m := Id) (idπ σ) pk.parameter sig.leafIndex msg
-        sig.randomizer))).sum ≠ T := fun h ↦ h ((valid_iff _).mpr hv)
+  · have hv' : ¬(digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
+        sig.randomizer)).sum ≠ T := fun h ↦ h ((valid_iff _).mpr hv)
     rw [ite_eq_right hv', ite_eq_left hv]
-    simp only [runFixed_bind, runFixed_pure, runFixed_ends, id_pure, sequenceFin_id]
+    simp only [runFixed_bind, runFixed_pure, runFixed_map, runFixed_ends, id_pure, sequenceFin_id]
     rw [runFixed_leaf, runFixed_climb_path, encDigest_beq]
-  · have hv' : (digits (encDigest (messageDigest (m := Id) (idπ σ) pk.parameter sig.leafIndex msg
-        sig.randomizer))).sum ≠ T := fun h ↦ hv ((valid_iff _).mp h)
+  · have hv' : (digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
+        sig.randomizer)).sum ≠ T := fun h ↦ hv ((valid_iff _).mp h)
     rw [ite_eq_left hv', ite_eq_right hv]
     simp
     rfl

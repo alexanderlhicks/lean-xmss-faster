@@ -24,20 +24,20 @@ open Partner
 local notation "N" => ((2 ^ digestBits : ℕ) : ℝ≥0∞)
 
 variable (publicKey : PublicKey) (secretKey : SecretKey) {cache0 : QueryCache HashSpec}
-  (hc0 : ∀ e y, cache0 (input secretKey.parameter e y) = none)
+  (hc0 : ∀ e y, cache0 (input secretKey.parameter secretKey.root e y) = none)
 
 section Initial
 
 include hc0
 
-theorem C_initial (e : LeafIndex) : C cache0 secretKey.parameter e = 0 := by
+theorem C_initial (e : LeafIndex) : C cache0 secretKey.parameter secretKey.root e = 0 := by
   unfold C
   rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   intro y _ h
   rw [hc0] at h
   exact Bool.false_ne_true h
 
-theorem V_initial (e : LeafIndex) : V cache0 secretKey.parameter e = 0 := by
+theorem V_initial (e : LeafIndex) : V cache0 secretKey.parameter secretKey.root e = 0 := by
   classical
   unfold V
   rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
@@ -45,7 +45,7 @@ theorem V_initial (e : LeafIndex) : V cache0 secretKey.parameter e = 0 := by
   rw [hc0] at ho
   cases ho
 
-theorem Φ_initial (e : LeafIndex) : Φ cache0 secretKey.parameter e = 0 := by
+theorem Φ_initial (e : LeafIndex) : Φ cache0 secretKey.parameter secretKey.root e = 0 := by
   unfold Φ
   refine Finset.sum_eq_zero fun y _ => ite_eq_right ?_
   rintro ⟨o, ho, -⟩
@@ -64,7 +64,7 @@ theorem f2_initial : f2 secretKey ((cache0, []), 0) = 0 := by
     rw [show frozen cache0 [] e = cache0 from rfl, V_initial secretKey hc0, Nat.cast_zero, zero_mul]
 
 theorem counts_initial :
-    nCount secretKey.parameter cache0 [] = 0 ∧ vCount secretKey.parameter cache0 [] = 0 :=
+    nCount secretKey.parameter secretKey.root cache0 [] = 0 ∧ vCount secretKey.parameter secretKey.root cache0 [] = 0 :=
   ⟨Finset.sum_eq_zero fun e _ => C_initial secretKey hc0 e,
     Finset.sum_eq_zero fun e _ => V_initial secretKey hc0 e⟩
 
@@ -79,7 +79,7 @@ theorem inv_initial : Inv secretKey ((cache0, []), 0) := by
 
 end Initial
 
-theorem postPot_nil (cache : QueryCache HashSpec) : postPot secretKey.parameter [] cache = 0 := by
+theorem postPot_nil (cache : QueryCache HashSpec) : postPot secretKey.parameter secretKey.root [] cache = 0 := by
   unfold postPot
   rw [ite_eq_right]
   rintro ⟨-, e, entry, h, -⟩
@@ -87,11 +87,11 @@ theorem postPot_nil (cache : QueryCache HashSpec) : postPot secretKey.parameter 
 
 /-- The adversary's fresh encoding queries at unsigned leaf indices. -/
 noncomputable def openCost : (OracleWorld + SigningSpec).Domain → State → ℝ≥0∞ :=
-  onHash fun x s => openInd secretKey.parameter x s.1.1 s.1.2
+  onHash fun x s => openInd secretKey.parameter secretKey.root x s.1.1 s.1.2
 
 /-- The adversary's encoding queries at signed leaf indices. -/
 noncomputable def signedCost : (OracleWorld + SigningSpec).Domain → State → ℝ≥0∞ :=
-  onHash fun x s => signedInd secretKey.parameter x s.1.2
+  onHash fun x s => signedInd secretKey.parameter secretKey.root x s.1.2
 
 include hc0 in
 /-- **Before signing.** -/
@@ -122,7 +122,7 @@ theorem preBad_le {α : Type _} (Q : ℕ) (hQ : Q ≤ 2 ^ 143) (computation : Or
     rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
     refine tsum_le_tsum fun r => ?_
     rw [mul_left_comm, mul_left_comm (landing ^ 2)]
-    exact mul_le_mul' le_rfl (landing_mul_hvSum_le Q (k := r.2.2) secretKey.parameter r.2.1.1 r.2.1.2)
+    exact mul_le_mul' le_rfl (landing_mul_hvSum_le Q (k := r.2.2) secretKey.parameter secretKey.root r.2.1.1 r.2.1.2)
   have h3 : expectedFinal I (f3 secretKey Q) computation s0 ≤
       ENNReal.ofReal (momentA pReal Q) * expectedSimulatedCost I (openCost secretKey) computation s0 := by
     refine (expectedFinal_le I (inv_step publicKey secretKey) (f3 secretKey Q) (cost3 secretKey Q)
@@ -146,23 +146,23 @@ theorem preBad_le {α : Type _} (Q : ℕ) (hQ : Q ≤ 2 ^ 143) (computation : Or
 probability `2^-144`. -/
 theorem postPot_final_le {β : Type _} (trace : SigningCacheTrace) (computation : OracleComp OracleWorld β)
     (cache : QueryCache HashSpec) :
-    ∑' y, Pr{let x ← (simulateQ romImpl computation).run cache}[x = y] * (N * N * postPot secretKey.parameter trace y.2) ≤
-      N * N * postPot secretKey.parameter trace cache +
+    ∑' y, Pr{let x ← (simulateQ romImpl computation).run cache}[x = y] * (N * N * postPot secretKey.parameter secretKey.root trace y.2) ≤
+      N * N * postPot secretKey.parameter secretKey.root trace cache +
         N * expectedSimulatedQueryCount romImpl
-          (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter) computation cache := by
+          (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter secretKey.root) computation cache := by
   refine (expectedFinal_le romImpl (Inv := fun _ => True) (fun _ _ _ _ _ => trivial)
-    (fun c => N * N * postPot secretKey.parameter trace c)
-    (fun w _ => N * worldSigned secretKey.parameter trace w) (fun w c _ => ?_) computation cache trivial).trans ?_
-  · calc _ = N * N * ∑' r, Pr{let x ← (romImpl w).run c}[x = r] * postPot secretKey.parameter trace r.2 := by
+    (fun c => N * N * postPot secretKey.parameter secretKey.root trace c)
+    (fun w _ => N * worldSigned secretKey.parameter secretKey.root trace w) (fun w c _ => ?_) computation cache trivial).trans ?_
+  · calc _ = N * N * ∑' r, Pr{let x ← (romImpl w).run c}[x = r] * postPot secretKey.parameter secretKey.root trace r.2 := by
           rw [← ENNReal.tsum_mul_left]
           exact tsum_congr fun r => mul_left_comm _ _ _
-      _ ≤ N * N * (postPot secretKey.parameter trace c + worldSigned secretKey.parameter trace w * N⁻¹) :=
-          mul_le_mul' le_rfl (postPot_romImpl _ _ _ _)
+      _ ≤ N * N * (postPot secretKey.parameter secretKey.root trace c + worldSigned secretKey.parameter secretKey.root trace w * N⁻¹) :=
+          mul_le_mul' le_rfl (postPot_romImpl _ _ _ _ _)
       _ = _ := by rw [mul_add, N_mul_N_mul_inv]
   · refine add_le_add le_rfl ?_
     rw [expectedSimulatedCost_const_mul, ← expectedSimulatedCost_indicator]
     exact mul_le_mul' le_rfl (expectedSimulatedCost_mono romImpl
-      (fun w _ => worldSigned_le secretKey.parameter trace w) computation cache)
+      (fun w _ => worldSigned_le secretKey.parameter secretKey.root trace w) computation cache)
 
 theorem momentA_le_N {Q : ℕ} (hQ : Q < 2 ^ 143) : ENNReal.ofReal (momentA pReal Q) ≤ N := by
   have hd : digestBits = 144 := rfl
@@ -182,7 +182,7 @@ theorem momentA_le_N {Q : ℕ} (hQ : Q < 2 ^ 143) : ENNReal.ofReal (momentA pRea
 
 theorem openCost_add_signedCost_le (input : (OracleWorld + SigningSpec).Domain) (s : State) :
     openCost secretKey input s + signedCost secretKey input s ≤
-      if IsAdvEncoding secretKey.parameter input then 1 else 0 := by
+      if IsAdvEncoding secretKey.parameter secretKey.root input then 1 else 0 := by
   rcases input with (n | x) | request
   · rw [openCost, signedCost, onHash_unif, onHash_unif, add_zero]; exact zero_le
   · rw [openCost, signedCost, onHash_hash, onHash_hash]
@@ -191,11 +191,11 @@ theorem openCost_add_signedCost_le (input : (OracleWorld + SigningSpec).Domain) 
     · exact le_rfl
     · exfalso
       obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hd
-      have h := encodingInputLeafIndex?_encodingInput secretKey.parameter p.1 p.2
-      have h' : encodingInputLeafIndex? secretKey.parameter x = some p.1 := by
-        rw [dec_eq_some secretKey.parameter hp]; exact h
+      have h := encodingInputLeafIndex?_encodingInput secretKey.parameter secretKey.root p.1 p.2
+      have h' : encodingInputLeafIndex? secretKey.parameter secretKey.root x = some p.1 := by
+        rw [dec_eq_some secretKey.parameter secretKey.root hp]; exact h
       apply henc
-      change (encodingInputLeafIndex? secretKey.parameter x).isSome
+      change (encodingInputLeafIndex? secretKey.parameter secretKey.root x).isSome
       rw [h']
       rfl
     · exact zero_le
@@ -209,23 +209,24 @@ theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 14
     (hover : expectedSimulatedCost (impl publicKey secretKey) (overBudget Q) computation ((cache0, []), 0) = 0) :
     N * N * Pr{let y ← ((simulateQ (impl publicKey secretKey) computation).run ((cache0, []), 0) >>= fun r =>
         (fun v => (r, v)) <$> (simulateQ romImpl (cont r.1)).run r.2.1.1)}[y.1.2.1.2.leafIndices.Nodup ∧
-        (PreBad secretKey y.1.2.1.2 ∨ PostBad secretKey.parameter y.1.2.1.2 y.2.2)] ≤
+        (PreBad secretKey y.1.2.1.2 ∨ PostBad secretKey.parameter secretKey.root y.1.2.1.2 y.2.2)] ≤
       N * (expectedSimulatedCost (impl publicKey secretKey)
-          (fun input _ => if IsAdvEncoding secretKey.parameter input then 1 else 0) computation ((cache0, []), 0) +
+          (fun input _ => if IsAdvEncoding secretKey.parameter secretKey.root input then 1 else 0) computation ((cache0, []), 0) +
         ∑' y, Pr{let x ← ((simulateQ romImpl (simulateQ (cappedSourceUnloggedMappedAdversaryImpl publicKey
           secretKey) computation)).run cache0)}[x = y] *
-          expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter)
+          expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter secretKey.root)
             (cont y.1) y.2) := by
   classical
   set s0 : State := ((cache0, []), 0)
   set I := impl publicKey secretKey
   set run := (simulateQ I computation).run s0
   set P := secretKey.parameter
+  set Rt := secretKey.root
   set Ecount := fun (r : α × State) =>
-    expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery P) (cont r.1) r.2.1.1
+    expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery P Rt) (cont r.1) r.2.1.1
   -- the event against the two potentials
   have hsplit : N * N * Pr{let y ← run >>= fun r => (fun v => (r, v)) <$> (simulateQ romImpl (cont r.1)).run r.2.1.1}[y.1.2.1.2.leafIndices.Nodup ∧
-        (PreBad secretKey y.1.2.1.2 ∨ PostBad P y.1.2.1.2 y.2.2)] ≤
+        (PreBad secretKey y.1.2.1.2 ∨ PostBad P Rt y.1.2.1.2 y.2.2)] ≤
       ∑' r, Pr{let x ← run}[x = r] * (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0) +
         (f4 secretKey r.2 + N * Ecount r)) := by
     rw [OracleComp.prEvent_bind_eq_tsum, ← ENNReal.tsum_mul_left]
@@ -234,13 +235,13 @@ theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 14
     refine mul_le_mul' le_rfl ?_
     rw [prEvent_map, OracleComp.prEvent_eq_tsum_ite, ← ENNReal.tsum_mul_left]
     calc ∑' v, N * N * (if (fun y : (α × State) × (β × QueryCache HashSpec) => y.1.2.1.2.leafIndices.Nodup ∧
-            (PreBad secretKey y.1.2.1.2 ∨ PostBad P y.1.2.1.2 y.2.2)) ((fun v => (r, v)) v) then
+            (PreBad secretKey y.1.2.1.2 ∨ PostBad P Rt y.1.2.1.2 y.2.2)) ((fun v => (r, v)) v) then
             Pr{let x ← (simulateQ romImpl (cont r.1)).run r.2.1.1}[x = v] else 0) ≤
           ∑' v, Pr{let x ← (simulateQ romImpl (cont r.1)).run r.2.1.1}[x = v] *
-            (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0) + N * N * postPot P r.2.1.2 v.2) := by
+            (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0) + N * N * postPot P Rt r.2.1.2 v.2) := by
           refine tsum_le_tsum fun v => ?_
           dsimp only
-          by_cases h1 : r.2.1.2.leafIndices.Nodup ∧ (PreBad secretKey r.2.1.2 ∨ PostBad P r.2.1.2 v.2)
+          by_cases h1 : r.2.1.2.leafIndices.Nodup ∧ (PreBad secretKey r.2.1.2 ∨ PostBad P Rt r.2.1.2 v.2)
           · rw [ite_eq_left h1, mul_comm]
             refine mul_le_mul' le_rfl ?_
             by_cases h2 : PreBad secretKey r.2.1.2
@@ -251,11 +252,11 @@ theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 14
           · rw [ite_eq_right h1, mul_zero]; exact zero_le
       _ = (∑' v, Pr{let x ← (simulateQ romImpl (cont r.1)).run r.2.1.1}[x = v]) *
               (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0)) +
-            ∑' v, Pr{let x ← (simulateQ romImpl (cont r.1)).run r.2.1.1}[x = v] * (N * N * postPot P r.2.1.2 v.2) := by
+            ∑' v, Pr{let x ← (simulateQ romImpl (cont r.1)).run r.2.1.1}[x = v] * (N * N * postPot P Rt r.2.1.2 v.2) := by
           simp_rw [mul_add]
           rw [tsum_add, ENNReal.tsum_mul_right]
       _ ≤ 1 * (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0)) +
-            (N * N * postPot P r.2.1.2 r.2.1.1 + N * Ecount r) :=
+            (N * N * postPot P Rt r.2.1.2 r.2.1.1 + N * Ecount r) :=
           add_le_add (mul_le_mul' (OracleComp.tsum_prEvent_le_one _) le_rfl)
             (postPot_final_le secretKey r.2.1.2 (cont r.1) r.2.1.1)
       _ = _ := by rw [one_mul]; rfl
@@ -268,13 +269,13 @@ theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 14
     rfl
   have hadv : expectedSimulatedCost I (openCost secretKey) computation s0 +
       expectedSimulatedCost I (signedCost secretKey) computation s0 ≤
-      expectedSimulatedCost I (fun input _ => if IsAdvEncoding P input then 1 else 0) computation s0 := by
+      expectedSimulatedCost I (fun input _ => if IsAdvEncoding P Rt input then 1 else 0) computation s0 := by
     rw [← expectedSimulatedCost_add]
     exact expectedSimulatedCost_mono I (openCost_add_signedCost_le secretKey) computation s0
   have hcont : ∑' r, Pr{let x ← run}[x = r] * Ecount r =
       ∑' y, Pr{let x ← ((simulateQ romImpl (simulateQ (cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey)
         computation)).run cache0)}[x = y] *
-        expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery P) (cont y.1) y.2 := by
+        expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery P Rt) (cont y.1) y.2 := by
     rw [← impl_run_proj, OracleComp.tsum_prEvent_map_mul]
   refine hsplit.trans ?_
   calc ∑' r, Pr{let x ← run}[x = r] * (N * N * (if PreBad secretKey r.2.1.2 then 1 else 0) +

@@ -12,9 +12,8 @@ section
 
 `KeygenAddressedHashInput parameter` holds the inputs at some hash address of the public parameter.
 Honest key generation queries no other input (`Concrete.honestKeygen_queryBound_zero_unaddressed`),
-so key generation's cache holds none of them (`Concrete.keygen_cache_none_unaddressed`), nor any
-input at an encoding address (`Concrete.keygen_cache_none_at_encodingAddress`);
-`Proof/Causal/Stream.lean` uses both.
+so key generation's cache holds none of them (`Concrete.keygen_cache_none_unaddressed`);
+`Proof/Causal/Stream.lean` uses it.
 -/
 
 open OracleComp OracleSpec
@@ -34,11 +33,11 @@ theorem Concrete.honestKeygen_queryBound_zero_unaddressed
     (Concrete.honestKeygen parameter secret :
       OracleComp HashSpec _).IsQueryBoundP
         (fun input => ¬ KeygenAddressedHashInput parameter input) 0 :=
-  have haddressed (domain : HashDomain) (payload : HashInput) :
+  have haddressed (domain : HashDomain) (payload : HashInput) (hpayload : payload.length ≠ 82) :
       ¬ ¬ KeygenAddressedHashInput parameter (tweakableHashInput parameter domain payload) :=
-    fun h => h ⟨domain, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 rfl⟩
+    fun h => h ⟨domain, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, hpayload⟩⟩
   Concrete.honestKeygen_queryBound_zero parameter _
-    (fun domain payload _ => haddressed domain payload) secret
+    (fun domain payload hpayload => haddressed domain payload hpayload) secret
 
 theorem Concrete.keygen_cache_none_unaddressed
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -54,27 +53,6 @@ theorem Concrete.keygen_cache_none_unaddressed
     (Concrete.honestKeygen parameter secret :
       OracleComp HashSpec _) input ∅ keyResult.2 root
   · apply (Concrete.honestKeygen_queryBound_zero_unaddressed parameter secret).of_imp
-    intro candidate heq
-    subst candidate
-    exact hinput
-  · simp
-  · exact hroot
-
-theorem Concrete.keygen_cache_none_at_encodingAddress
-    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
-    (hmem : keyResult ∈ support
-      ((simulateQ romImpl Concrete.keygen).run ∅))
-    (leafIndex : LeafIndex) (input : HashInput)
-    (hinput : AtHashAddress keyResult.1.2.parameter (.encoding leafIndex) input) :
-    keyResult.2 input = none := by
-  obtain ⟨parameter, secret, root, hkey, hroot⟩ :=
-    Concrete.keygen_support_rootTree keyResult hmem
-  rw [hkey] at hinput
-  apply Concrete.CacheReplay.cache_none_of_zero_query_bound
-    (Concrete.honestKeygen parameter secret :
-      OracleComp HashSpec _) input ∅ keyResult.2 root
-  · apply (Concrete.honestKeygen_queryBound_zero_encodingAddress parameter secret
-      leafIndex).of_imp
     intro candidate heq
     subst candidate
     exact hinput

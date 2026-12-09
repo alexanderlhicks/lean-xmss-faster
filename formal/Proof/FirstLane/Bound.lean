@@ -510,12 +510,12 @@ theorem relTriple_sourceExact_firstLane_verifier_action
             firstLaneResult.1.2 (trace ++ firstLaneResult.2) ∧
           FirstLaneOracleSimulation.hazardCount
               (trace ++ firstLaneResult.2) ≤
-            used + firstLaneHazardCost right.1.1.secretKey.parameter input) ∨
+            used + firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input) ∨
         (FirstLaneOracleSimulation.CombinedHit right.1.2
             (trace ++ firstLaneResult.2) ∧
           FirstLaneOracleSimulation.hazardCount
               (trace ++ firstLaneResult.2) ≤
-            used + firstLaneHazardCost right.1.1.secretKey.parameter input)) := by
+            used + firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input)) := by
   let highState := globalStateOfFirstLane firstLaneState trace
   have hsourceHigh : GlobalSigningMonitoredTracedStateRelation left right.1
       (sourceExactSigningProjection leftState) highState := hstate.1
@@ -533,22 +533,22 @@ theorem relTriple_sourceExact_firstLane_verifier_action
   obtain ⟨highResult, hsourceResult, hhighResult⟩ := hglued
   obtain ⟨hprojection, hhighSupport, hfirstLaneSupport⟩ := hhighResult
   have hfragmentCount : FirstLaneOracleSimulation.hazardCount
-      firstLaneResult.2 ≤ firstLaneHazardCost right.1.1.secretKey.parameter input := by
+      firstLaneResult.2 ≤ firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input := by
     apply FirstLaneOracleSimulation.simulate_eagerTrace_support_hazardCount_le
       right.1.2
       ((globalFirstLaneExactTracedVerifierImpl right.1.1 right.2 input).run
         (GlobalHighDirectTracedState.mk highState.1.causal highState.2))
-      (firstLaneHazardCost right.1.1.secretKey.parameter input) _ firstLaneResult hfirstLaneSupport
+      (firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input) _ firstLaneResult hfirstLaneSupport
     change ((globalFirstLaneExactTracedVerifierImpl right.1.1 right.2 input
       ).run (GlobalHighDirectTracedState.mk highState.1.causal
         highState.2)).IsQueryBoundP
-        FirstLaneOracleSimulation.IsHazardQuery (firstLaneHazardCost right.1.1.secretKey.parameter input)
+        FirstLaneOracleSimulation.IsHazardQuery (firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input)
     exact globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input right.1.1
       right.2 input
         (GlobalHighDirectTracedState.mk highState.1.causal highState.2)
   have htotalCount : FirstLaneOracleSimulation.hazardCount
       (trace ++ firstLaneResult.2) ≤
-        used + firstLaneHazardCost right.1.1.secretKey.parameter input := by
+        used + firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root input := by
     rw [FirstLaneOracleSimulation.hazardCount_append]
     omega
   have hfragmentValid :=
@@ -607,7 +607,7 @@ theorem relTriple_sourceExact_firstLane_verifier_boundedHit {α : Type _}
     (computation : OracleComp OracleWorld α)
     (leftState : SourceExactTracedState)
     (hbound : IsQueryBoundP computation
-      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) fuel)
+      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter right.1.1.secretKey.root)) fuel)
     (firstLaneState : GlobalHighDirectTracedState)
     (trace : FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
     (hstate : SourceFirstLaneExactGoodStateRelation left right.1 leftState
@@ -638,11 +638,11 @@ theorem relTriple_sourceExact_firstLane_verifier_boundedHit {α : Type _}
   have hgeneric := relTriple_simulateQ_bind_bounded_firstLane right.1.2
     sourceExactTracedVerifierImpl
     (globalFirstLaneExactTracedVerifierImpl right.1.1 right.2)
-    leftFinish rightFinish (firstLaneHazardCost right.1.1.secretKey.parameter)
+    leftFinish rightFinish (firstLaneHazardCost right.1.1.secretKey.parameter right.1.1.secretKey.root)
     (SourceFirstLaneExactGoodStateRelation left right.1)
     (fun _state _spent => True)
     (fun rest remaining _state => IsQueryBoundP rest
-      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) remaining)
+      (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter right.1.1.secretKey.root)) remaining)
     (by
       intro input next remaining state result hrest _hresult
       rw [isQueryBoundP_query_bind_iff] at hrest
@@ -651,7 +651,7 @@ theorem relTriple_sourceExact_firstLane_verifier_boundedHit {α : Type _}
       rcases input with n | hashInput
       · simp only [OnHash, firstLaneHazardCost] at hcan h ⊢
         simpa using h
-      · by_cases hhazard : FirstLaneHazardInput right.1.1.secretKey.parameter hashInput
+      · by_cases hhazard : FirstLaneHazardInput right.1.1.secretKey.parameter right.1.1.secretKey.root hashInput
         · have hpos : 0 < remaining := hcan.resolve_left (not_not.mpr hhazard)
           simp only [OnHash, firstLaneHazardCost, hhazard, ite_true] at h ⊢
           exact ⟨hpos, h⟩
@@ -742,6 +742,9 @@ theorem SourceFirstLaneExactGoodStateRelation.appendVerification
       leftSecret right.1.1.secretKey
       (by simpa [leftSecret, Concrete.materializePrecomputation,
         Concrete.precomputedSecretKey] using hparameter.symm)
+      (by simpa [leftSecret, Concrete.materializePrecomputation,
+        Concrete.precomputedSecretKey] using
+          (programmedGlobal_secretKey_root_eq left right hrel hleftSupport hrightSupport).symm)
       forgery leftInitial.1.1.1 highInitial.1.causal.cache
         leftFinal.1.1.1 highFinal.1.causal.cache
       (by simpa [leftSecret, Concrete.materializePrecomputation,

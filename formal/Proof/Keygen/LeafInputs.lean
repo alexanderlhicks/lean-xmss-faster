@@ -343,7 +343,7 @@ theorem verify_true_leaf_query_cached_in_largerCache
     (hle : resultCache ≤ largerCache) :
     ∃ encoding output,
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash largerCache publicKey.parameter leafIndex
+        (Concrete.CacheView.encodingHash largerCache publicKey.parameter publicKey.root leafIndex
           (message, signature.randomness)) = some encoding ∧
       largerCache (Concrete.CacheView.leafInput publicKey.parameter leafIndex
         (leanXmss.Security.recoveredEndpoints
@@ -390,7 +390,7 @@ theorem verify_true_leaf_query_cached_in_largerCache
             digestCache (endpoints, endpointsCache) hendpoints
         exact hrecoverLe.trans hendpointsLe
       have hdigestEval := eval_answerFn_largerCache_eq_of_mem_support
-        (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+        (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
           OracleComp HashSpec Digest) initialCache digestCache largerCache digest hdigest
           hdigestCacheLe
       rw [eval_encodingHash] at hdigestEval

@@ -21,17 +21,17 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXmss.Security.CappedEncodingMonitor
 
-def IsEncodingHashQuery (parameter : PublicParameter) :
+def IsEncodingHashQuery (parameter : PublicParameter) (root : Digest) :
     OracleWorld.Domain → Prop
-  | .inr input => (encodingInputLeafIndex? parameter input).isSome
+  | .inr input => (encodingInputLeafIndex? parameter root input).isSome
   | _ => False
 
-theorem IsEncodingHashQuery_inr (parameter : PublicParameter) (input : HashInput) :
-    IsEncodingHashQuery parameter (.inr input) =
-      (encodingInputLeafIndex? parameter input).isSome := rfl
+theorem IsEncodingHashQuery_inr (parameter : PublicParameter) (root : Digest) (input : HashInput) :
+    IsEncodingHashQuery parameter root (.inr input) =
+      (encodingInputLeafIndex? parameter root input).isSome := rfl
 
-noncomputable instance (parameter : PublicParameter) :
-    DecidablePred (IsEncodingHashQuery parameter) :=
+noncomputable instance (parameter : PublicParameter) (root : Digest) :
+    DecidablePred (IsEncodingHashQuery parameter root) :=
   Classical.decPred _
 
 theorem cappedUnloggedMappedAdversaryImpl_eq_source_compose

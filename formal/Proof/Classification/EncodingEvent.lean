@@ -32,13 +32,13 @@ theorem winning_encoding_event_has_signed_collision
     ∃ request signature signedOutput forgedOutput,
       SigningTranscript.Returned outcome.signingLog request signature ∧
       request.leafIndex = outcome.forgery.leafIndex ∧
-      Concrete.CacheView.encodingInput outcome.secretKey.parameter request.leafIndex
+      Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (request.message, signature.randomness) ≠
-        Concrete.CacheView.encodingInput outcome.secretKey.parameter request.leafIndex
+        Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness) ∧
-      cache (Concrete.CacheView.encodingInput outcome.secretKey.parameter request.leafIndex
+      cache (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some signedOutput ∧
-      cache (Concrete.CacheView.encodingInput outcome.secretKey.parameter request.leafIndex
+      cache (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness)) =
         some forgedOutput ∧
       truncateHash signedOutput = truncateHash forgedOutput := by
@@ -49,23 +49,23 @@ theorem winning_encoding_event_has_signed_collision
       hforgedDecode, hreturned, hleafIndex, hencoding⟩ := hsame
     change (request.message, signature.randomness) ≠
         (outcome.forgery.message, outcome.forgery.signature.randomness) ∧
-      Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+      Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (request.message, signature.randomness) =
-        Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+        Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           (outcome.forgery.message, outcome.forgery.signature.randomness) at hencoding
     obtain ⟨signedOutput, hsignedCached⟩ :=
       Concrete.CacheView.encodingInput_cached_of_decode_some cache
-        outcome.secretKey.parameter request.leafIndex request.message signature.randomness
+        outcome.secretKey.parameter outcome.secretKey.root request.leafIndex request.message signature.randomness
         signedEncoding hsignedDecode
     obtain ⟨forgedOutput, hforgedCached⟩ :=
       Concrete.CacheView.encodingInput_cached_of_decode_some cache
-        outcome.secretKey.parameter request.leafIndex outcome.forgery.message
+        outcome.secretKey.parameter outcome.secretKey.root request.leafIndex outcome.forgery.message
         outcome.forgery.signature.randomness forgedEncoding hforgedDecode
     refine ⟨request, signature, signedOutput, forgedOutput, hreturned, hleafIndex, ?_,
       hsignedCached, hforgedCached, ?_⟩
     · intro hinput
       exact hencoding.1
-        (Concrete.CacheView.encodingInput_injective outcome.secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingInput_injective outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
           hinput)
     · rw [Concrete.CacheView.encodingHash,
         Concrete.CacheView.digestAt_eq_of_cache_eq_some hsignedCached,
@@ -103,7 +103,7 @@ theorem winning_encoding_event_trace_temporal_decomposition
   have houtput : localSignedOutput = signedOutput :=
     Option.some.inj (hlocalFinal.symm.trans hsigned)
   subst localSignedOutput
-  let forgedInput := Concrete.CacheView.encodingInput outcome.secretKey.parameter
+  let forgedInput := Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root
     outcome.forgery.leafIndex
       (outcome.forgery.message, outcome.forgery.signature.randomness)
   have hforgedFinal : cache forgedInput = some forgedOutput := by
@@ -111,7 +111,7 @@ theorem winning_encoding_event_trace_temporal_decomposition
     rw [← hleafIndex]
     exact hforged
   have hdistinct :
-      Concrete.CacheView.encodingInput outcome.secretKey.parameter entry.request.leafIndex
+      Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness) ≠ forgedInput := by
     dsimp [forgedInput]
     rw [← hleafIndex]
@@ -137,7 +137,7 @@ theorem winning_encoding_event_trace_temporal_decomposition
         dsimp [forgedInput]
         rw [← hleafIndex]
         exact congrArg
-          (Concrete.CacheView.encodingInput outcome.secretKey.parameter
+          (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root
             entry.request.leafIndex) heq.symm
 
 /-- A winning encoding event is a cached selection with a colliding input, a fresh selection landing on an older digest, or a fresh selection hit by a later digest. -/
@@ -154,7 +154,7 @@ theorem winning_encoding_event_trace_monitor_decomposition
           (entry.FreshForgedEncodingCollision outcome.secretKey outcome.forgery cache ∧
             ∃ signature, entry.signature = some signature ∧
               entry.initialCache
-                (Concrete.CacheView.encodingInput outcome.secretKey.parameter
+                (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root
                   entry.request.leafIndex (entry.request.message, signature.randomness)) = none) := by
   obtain ⟨entry, hentry, hpreexisting | hfresh⟩ :=
     winning_encoding_event_trace_temporal_decomposition cache outcome trace
@@ -162,7 +162,7 @@ theorem winning_encoding_event_trace_monitor_decomposition
   · obtain ⟨signature, signedOutput, oldInput, oldOutput, hsignature,
       hsigned, hold, hne, hdigest⟩ := hpreexisting
     cases hinitial : entry.initialCache
-        (Concrete.CacheView.encodingInput outcome.secretKey.parameter entry.request.leafIndex
+        (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness)) with
     | none =>
         exact ⟨entry, hentry, Or.inr (Or.inl ⟨signature, signedOutput, oldInput, oldOutput,
@@ -176,7 +176,7 @@ theorem winning_encoding_event_trace_monitor_decomposition
   · obtain ⟨signature, signedOutput, forgedOutput, hsignature, hleafIndex, hforgedInitial,
       hsigned, hforged, hdistinct, hdigest⟩ := hfresh
     cases hinitial : entry.initialCache
-        (Concrete.CacheView.encodingInput outcome.secretKey.parameter entry.request.leafIndex
+        (Concrete.CacheView.encodingInput outcome.secretKey.parameter outcome.secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness)) with
     | none =>
         exact ⟨entry, hentry, Or.inr (Or.inr ⟨⟨signature, signedOutput, forgedOutput, hsignature,

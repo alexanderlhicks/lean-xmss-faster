@@ -32,22 +32,24 @@ variable {seed : MasterSeed} {d : Derivations}
   {cache : QueryCache HashSpec}
 
 theorem realPath (h : Prepared seed d result cache) (index : LeafIndex) :
-    Resolves cache (leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash d.parameter seed index :
-        OracleComp leanXmss.Generic.HashSpec (Fin leanXmss.Generic.logLifetime → leanXmss.HashSig.Digest))
-      (fun level => (modelSecretKey d result).treeValue level.castSucc (Concrete.authenticationPathNode index level)) := by
+    Resolves cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash
+        (m := OracleComp leanXmss.Generic.SchemeHashSpec) d.parameter seed index))
+      (fun level => (modelSecretKey d result).treeValue level.castSucc
+        (Concrete.authenticationPathNode index level)) := by
   unfold leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash
-  rw [sequenceFin_eq]
+  rw [tag_sequenceFin]
   refine Resolves.sequenceFin fun level => ?_
   have hlevel : level.val < 32 := level.isLt
   have hb : index.val / 2 ^ level.val < 2 ^ (32 - level.val) := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, show 32 - level.val + level.val = 32 by omega]
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add,
+      show 32 - level.val + level.val = 32 by omega]
     exact lt_of_lt_of_eq index.isLt (by norm_num [lifetime, treeHeight])
   exact h.realNode level.val (by omega) _ (xor_one_lt hb (by omega))
 
 theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex) (message : Message)
     (base : Randomness)
     (K : Option (leanXmss.HashSig.Randomizer × (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) →
-      OracleComp leanXmss.Generic.HashSpec (Option leanXmss.Generic.Signature))
+      OracleComp HashSpec (Option leanXmss.Generic.Signature))
     (hnone : K none = pure none)
     (hsome : ∀ (randomness : Randomness) (encoding : Encoding),
       Resolves cache (K (some (randomness, fun chain =>
@@ -55,19 +57,20 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
         (some (toRealSig index
           (Concrete.precomputedSignWithEncoding (modelSecretKey d result) index randomness encoding))))
     (attempts trial : Nat) :
-    Erases cache ((leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash d.parameter index seed
-        message base attempts trial : OracleComp leanXmss.Generic.HashSpec _) >>= K)
+    Erases cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash
+        (m := OracleComp leanXmss.Generic.SchemeHashSpec) d.parameter result.1 index seed message base
+          attempts trial) >>= K)
       (Option.map (toRealSig index) <$> (tableSignFrom base (modelSecretKey d result) index message
         attempts trial : OracleComp HashSpec (Option Signature))) := by
   induction attempts generalizing trial with
   | zero =>
-      simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom, pure_bind, hnone, map_pure,
-        Option.map_none]
+      simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom,
+        simulateQ_pure, pure_bind, hnone, map_pure, Option.map_none]
       exact .pure _
   | succ attempts ih =>
       rw [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom]
-      simp only [Concrete.precomputedSignAttempt, bind_assoc, map_bind]
-      rw [messageDigest_eq]
+      simp only [Concrete.precomputedSignAttempt, simulateQ_bind, bind_assoc, map_bind,
+        tag_messageDigest]
       refine (Erases.refl cache _).bind _ _ fun digest => ?_
       rw [decode_eq]
       cases hdec : TargetSum.decodeDigest digest with
@@ -75,33 +78,36 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
           simp only [pure_bind]
           exact ih (trial + 1)
       | some encoding =>
-          simp only [pure_bind, map_pure, bind_assoc]
+          simp only [pure_bind, map_pure, bind_assoc, simulateQ_bind, simulateQ_pure]
           apply erases_pure_of_resolves
           refine ((otsSecrets_resolves seed d index).mono h.prog_le).bind ?_
-          rw [sequenceFin_eq]
+          rw [tag_sequenceFin]
           refine (Resolves.sequenceFin (v := fun chain =>
             (modelSecretKey d result).chainValue index chain (encoding chain)) fun chain => ?_).bind ?_
-          · rw [chainWalk_eq]
+          · rw [tag_chainWalk]
             exact h.chain index chain (encoding chain)
           · exact hsome _ encoding
 
 /-- The real signer erases to the table signer, its signatures translated. -/
 theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (message : Message) :
-    Erases cache (leanXmss.Generic.KeyGenerationAndSigning.signWithHash ⟨seed, d.parameter⟩ index message :
-        OracleComp leanXmss.Generic.HashSpec (Option leanXmss.Generic.Signature))
+    Erases cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.signWithHash
+        (m := OracleComp leanXmss.Generic.SchemeHashSpec) ⟨seed, d.parameter, d.prf, result.1⟩ index
+          message))
       (Option.map (toRealSig index) <$> (tableSign d.rnd (modelSecretKey d result) index message :
         OracleComp HashSpec (Option Signature))) := by
   rw [leanXmss.Generic.KeyGenerationAndSigning.signWithHash]
-  simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignWithHash, leanXmss.Generic.Verification.thWithHash, bind_assoc,
-    pure_bind]
+  simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignWithHash,
+    leanXmss.Generic.KeyGenerationAndSigning.randomizerBaseWithHash, simulateQ_bind,
+    tag_oracleHash, bind_map_left, bind_assoc, pure_bind]
   unfold tableSign
-  have hR0 : cache (rndInput d.parameter seed ⟨index, message⟩) = some (d.rnd ⟨index, message⟩) :=
+  have hR0 : cache (rndInput d.parameter d.prf ⟨index, message⟩) = some (d.rnd ⟨index, message⟩) :=
     h.prog_le (progCache_rnd seed d ⟨index, message⟩)
-  change Erases cache (liftM (HashSpec.query (rndInput d.parameter seed ⟨index, message⟩)) >>= _) _
+  change Erases cache (liftM (HashSpec.query (rndInput d.parameter d.prf ⟨index, message⟩)) >>= _) _
   refine .skip _ _ hR0 _ _ ?_
   refine erases_otsSignFrom h index message _ _ ?_ ?_ signingAttemptLimit 0
   · rfl
   · intro randomness encoding
+    simp only [simulateQ_bind, simulateQ_pure]
     exact (h.realPath index).bind (.pure _)
 
 end Prepared

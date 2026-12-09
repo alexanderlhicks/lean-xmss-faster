@@ -12,26 +12,26 @@
  "signature_bytes": 1894,
  "calldata_bytes": 2116,
  "hash_calls": 103,
- "permutations": 120,
- "execution_gas": 16344,
+ "permutations": 112,
+ "execution_gas": 14512,
  "execution_gas_of_each_vector": [
-  16234,
-  16235,
-  16245,
-  16241
+  14449,
+  14440,
+  14425,
+  14410
  ],
  "execution_gas_sample": {
   "signatures": 1024,
-  "least": 16132,
-  "mean": 16241,
-  "largest": 16344
+  "least": 14295,
+  "mean": 14405,
+  "largest": 14512
  },
- "verifier_sha256": "26a1e3addcf3b8e8f667de16e852d3dbcbac26d54551cbcfba5538d6dbab8ffe",
- "test_sha256": "bd9bf86bc06ac0f2eb839f3cc6a9245c44ef72749f016f29a824958cf7901c2b",
+ "verifier_sha256": "697b4ba30b948353bc6291e3a50865d3a09016601ca3d084b1103fe986eaf4c4",
+ "test_sha256": "96c96f7979c52b6b8685a58826d8c059a5b064a7140fba206317eb7097d8f475",
  "calldata_zero_bytes_of_each_vector": [
-  159,
-  152,
-  153,
-  152
+  151,
+  157,
+  151,
+  151
  ]
 }

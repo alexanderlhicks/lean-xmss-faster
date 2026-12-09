@@ -27,11 +27,11 @@ def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
 noncomputable instance : DecidablePred IsAdvHash := Classical.decPred _
 
 /-- An encoding query of the adversary. -/
-def IsAdvEncoding (parameter : PublicParameter) : (OracleWorld + SigningSpec).Domain → Prop
-  | .inl input => CappedEncodingMonitor.IsEncodingHashQuery parameter input
+def IsAdvEncoding (parameter : PublicParameter) (root : Digest) : (OracleWorld + SigningSpec).Domain → Prop
+  | .inl input => CappedEncodingMonitor.IsEncodingHashQuery parameter root input
   | .inr _ => False
 
-noncomputable instance (parameter : PublicParameter) : DecidablePred (IsAdvEncoding parameter) :=
+noncomputable instance (parameter : PublicParameter) (root : Digest) : DecidablePred (IsAdvEncoding parameter root) :=
   Classical.decPred _
 
 abbrev State := (QueryCache HashSpec × SigningCacheTrace) × ℕ

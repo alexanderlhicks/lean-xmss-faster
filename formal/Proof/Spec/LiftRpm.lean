@@ -111,14 +111,19 @@ theorem runFixed_keccakHash (input : HashInput) :
   simp only [keccakHash, runFixed_map, runFixed_keccak256With]
   rfl
 
-theorem runFixed_th (P : PublicParameter) (fields : TweakFields) (payload : HashInput) :
+theorem runFixed_xofHash (input : HashInput) (read : XofRead) :
+    runFixed σ (xofHash queryPermutation input read) = xofHash (m := Id) (idπ σ) input read := by
+  simp only [xofHash, runFixed_map, runFixed_shake256With]
+  rfl
+
+theorem runFixed_th (P : PublicParameter) (fields : AddressFields) (payload : HashInput) :
     runFixed σ (Generic.th queryPermutation P fields payload) =
       Generic.th (m := Id) (idπ σ) P fields payload := by
   simp only [Generic.th, runFixed_bind, runFixed_pure, runFixed_keccakHash, id_bind, id_pure]
 
-theorem runFixed_schemeSeedOf (s : MasterSeed) :
-    runFixed σ (schemeSeedOf queryPermutation s) = schemeSeedOf (m := Id) (idπ σ) s :=
-  runFixed_keccakHash σ _
+theorem runFixed_deriveKeys (s : MasterSeed) :
+    runFixed σ (deriveKeys queryPermutation s) = deriveKeys (m := Id) (idπ σ) s := by
+  simp only [deriveKeys, runFixed_bind, runFixed_pure, runFixed_xofHash, id_bind, id_pure]
 
 theorem runFixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
     (start steps : ℕ) (value : Digest) :
@@ -132,11 +137,17 @@ theorem runFixed_recoverChain (P : PublicParameter) (key : LeafIndex) (i : Chain
       recoverChain (m := Id) (idπ σ) P key i digit value :=
   runFixed_chainWalk σ _ _ _ _ _ _
 
-theorem runFixed_otsLeaf (P : PublicParameter) (key : LeafIndex) (message : Message)
-    (R : Randomizer) (values : ChainIndex → Digest) :
-    runFixed σ (otsLeaf queryPermutation P key message R values) =
-      otsLeaf (m := Id) (idπ σ) P key message R values := by
-  simp only [otsLeaf, runFixed_bind, messageDigest, tweakableHash, runFixed_th, id_bind]
+theorem runFixed_messageDigest (P : PublicParameter) (root : Digest) (key : LeafIndex)
+    (message : Message) (R : Randomizer) :
+    runFixed σ (messageDigest queryPermutation P root key message R) =
+      messageDigest (m := Id) (idπ σ) P root key message R := by
+  simp only [messageDigest, runFixed_bind, runFixed_pure, runFixed_keccakHash, id_bind, id_pure]
+
+theorem runFixed_otsLeaf (P : PublicParameter) (root : Digest) (key : LeafIndex)
+    (message : Message) (R : Randomizer) (values : ChainIndex → Digest) :
+    runFixed σ (otsLeaf queryPermutation P root key message R values) =
+      otsLeaf (m := Id) (idπ σ) P root key message R values := by
+  simp only [otsLeaf, runFixed_bind, runFixed_messageDigest, id_bind]
   split
   · simp only [runFixed_bind, runFixed_pure, leafHash, tweakableHash, runFixed_th, id_pure]
     rw [runFixed_sequenceFin fun i ↦ runFixed_recoverChain σ _ _ _ _ _]
@@ -157,8 +168,8 @@ theorem runFixed_verify (pk : PublicKey) (message : Message) (signature : Generi
   · simp only [runFixed_pure, id_pure]
 
 theorem runFixed_otsSecrets (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
-    runFixed σ (otsSecrets queryPermutation P key seed) = otsSecrets (m := Id) (idπ σ) P key seed :=
-  runFixed_sequenceFin fun _ ↦ runFixed_th σ _ _ _
+    runFixed σ (otsSecrets queryPermutation P key seed) = otsSecrets (m := Id) (idπ σ) P key seed := by
+  simp only [otsSecrets, runFixed_bind, runFixed_pure, runFixed_xofHash, id_bind, id_pure]
 
 theorem runFixed_oneTimePublicKey (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     runFixed σ (oneTimePublicKey queryPermutation P key seed) =
@@ -166,24 +177,30 @@ theorem runFixed_oneTimePublicKey (P : PublicParameter) (key : LeafIndex) (seed 
   simp only [oneTimePublicKey, runFixed_bind, runFixed_otsSecrets, id_bind]
   exact runFixed_sequenceFin fun _ ↦ runFixed_chainWalk σ _ _ _ _ _ _
 
-theorem runFixed_otsSignFrom (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) (base : Randomizer) :
+theorem runFixed_otsSignFrom (P : PublicParameter) (root : Digest) (key : LeafIndex)
+    (seed : MasterSeed) (message : Message) (base : Randomizer) :
     ∀ attempts trial : ℕ,
-      runFixed σ (otsSignFrom queryPermutation P key seed message base attempts trial) =
-        otsSignFrom (m := Id) (idπ σ) P key seed message base attempts trial
+      runFixed σ (otsSignFrom queryPermutation P root key seed message base attempts trial) =
+        otsSignFrom (m := Id) (idπ σ) P root key seed message base attempts trial
   | 0, _ => by simp [otsSignFrom]; rfl
   | attempts + 1, trial => by
-    simp only [otsSignFrom, runFixed_bind, messageDigest, tweakableHash, runFixed_th, id_bind]
+    simp only [otsSignFrom, runFixed_bind, runFixed_messageDigest, id_bind]
     split
     · simp only [runFixed_bind, runFixed_pure, runFixed_otsSecrets, id_pure]
       rw [runFixed_sequenceFin fun _ ↦ runFixed_chainWalk σ _ _ _ _ _ _]
-    · exact runFixed_otsSignFrom P key seed message base attempts _
+    · exact runFixed_otsSignFrom P root key seed message base attempts _
 
-theorem runFixed_otsSign (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) :
-    runFixed σ (otsSign queryPermutation P key seed message) =
-      otsSign (m := Id) (idπ σ) P key seed message := by
-  simp only [otsSign, runFixed_bind, runFixed_th, runFixed_otsSignFrom, id_bind]
+theorem runFixed_randomizerBaseOf (prfKey : PrfKey) (P : PublicParameter) (message : Message)
+    (key : LeafIndex) :
+    runFixed σ (randomizerBaseOf queryPermutation prfKey P message key) =
+      randomizerBaseOf (m := Id) (idπ σ) prfKey P message key := by
+  simp only [randomizerBaseOf, runFixed_bind, runFixed_pure, runFixed_keccakHash, id_bind, id_pure]
+
+theorem runFixed_otsSign (P : PublicParameter) (prfKey : PrfKey) (root : Digest) (key : LeafIndex)
+    (seed : MasterSeed) (message : Message) :
+    runFixed σ (otsSign queryPermutation P prfKey root key seed message) =
+      otsSign (m := Id) (idπ σ) P prfKey root key seed message := by
+  simp only [otsSign, runFixed_bind, runFixed_randomizerBaseOf, runFixed_otsSignFrom, id_bind]
 
 theorem runFixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
     runFixed σ (treeNode queryPermutation P seed level index) =
@@ -199,14 +216,13 @@ theorem runFixed_treePath (P : PublicParameter) (seed : MasterSeed) (key : LeafI
 
 theorem runFixed_keygenFromSeed (s : MasterSeed) :
     runFixed σ (keygenFromSeed queryPermutation s) = keygenFromSeed (m := Id) (idπ σ) s := by
-  simp only [keygenFromSeed, publicParameterOf, runFixed_bind, runFixed_pure,
-    runFixed_schemeSeedOf, runFixed_th, runFixed_treeNode, id_bind, id_pure]
+  simp only [keygenFromSeed, runFixed_bind, runFixed_pure, runFixed_deriveKeys, runFixed_treeNode,
+    id_bind, id_pure]
 
 theorem runFixed_sign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     runFixed σ (KeyGenerationAndSigning.sign queryPermutation sk key message) =
       KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key message := by
-  simp only [KeyGenerationAndSigning.sign, signWithSchemeSeed, runFixed_bind,
-    runFixed_schemeSeedOf, runFixed_otsSign, id_bind]
+  simp only [KeyGenerationAndSigning.sign, runFixed_bind, runFixed_otsSign, id_bind]
   split
   · simp only [runFixed_bind, runFixed_pure, runFixed_treePath, id_pure]
   · simp only [runFixed_pure, id_pure]
@@ -219,7 +235,11 @@ include h
 theorem fixed_keccakHash (input : HashInput) : Fixed σ impl (keccakHash queryPermutation input) :=
   .map _ (fixed_keccak256With h _)
 
-theorem fixed_xth (P : PublicParameter) (fields : TweakFields) (payload : HashInput) :
+theorem fixed_xofHash (input : HashInput) (read : XofRead) :
+    Fixed σ impl (xofHash queryPermutation input read) :=
+  .map _ (fixed_shake256With h _ _)
+
+theorem fixed_xth (P : PublicParameter) (fields : AddressFields) (payload : HashInput) :
     Fixed σ impl (Generic.th queryPermutation P fields payload) :=
   .bind (fixed_keccakHash h _) fun _ ↦ .pure _
 
@@ -230,7 +250,7 @@ theorem fixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
 
 theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
     Fixed σ impl (Verification.verify queryPermutation pk message signature) := by
-  refine .bind (.bind (fixed_xth h _ _ _) fun d ↦ ?_) fun leaf ↦ ?_
+  refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun d ↦ ?_) fun leaf ↦ ?_
   · split
     · exact .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦
         .bind (fixed_xth h _ _ _) fun _ ↦ .pure _
@@ -241,19 +261,19 @@ theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Generic.
 
 theorem fixed_otsSecrets (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     Fixed σ impl (otsSecrets queryPermutation P key seed) :=
-  .sequenceFin fun _ ↦ fixed_xth h _ _ _
+  .bind (fixed_xofHash h _ _) fun _ ↦ .pure _
 
-theorem fixed_otsSignFrom (P : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
-    (message : Message) (base : Randomizer) :
+theorem fixed_otsSignFrom (P : PublicParameter) (root : Digest) (key : LeafIndex)
+    (seed : MasterSeed) (message : Message) (base : Randomizer) :
     ∀ attempts trial : ℕ,
-      Fixed σ impl (otsSignFrom queryPermutation P key seed message base attempts trial)
+      Fixed σ impl (otsSignFrom queryPermutation P root key seed message base attempts trial)
   | 0, _ => .pure _
   | attempts + 1, trial => by
-    refine .bind (fixed_xth h _ _ _) fun d ↦ ?_
+    refine .bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun d ↦ ?_
     split
     · exact .bind (fixed_otsSecrets h _ _ _) fun _ ↦
         .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ .pure _
-    · exact fixed_otsSignFrom P key seed message base attempts _
+    · exact fixed_otsSignFrom P root key seed message base attempts _
 
 theorem fixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
     Fixed σ impl (treeNode queryPermutation P seed level index) :=
@@ -263,13 +283,13 @@ theorem fixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : 
 
 theorem fixed_keygenFromSeed (s : MasterSeed) :
     Fixed σ impl (keygenFromSeed queryPermutation s) :=
-  .bind (fixed_keccakHash h _) fun _ ↦ .bind (fixed_xth h _ _ _) fun _ ↦
+  .bind (.bind (fixed_xofHash h _ _) fun _ ↦ .pure _) fun _ ↦
     .bind (fixed_treeNode h _ _ _ _) fun _ ↦ .pure _
 
 theorem fixed_xsign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     Fixed σ impl (KeyGenerationAndSigning.sign queryPermutation sk key message) := by
-  refine .bind (fixed_keccakHash h _) fun _ ↦
-    .bind (.bind (fixed_xth h _ _ _) fun _ ↦ fixed_otsSignFrom h _ _ _ _ _ _ _) fun r ↦ ?_
+  refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun _ ↦
+    fixed_otsSignFrom h _ _ _ _ _ _ _ _) fun r ↦ ?_
   rcases r with _ | ⟨R, values⟩
   · exact .pure _
   · exact .bind (.sequenceFin fun _ ↦ fixed_treeNode h _ _ _ _) fun _ ↦ .pure _

@@ -40,7 +40,7 @@ theorem globalChainRandomnessOfMaterial_secret
       (outputGlobalChainTrajectoryMaterial parameter)) :
     (globalChainRandomnessOfMaterial parameter material).1 = material.1 := by
   have hseeds := outputGlobalChainTrajectoryMaterial_seedsMatch parameter
-    material hmaterial
+    material hmaterial 0
   change (globalChainTableMaterialEquiv
     (globalChainTrajectoryMaterialTable material)).1 = material.1
   funext key chain

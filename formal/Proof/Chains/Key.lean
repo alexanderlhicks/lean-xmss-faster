@@ -53,7 +53,7 @@ variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 /-- One chain step of a key. -/
 def keyChainHash (parameter : PublicParameter) (key : ChainKey) (chain : ChainIndex)
     (step : ChainStep) (value : Digest) : m Digest :=
-  tweakableHash parameter (key.chainDomain chain step) (paddedBytes value)
+  tweakableHash parameter (key.chainDomain chain step) (valueBytes value)
 
 /-- A chain walk of a key, as `chainWalk`. -/
 def keyChainWalk (parameter : PublicParameter) (key : ChainKey) (chain : ChainIndex) :
@@ -103,7 +103,7 @@ theorem keyChainInput_atHashAddress (parameter : PublicParameter) (key : ChainKe
     (chain : ChainIndex) (step : ChainStep) (value : Digest) :
     AtHashAddress parameter (key.chainDomain chain step)
       (keyChainInput parameter key chain step value) :=
-  (atHashAddress_tweakableHashInput_iff parameter _ _ _).mpr rfl
+  (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, by simp⟩
 
 /-- A chain step of a key, read from a cache. -/
 def keyChainStep (cache : QueryCache HashSpec) (parameter : PublicParameter) (key : ChainKey)

@@ -254,7 +254,7 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_freshSigningActionsReprese
             simp only [Option.some.injEq] at hsignature
             subst returnedSignature
             change initialState.1.1
-              (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
+              (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
                 (request.message, signature.randomness)) = none at hfresh
             have hsignSupport : (some signature, finalState.1) ∈ support
                 ((simulateQ romImpl
@@ -280,18 +280,18 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_unsignedEncodingEntriesRep
     (initialState : (QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace)
     (result : (OracleWorld + SigningSpec).Range input ×
       ((QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace))
-    (hrepresented : UnsignedEncodingEntriesRepresented secretKey.parameter baseCache
+    (hrepresented : UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache
       initialState.1.1 initialState.1.2 initialState.2)
     (hmem : result ∈ support
       ((cappedEncodingTracedMappedAdversaryImpl publicKey secretKey input).run initialState)) :
-    UnsignedEncodingEntriesRepresented secretKey.parameter baseCache
+    UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache
       result.2.1.1 result.2.1.2 result.2.2 := by
   obtain ⟨output, finalState, suffix, hresult, hbaseSupport, htraceEq,
     hcacheLe, hsuffix⟩ :=
     cappedEncodingTracedMappedAdversaryImpl_query_support_info publicKey
       secretKey input initialState result hmem
   subst result
-  change UnsignedEncodingEntriesRepresented secretKey.parameter baseCache finalState.1
+  change UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache finalState.1
     finalState.2
       (encodingActionTraceUpdate secretKey input initialState.1 output finalState
         initialState.2)
@@ -366,7 +366,7 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_unsignedEncodingEntriesRep
                   initialState.1.1) at hbaseSupport
             exact hbaseSupport
           obtain ⟨targetPair, htargetPair⟩ :=
-            exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter
+            exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter secretKey.root
               targetInput leafIndex hencoding
           have hnone :=
             Concrete.precomputedCappedSign_preserves_other_leafIndex_encodingInput
@@ -380,12 +380,12 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_validFreshSigningCollision
     (publicKey : PublicKey) (secretKey : SecretKey)
     (baseCache : QueryCache HashSpec)
     (hbaseEncodingFree : ∀ leafIndex input,
-      baseCache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex input) = none)
+      baseCache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex input) = none)
     (input : (OracleWorld + SigningSpec).Domain)
     (initialState : (QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace)
     (result : (OracleWorld + SigningSpec).Range input ×
       ((QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace))
-    (hunsigned : UnsignedEncodingEntriesRepresented secretKey.parameter baseCache
+    (hunsigned : UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache
       initialState.1.1 initialState.1.2 initialState.2)
     (hrepresented : ValidFreshSigningCollisionsRepresented secretKey initialState.1.2
       initialState.2)
@@ -420,13 +420,13 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_validFreshSigningCollision
         obtain ⟨signature, signedOutput, oldInput, oldOutput, hsignature,
           hfresh, hsigned, hold, _hne, hdigest⟩ := hcollision
         change initialState.1.1
-          (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
             (request.message, signature.randomness)) = none at hfresh
         change finalState.1
-          (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
             (request.message, signature.randomness)) = some signedOutput at hsigned
         change initialState.1.1
-          (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex oldInput) =
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex oldInput) =
             some oldOutput at hold
         cases output with
         | none => simp at hsignature
@@ -459,7 +459,7 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_validFreshSigningCollision
                 (by simp [SigningCacheTrace.leafIndices]) rfl
             obtain ⟨before, middle, hqueryActions⟩ := hunsigned request.leafIndex
               hrequestFresh
-              (Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex oldInput)
+              (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex oldInput)
               oldOutput (by simp) (hbaseEncodingFree request.leafIndex oldInput) hold
             refine ⟨signedOutput, oldOutput, before, middle, [], hsignedValid,
               holdValid, hdigest, ?_⟩
@@ -581,7 +581,7 @@ theorem cappedEncodingTracedMappedAdversaryImpl_query_postSigningQueriesRepresen
                     initialState.1.1) at hbaseSupport
               exact hbaseSupport
             obtain ⟨targetPair, htargetPair⟩ :=
-              exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter
+              exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter secretKey.root
                 targetInput entry.request.leafIndex hencoding
             have hnone :=
               Concrete.precomputedCappedSign_preserves_other_leafIndex_encodingInput
@@ -623,25 +623,25 @@ theorem cappedEncodingTracedMappedAdversaryImpl_validEncodingCollisionInvariants
     (publicKey : PublicKey) (secretKey : SecretKey)
     (baseCache : QueryCache HashSpec)
     (hbaseEncodingFree : ∀ leafIndex input,
-      baseCache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex input) = none)
+      baseCache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex input) = none)
     (computation : OracleComp (OracleWorld + SigningSpec) α)
     (initialState : (QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace)
     (result : α ×
       ((QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace))
-    (hunsigned : UnsignedEncodingEntriesRepresented secretKey.parameter baseCache
+    (hunsigned : UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache
       initialState.1.1 initialState.1.2 initialState.2)
     (hcollisions : ValidFreshSigningCollisionsRepresented secretKey initialState.1.2
       initialState.2)
     (hmem : result ∈ support
       ((simulateQ (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
         computation).run initialState)) :
-    UnsignedEncodingEntriesRepresented secretKey.parameter baseCache result.2.1.1
+    UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache result.2.1.1
         result.2.1.2 result.2.2 ∧
       ValidFreshSigningCollisionsRepresented secretKey result.2.1.2 result.2.2 :=
   OracleComp.simulateQ_run_preservesInv
     (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
     (fun state =>
-      UnsignedEncodingEntriesRepresented secretKey.parameter baseCache
+      UnsignedEncodingEntriesRepresented secretKey.parameter secretKey.root baseCache
           state.1.1 state.1.2 state.2 ∧
         ValidFreshSigningCollisionsRepresented secretKey state.1.2 state.2)
     (by
@@ -711,7 +711,7 @@ theorem cappedDetailedGameAfterKeygenWithEncodingTrace_signLeafIndices_sublist
   change List.Sublist (EncodingMonitor.observedSignLeafIndices
     (appendVerificationEncodingObservation secretKey forgery adversaryState.1
       finalCache encodingTrace)) adversaryState.2.leafIndices
-  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
     (forgery.message, forgery.signature.randomness)
   by_cases hfresh : adversaryState.1 forgedInput = none
   · cases houtput : finalCache forgedInput with
@@ -730,7 +730,7 @@ theorem cappedDetailedGameAfterKeygenWithEncodingTrace_validFreshSigningCollisio
     (initialCache : QueryCache HashSpec)
     (hinitialEncodingFree : ∀ leafIndex input,
       initialCache
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex input) = none)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex input) = none)
     (result : GameOutcome ×
       ((QueryCache HashSpec × SigningCacheTrace) × EncodingActionTrace))
     (hmem : result ∈ support
@@ -747,13 +747,13 @@ theorem cappedDetailedGameAfterKeygenWithEncodingTrace_validFreshSigningCollisio
   have hinvariants := cappedEncodingTracedMappedAdversaryImpl_validEncodingCollisionInvariants
     publicKey secretKey initialCache hinitialEncodingFree (adversary.main publicKey)
     ((initialCache, []), []) (forgery, (adversaryState, encodingTrace))
-    (UnsignedEncodingEntriesRepresented.refl secretKey.parameter initialCache)
+    (UnsignedEncodingEntriesRepresented.refl secretKey.parameter secretKey.root initialCache)
     (by simp [ValidFreshSigningCollisionsRepresented, SigningCacheTrace.leafIndices]) hadversary
   have hrepresented := hinvariants.2
   change ValidFreshSigningCollisionsRepresented secretKey adversaryState.2
     (appendVerificationEncodingObservation secretKey forgery adversaryState.1
       finalCache encodingTrace)
-  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
     (forgery.message, forgery.signature.randomness)
   by_cases hfresh : adversaryState.1 forgedInput = none
   · cases houtput : finalCache forgedInput with
@@ -793,9 +793,9 @@ theorem cappedDetailedGameWithEncodingTrace_validFreshSigningCollisionsRepresent
       ((simulateQ romImpl Concrete.precomputedKeygen).run ∅) := by
     simpa only [Concrete.scheme] using hkeygen
   have hencodingFree : ∀ leafIndex input,
-      keyCache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex input) = none :=
+      keyCache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex input) = none :=
     fun leafIndex input => Concrete.precomputedKeygen_cache_none_encodingInput
-      ((publicKey, secretKey), keyCache) hkeygen' leafIndex input
+      ((publicKey, secretKey), keyCache) hkeygen' _ _ leafIndex input
   have hrepresented :=
     cappedDetailedGameAfterKeygenWithEncodingTrace_validFreshSigningCollisionsRepresented
       adversary publicKey secretKey keyCache hencodingFree result hrest
@@ -950,7 +950,7 @@ theorem cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_moni
     (hevent : WinningOutcomeBadEventOccurs result.2.1.1 result.1 .encoding)
     (encoding : Encoding)
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash result.2.1.1 result.1.secretKey.parameter
+      (Concrete.CacheView.encodingHash result.2.1.1 result.1.secretKey.parameter result.1.secretKey.root
         result.1.forgery.leafIndex
         (result.1.forgery.message, result.1.forgery.signature.randomness)) =
       some encoding)
@@ -992,7 +992,7 @@ theorem cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_moni
   subst collisionSignature
   have hleafIndex' : entry.request.leafIndex = forgery.leafIndex := by
     simpa using hleafIndex
-  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+  let forgedInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
     (forgery.message, forgery.signature.randomness)
   have hforgedValid : TargetSum.ValidDigest (truncateHash forgedOutput) := by
     refine ⟨encoding, ?_⟩

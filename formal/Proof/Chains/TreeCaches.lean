@@ -39,7 +39,7 @@ def MerkleHashInput
 theorem merkleHashInput_merkleInput (parameter : PublicParameter) (level : MerkleLevel)
     (node : MerkleNode) (left right : Digest) :
     MerkleHashInput parameter (Concrete.CacheView.merkleInput parameter level node left right) :=
-  ⟨.merkle level node, trivial, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 rfl⟩
+  ⟨.merkle level node, trivial, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, by simp⟩⟩
 
 theorem not_merkleHashInput_of_atHashAddress (parameter : PublicParameter) (domain : HashDomain)
     (input : HashInput) (haddress : AtHashAddress parameter domain input)
@@ -83,7 +83,7 @@ theorem merkleHashInput_ne_keyLeafInput
   intro heq
   subst input
   have hdomain := atHashAddress_unique parameter _ _ _ haddress
-    ((atHashAddress_tweakableHashInput_iff parameter key.leafDomain key.leafDomain _).2 rfl)
+    ((atHashAddress_tweakableHashInput_iff parameter key.leafDomain key.leafDomain _).2 ⟨rfl, by simp⟩)
   subst domain
   exact hretained
 

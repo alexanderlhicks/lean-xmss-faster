@@ -32,14 +32,14 @@ theorem verifierHazardCalls_eq : verifierHazardCalls = 71 := by
     targetSum]
 
 /-- A Merkle node input is never one the first lane charges. -/
-theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (level : MerkleLevel)
-    (node : MerkleNode) (payload : HashInput) :
-    ¬FirstLaneHazardInput parameter (tweakableHashInput parameter (.merkle level node) payload) := by
+theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (root : Digest) (level : MerkleLevel)
+    (node : MerkleNode) (payload : HashInput) (hpayload : payload.length ≠ 82) :
+    ¬FirstLaneHazardInput parameter root (tweakableHashInput parameter (.merkle level node) payload) := by
   rintro (hencoding | hchain | hleaf)
   · obtain ⟨leafIndex, hleafIndex⟩ := Option.isSome_iff_exists.mp hencoding
-    obtain ⟨input, hinput⟩ := exists_encodingInput_of_encodingInputLeafIndex?_eq_some _ _ _ hleafIndex
-    have := domain_eq_of_tweakableHashInput_eq parameter hinput
-    cases this
+    obtain ⟨input, hinput⟩ :=
+      exists_encodingInput_of_encodingInputLeafIndex?_eq_some _ _ _ _ hleafIndex
+    exact encodingHashInput_ne_tweakableHashInput _ _ _ _ _ _ _ _ hpayload hinput
   · obtain ⟨probe, hprobe⟩ := Option.isSome_iff_exists.mp hchain
     unfold globalChainInputProbe? at hprobe
     split at hprobe
@@ -55,26 +55,27 @@ theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (level : M
 local notation "HC" => OracleComp HashSpec
 
 attribute [local irreducible] treeHeight in
-theorem authenticationRoot_hazardBound (parameter : PublicParameter) (leafIndex : LeafIndex)
+theorem authenticationRoot_hazardBound (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (signature : Signature) :
     ∀ (levels : Nat) (leaf : Digest),
       IsQueryBoundP (Concrete.authenticationRoot parameter leafIndex signature levels leaf : HC Digest)
-        (FirstLaneHazardInput parameter) 0
+        (FirstLaneHazardInput parameter root) 0
   | 0, _ => isQueryBoundP_pure _ _ _
   | levels + 1, leaf => by
       rw [Concrete.authenticationRoot.eq_2]
       refine isQueryBoundP_bind (n := 0) (m := 0)
-        (authenticationRoot_hazardBound parameter leafIndex signature levels leaf) fun current _ => ?_
+        (authenticationRoot_hazardBound parameter root leafIndex signature levels leaf)
+          fun current _ => ?_
       unfold Concrete.authenticationNodeHash
       split
       · have hnode : ∀ (level : MerkleLevel) (node : MerkleNode) (left right : Digest),
             IsQueryBoundP (Concrete.nodeHash parameter level node left right : HC Digest)
-              (FirstLaneHazardInput parameter) 0 := by
+              (FirstLaneHazardInput parameter root) 0 := by
           intro level node left right
           unfold Concrete.nodeHash Concrete.tweakableHash
           rw [Concrete.oracleHash, HasQuery.instOfMonadLift_query, isQueryBoundP_query_bind_iff]
-          have hnot := not_firstLaneHazardInput_merkle parameter level node
-            (Concrete.nodePayload left right)
+          have hnot := not_firstLaneHazardInput_merkle parameter root level node
+            (Concrete.nodePayload left right) (by simp)
           refine ⟨Or.inl hnot, fun _ => ?_⟩
           rw [ite_eq_right hnot]
           simp
@@ -90,12 +91,12 @@ are inputs the first lane can charge. -/
 theorem verify_firstLaneHazardBound (publicKey : PublicKey) (leafIndex : LeafIndex)
     (message : Message) (signature : Signature) :
     IsQueryBoundP (Concrete.scheme.verify publicKey leafIndex message signature)
-      (OnHash (FirstLaneHazardInput publicKey.parameter)) verifierHazardCalls := by
+      (OnHash (FirstLaneHazardInput publicKey.parameter publicKey.root)) verifierHazardCalls := by
   have hhc : IsQueryBoundP (Concrete.verify publicKey leafIndex message signature : HC Bool)
-      (FirstLaneHazardInput publicKey.parameter) verifierHazardCalls := by
+      (FirstLaneHazardInput publicKey.parameter publicKey.root) verifierHazardCalls := by
     unfold Concrete.verify
     refine isQueryBoundP_bind (n := 1) (m := verificationChainHashes + 1)
-      (by unfold Concrete.encodingHash; exact (total_tweakableHash _ _ _).isQueryBoundP)
+      (total_encodingHash _ _ _ _ _).isQueryBoundP
       (fun digest _ => ?_)
     split
     · rename_i encoding hdecode
@@ -112,7 +113,7 @@ theorem verify_firstLaneHazardBound (publicKey : PublicKey) (leafIndex : LeafInd
         (fun _ _ => ?_)
       unfold Concrete.verifyAfterLeaf
       exact isQueryBoundP_bind (n := 0) (m := 0)
-        (authenticationRoot_hazardBound _ _ _ _ _) fun _ _ => isQueryBoundP_pure _ _ _
+        (authenticationRoot_hazardBound _ _ _ _ _ _) fun _ _ => isQueryBoundP_pure _ _ _
     · exact isQueryBoundP_pure _ _ _
   exact IsQueryBoundP.liftComp_subSpec (fun _ => Iff.rfl) hhc
 
@@ -244,10 +245,14 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
         rw [hrel.1.toStable.1.2.1]
         exact keygen_parameter_eq right.1.1.keyResult
           (trajectoryProgrammedGlobalChainKeygen_support_keyResult right.1.1 hrightSupport)
+      have hroot : left.publicKey.root = right.1.1.secretKey.root := by
+        rw [hrel.1.toStable.1.2.1]
+        exact keygen_root_eq right.1.1.keyResult
+          (trajectoryProgrammedGlobalChainKeygen_support_keyResult right.1.1 hrightSupport)
       have hverifyBound : IsQueryBoundP (Concrete.scheme.verify left.publicKey forgery.leafIndex
             forgery.message forgery.signature)
-          (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter)) remaining := by
-        rw [← hparameter]
+          (OnHash (FirstLaneHazardInput right.1.1.secretKey.parameter right.1.1.secretKey.root)) remaining := by
+        rw [← hparameter, ← hroot]
         exact (verify_firstLaneHazardBound _ _ _ _).mono hremaining.1
       have hverifier :=
         relTriple_sourceExact_firstLane_verifier_boundedHit countLimit hitLimit
@@ -309,6 +314,9 @@ theorem relTriple_sourceExact_firstLane_detailedExecution_boundedHit
                                 right.1.1 hrightSupport
                             exact keygen_parameter_eq right.1.1.keyResult
                               hkeyResult)
+                          (keygen_root_eq right.1.1.keyResult
+                            (trajectoryProgrammedGlobalChainKeygen_support_keyResult
+                              right.1.1 hrightSupport))
                           firstVerified hfirstVerifiedSupport
                     have hleftEncoding : leftVerified.2.1.2 = state.1.2 := by
                       rw [sourceExactTracedVerifierImpl_run_eq, support_map]

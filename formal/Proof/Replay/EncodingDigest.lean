@@ -19,29 +19,29 @@ open OracleComp OracleSpec
 namespace leanXmss.Security
 
 theorem Concrete.CacheReplay.encodingHash_eq_of_run_support_of_cache_le
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (initialCache resultCache largerCache : QueryCache HashSpec)
     (leafIndex : LeafIndex) (message : Message) (randomness : Randomness)
     (digest : Digest)
     (hresult : (digest, resultCache) ∈ support
       ((simulateQ randomOracle
-        (Concrete.encodingHash parameter leafIndex message randomness)).run
+        (Concrete.encodingHash parameter root leafIndex message randomness)).run
           initialCache))
     (hle : resultCache ≤ largerCache) :
-    Concrete.CacheView.encodingHash largerCache parameter leafIndex
+    Concrete.CacheView.encodingHash largerCache parameter root leafIndex
       (message, randomness) = digest := by
   have hmapped : (digest, resultCache) ∈ support
       ((fun result : HashOutput × QueryCache HashSpec =>
         (truncateHash result.1, result.2)) <$> (randomOracle
-          (Concrete.CacheView.encodingInput parameter leafIndex
+          (Concrete.CacheView.encodingInput parameter root leafIndex
             (message, randomness))).run initialCache) := by
-    simpa [Concrete.encodingHash, Concrete.tweakableHash,
+    simpa [Concrete.encodingHash,
       Concrete.oracleHash, Concrete.CacheView.encodingInput,
       map_eq_bind_pure_comp] using hresult
   rw [support_map] at hmapped
   obtain ⟨result, hquery, heq⟩ := hmapped
   have hcached := Concrete.CacheReplay.randomOracle_query_caches
-    (Concrete.CacheView.encodingInput parameter leafIndex (message, randomness))
+    (Concrete.CacheView.encodingInput parameter root leafIndex (message, randomness))
     initialCache result.1 result.2 hquery
   rw [show result.2 = resultCache from congrArg Prod.snd heq] at hcached
   have hcachedLarger := hle hcached

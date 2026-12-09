@@ -1,6 +1,6 @@
 module
 
-public import Proof.Seed.SeedGuessing
+public import Proof.Seed.FiniteTable
 
 section
 

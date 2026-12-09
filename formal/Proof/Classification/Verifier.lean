@@ -25,7 +25,7 @@ noncomputable def rootFromCache (cache : QueryCache HashSpec)
     (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
     (signature : Signature) : Option Digest :=
   match TargetSum.decodeDigest
-      (CacheView.encodingHash cache publicKey.parameter leafIndex
+      (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
         (message, signature.randomness)) with
   | none => none
   | some encoding =>
@@ -49,7 +49,7 @@ theorem verifyFromCache_eq_true_iff (cache : QueryCache HashSpec)
     verifyFromCache cache publicKey leafIndex message signature = true ↔
       ∃ encoding,
         TargetSum.decodeDigest
-          (CacheView.encodingHash cache publicKey.parameter leafIndex
+          (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
             (message, signature.randomness)) = some encoding ∧
         Merkle.ascend (CacheView.nodeHash cache publicKey.parameter leafIndex)
           (signaturePath signature) 0 treeHeight
@@ -87,12 +87,12 @@ theorem sameLeafIndex_badEvent_of_verifyFromCache
     (hstrong : signedMessage ≠ forgedMessage ∨ signedSignature ≠ forgedSignature) :
     ∃ signedEncoding forgedEncoding,
       ∃ hsignedEncoding : TargetSum.decodeDigest
-        (CacheView.encodingHash cache publicKey.parameter leafIndex
+        (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
           (signedMessage, signedSignature.randomness)) = some signedEncoding,
       ∃ _hforgedEncoding : TargetSum.decodeDigest
-        (CacheView.encodingHash cache publicKey.parameter leafIndex
+        (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
           (forgedMessage, forgedSignature.randomness)) = some forgedEncoding,
-      ∃ event, SameLeafIndexBadEventOccurs cache publicKey.parameter leafIndex
+      ∃ event, SameLeafIndexBadEventOccurs cache publicKey.parameter publicKey.root leafIndex
         signedMessage forgedMessage signedEncoding forgedEncoding
         signedSignature forgedSignature
         (TargetSum.decodeDigest_eq_some_iff.mp hsignedEncoding).2 event := by
@@ -101,7 +101,7 @@ theorem sameLeafIndex_badEvent_of_verifyFromCache
   obtain ⟨forgedEncoding, hforgedEncoding, hforgedRoot⟩ :=
     (verifyFromCache_eq_true_iff cache publicKey leafIndex forgedMessage forgedSignature).mp hforged
   obtain ⟨event, hevent⟩ := Concrete.sameLeafIndex_forgery_has_badEvent
-    cache publicKey.parameter leafIndex signedMessage forgedMessage
+    cache publicKey.parameter publicKey.root leafIndex signedMessage forgedMessage
     signedEncoding forgedEncoding signedSignature forgedSignature
     hsignedEncoding hforgedEncoding (hforgedRoot.trans hsignedRoot.symm) hstrong
   exact ⟨signedEncoding, forgedEncoding, hsignedEncoding, hforgedEncoding, event, hevent⟩

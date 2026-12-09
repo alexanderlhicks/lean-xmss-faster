@@ -29,8 +29,9 @@ theorem uniform_truncate_probability (target : Digest) :
       (Fintype.card HashOutput : ℝ≥0∞) = _
   rw [card_matchingOutputs, card_hashOutput, hashOutputBits_eq, Nat.pow_add,
     Nat.cast_mul, div_eq_mul_inv]
-  have hzero : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ 0 := by positivity
-  have htop : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ ∞ := by simp
+  have hzero : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (pow_ne_zero _ two_ne_zero)
+  have htop : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ ∞ := ENNReal.natCast_ne_top _
   rw [ENNReal.mul_inv (Or.inl hzero) (Or.inl htop), ← mul_assoc,
     ENNReal.mul_inv_cancel hzero htop, one_mul]
 

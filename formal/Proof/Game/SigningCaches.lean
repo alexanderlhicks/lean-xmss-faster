@@ -58,10 +58,10 @@ def SigningCacheEntry.PreexistingEncodingCollision
   ∃ signature signedOutput oldInput oldOutput,
     entry.signature = some signature ∧
     entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = some signedOutput ∧
     entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex oldInput) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex oldInput) =
         some oldOutput ∧
     oldInput ≠ (entry.request.message, signature.randomness) ∧
     truncateHash signedOutput = truncateHash oldOutput
@@ -71,13 +71,13 @@ def SigningCacheEntry.FreshSigningEncodingCollision
   ∃ signature signedOutput oldInput oldOutput,
     entry.signature = some signature ∧
     entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = none ∧
     entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = some signedOutput ∧
     entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex oldInput) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex oldInput) =
         some oldOutput ∧
     oldInput ≠ (entry.request.message, signature.randomness) ∧
     truncateHash signedOutput = truncateHash oldOutput
@@ -88,9 +88,9 @@ def SigningCacheEntry.CachedSelectionCollision
   ∃ signature signedOutput otherInput otherOutput,
     entry.signature = some signature ∧
     entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = some signedOutput ∧
-    cache (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex otherInput) =
+    cache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex otherInput) =
       some otherOutput ∧
     otherInput ≠ (entry.request.message, signature.randomness) ∧
     truncateHash signedOutput = truncateHash otherOutput
@@ -102,17 +102,17 @@ def SigningCacheEntry.FreshForgedEncodingCollision
     entry.signature = some signature ∧
     entry.request.leafIndex = forgery.leafIndex ∧
     entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = none ∧
     entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = some signedOutput ∧
     finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = some forgedOutput ∧
-    Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+    Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness) ≠
-      Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+      Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness) ∧
     truncateHash signedOutput = truncateHash forgedOutput
 
@@ -121,18 +121,18 @@ def SigningCacheEntry.PostSigningFreshForgedEncodingCollision
     (finalCache : QueryCache HashSpec) (entry : SigningCacheEntry) : Prop :=
   entry.FreshForgedEncodingCollision secretKey forgery finalCache ∧
     entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
         (forgery.message, forgery.signature.randomness)) = none ∧
     ∃ signature, entry.signature = some signature ∧
       entry.initialCache
-        (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness)) = none
 
 def SigningCacheEntry.SuccessfulEncodingCached
     (secretKey : SecretKey) (entry : SigningCacheEntry) : Prop :=
   ∀ signature, entry.signature = some signature →
     ∃ output, entry.finalCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
         (entry.request.message, signature.randomness)) = some output
 
 def SigningCacheTrace.SuccessfulEncodingsCached

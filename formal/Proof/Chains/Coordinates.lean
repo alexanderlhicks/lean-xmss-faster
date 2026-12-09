@@ -39,14 +39,14 @@ theorem WinningOutcomeBadEventOccurs.chain_coordinate_lt_returned
     (hevent : WinningOutcomeBadEventOccurs cache outcome (.chain chain))
     (forgedEncoding : Encoding)
     (hforgedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root
         outcome.forgery.leafIndex
         (outcome.forgery.message, outcome.forgery.signature.randomness)) =
       some forgedEncoding)
     (request : SignRequest) (signature : Signature) (signedEncoding : Encoding)
     (hreturned : SigningTranscript.Returned outcome.signingLog request signature)
     (hsignedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter request.leafIndex
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root request.leafIndex
         (request.message, signature.randomness)) = some signedEncoding)
     (hleafIndex : request.leafIndex = outcome.forgery.leafIndex) :
     forgedEncoding chain < signedEncoding chain := by
@@ -85,7 +85,7 @@ def ReturnedChainValueIndex
   ∃ request signature encoding,
     SigningTranscript.Returned log request signature ∧
       TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash cache secretKey.parameter request.leafIndex
+        (Concrete.CacheView.encodingHash cache secretKey.parameter secretKey.root request.leafIndex
           (request.message, signature.randomness)) = some encoding ∧
       index.1 = request.leafIndex ∧ encoding chain ≤ index.2
 
@@ -111,7 +111,7 @@ theorem WinningOutcomeBadEventOccurs.forged_chain_coordinate_not_mem_returned
     (hevent : WinningOutcomeBadEventOccurs cache outcome (.chain chain))
     (forgedEncoding : Encoding)
     (hforgedDecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter
+      (Concrete.CacheView.encodingHash cache outcome.secretKey.parameter outcome.secretKey.root
         outcome.forgery.leafIndex
         (outcome.forgery.message, outcome.forgery.signature.randomness)) =
       some forgedEncoding) :

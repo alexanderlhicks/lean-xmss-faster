@@ -57,6 +57,12 @@ theorem total_tweakableHash (parameter : PublicParameter) (domain : HashDomain) 
   unfold Concrete.tweakableHash
   exact isTotalQueryBound_bind (total_oracleHash _) fun _ => total_pure _ 0
 
+theorem total_encodingHash (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
+    (message : Message) (randomness : Randomness) :
+    IsTotalQueryBound (Concrete.encodingHash parameter root leafIndex message randomness : HC Digest) 1 := by
+  unfold Concrete.encodingHash
+  exact isTotalQueryBound_bind (total_oracleHash _) fun _ => total_pure _ 0
+
 theorem total_chainWalk (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex) :
     ∀ (position steps : Nat) (value : Digest),
       IsTotalQueryBound (Concrete.chainWalk parameter leafIndex chain position steps value : HC Digest) steps
@@ -141,7 +147,7 @@ theorem total_verify (publicKey : PublicKey) (leafIndex : LeafIndex) (message : 
     (signature : Signature) :
     IsTotalQueryBound (Concrete.verify publicKey leafIndex message signature : HC Bool) verifyHashCalls := by
   unfold Concrete.verify
-  refine total_bind_le (by unfold Concrete.encodingHash; exact total_tweakableHash _ _ _)
+  refine total_bind_le (total_encodingHash _ _ _ _ _)
     (b := verificationChainHashes + (1 + treeHeight)) (fun digest => ?_)
     (by simp [verifyHashCalls])
   split

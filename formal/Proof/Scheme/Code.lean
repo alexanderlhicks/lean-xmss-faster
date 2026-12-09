@@ -131,57 +131,25 @@ theorem codeCount_target : codeCount targetSum = 1715994079296729326481413048231
 
 /-! ### Codewords are digit words -/
 
-/-- The value of digit `j` of a word, `0` past `v`. -/
-def wordDigit (x : Encoding) (j : Nat) : Nat :=
-  if h : j < chainCount then (x ⟨j, h⟩).val else 0
-
-theorem wordDigit_lt (x : Encoding) (j : Nat) : wordDigit x j < 4 := by
-  unfold wordDigit
-  split
-  · exact (x _).isLt
-  · decide
-
-/-- `Σ_j x_j 4^j`. -/
-def packNat (x : Encoding) : Nat := ∑ j ∈ range chainCount, wordDigit x j * 4 ^ j
-
-theorem packNat_lt (x : Encoding) : packNat x < 2 ^ 144 := by
-  have hlt : ∀ n, ∑ j ∈ range n, wordDigit x j * 4 ^ j < 4 ^ n := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ n ih =>
-        rw [Finset.sum_range_succ, pow_succ]
-        have h3 : wordDigit x n * 4 ^ n ≤ 3 * 4 ^ n :=
-          Nat.mul_le_mul_right _ (by have := wordDigit_lt x n; omega)
-        omega
-  have := hlt chainCount
-  simpa [packNat, chainCount, show (4 : Nat) ^ 72 = 2 ^ 144 by norm_num] using this
-
-/-- The digest of a word. -/
-def pack (x : Encoding) : Digest := BitVec.ofNat digestBits (packNat x)
-
-theorem toNat_pack (x : Encoding) : (pack x).toNat = packNat x := by
-  rw [pack, BitVec.toNat_ofNat, digestBits, Nat.mod_eq_of_lt (packNat_lt x)]
-
-theorem digit_val {n : Nat} (d : Digest) (i : Fin n) :
-    (digestDigits d i).val = d.toNat / 4 ^ i.val % 4 := by
-  simp [digestDigits, BitVec.extractLsb', winternitzBits, Nat.shiftRight_eq_div_pow, pow_mul]
-
-/-- A digest is the digest of its digits. -/
-theorem pack_encoding (d : Digest) : pack (digestDigits d) = d := by
-  apply BitVec.eq_of_toNat_eq
-  rw [toNat_pack]
-  have hlt : d.toNat < 4 ^ chainCount := by
-    have := d.isLt
-    simpa [digestBits, chainCount, show (4 : Nat) ^ 72 = 2 ^ 144 by norm_num] using this
-  rw [← sum_digits_eq 4 (by decide) chainCount d.toNat hlt, packNat]
-  apply Finset.sum_congr rfl
-  intro j hj
-  rw [wordDigit, dite_eq_left (Finset.mem_range.mp hj), digit_val]
-
-/-- Two digests with the same digits are the same digest. -/
+/-- Two digests with the same digits are the same digest: every bit lies in one digit. -/
 theorem eq_of_encoding_eq {d d' : Digest}
     (h : (digestDigits d : Encoding) = digestDigits d') : d = d' := by
-  rw [← pack_encoding d, ← pack_encoding d', h]
+  apply BitVec.eq_of_getLsbD_eq
+  intro bit hbit
+  have hbelow : bit < 144 := by simpa [digestBits] using hbit
+  let chain : ChainIndex := ⟨4 * (bit / 8) + (3 - bit % 8 / 2), by
+    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 72
+    omega⟩
+  have hoffsetBit : bit % 2 < winternitzBits := Nat.mod_lt bit (by decide)
+  have hoffset : 8 * (chain.val / 4) + 6 - 2 * (chain.val % 4) + bit % 2 = bit := by
+    change 8 * ((4 * (bit / 8) + (3 - bit % 8 / 2)) / 4) + 6 -
+      2 * ((4 * (bit / 8) + (3 - bit % 8 / 2)) % 4) + bit % 2 = bit
+    omega
+  have hextract :
+      d.extractLsb' (8 * (chain.val / 4) + 6 - 2 * (chain.val % 4)) winternitzBits =
+        d'.extractLsb' (8 * (chain.val / 4) + 6 - 2 * (chain.val % 4)) winternitzBits := by
+    exact BitVec.eq_of_toFin_eq (congrFun h chain)
+  have hlocalBit := congrArg (fun value => value.getLsbD (bit % 2)) hextract
+  simpa [BitVec.getLsbD_extractLsb', hoffsetBit, hoffset] using hlocalBit
 
 end leanXmss.Generic.Codeword

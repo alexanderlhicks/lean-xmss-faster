@@ -255,7 +255,8 @@ theorem relTriple_tweakableHash_retained
     {leftCache rightCache : QueryCache HashSpec}
     (hrel : KeygenRunRelation parameter leftStart rightStart leftWarm rightWarm
       leftCache rightCache)
-    (domain : HashDomain) (hdomain : domain.Retained) (payload : HashInput) :
+    (domain : HashDomain) (hdomain : domain.Retained) (payload : HashInput)
+    (hpayload : payload.length ≠ 82) :
     RelTriple
       ((simulateQ randomOracle (Concrete.tweakableHash parameter domain payload :
         OracleComp HashSpec Digest)).run leftCache)
@@ -270,7 +271,7 @@ theorem relTriple_tweakableHash_retained
       (randomOracle (tweakableHashInput parameter domain payload)).run rightCache) _
   apply relTriple_map
   apply relTriple_post_mono (relTriple_randomOracle_retained hrel _
-    ⟨domain, hdomain, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 rfl⟩)
+    ⟨domain, hdomain, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, hpayload⟩⟩)
   intro left right hresult
   exact ⟨congrArg truncateHash hresult.1, hresult.2⟩
 
@@ -337,6 +338,7 @@ theorem relTriple_treeNode_run :
       rw [hotherEq]
       split
       · exact relTriple_tweakableHash_retained hotherRel (.merkle _ node) trivial _
+          (by simp)
       · exact relTriple_pure_pure ⟨rfl, hotherRel⟩
 
 /-- Key generation from two warm chain caches couples with equal outputs. -/

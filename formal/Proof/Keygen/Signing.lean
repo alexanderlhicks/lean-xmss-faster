@@ -166,7 +166,7 @@ theorem Concrete.precomputedSignAttempt_materialized_run_eq_signAttempt
   apply OracleComp.EvalDistEq.bind_congr_of_support
   intro digestResult hdigestResult
   have hdigestLe := Concrete.CacheReplay.randomOracle_cache_le
-    (Concrete.encodingHash keyResult.1.2.parameter leafIndex message randomness)
+    (Concrete.encodingHash keyResult.1.2.parameter keyResult.1.2.root leafIndex message randomness)
       largerCache digestResult (by
         simpa [Concrete.materializePrecomputation] using hdigestResult)
   cases hdecode : TargetSum.decodeDigest digestResult.1 with

@@ -1,21 +1,26 @@
 module
 
-public import Proof.SeedGame.SchemeSeed
+public import Proof.SeedGame.Reduction
 public import Proof.Seed.ExpectedGuessing
+
+set_option linter.constructorNameAsVariable false
 
 section
 
 @[expose] public section
 
 /-!
-# The inputs that name a seed
+# The inputs that name a secret
 
-The key's seed `S_0` is named only by the 40-byte input `"leanXMSS" || S_0`, the scheme's seed `S`
-only by a seed derivation's input, of at least 80 bytes (`SeedShape`). An input of the model's
-tweakable hash has at least 48 bytes and a verification type byte, so it names no seed
-(`not_seedShape_tweakable`). The two seeds drawn independently, an input names them with
-probability at most `2^-256` (`shapedGuessBound_seeds`). Key generation's preparation queries only
-inputs of at least 48 bytes (`preparation_long`), never `"leanXMSS" || S_0`.
+The seed `S` is named only by an input of 73 bytes, `SK.prf` only by one of 119 bytes
+(`SeedShape`). An input of the model's tweakable hash with an honest payload has 59, 77 or 1337
+bytes, and the digest's input 123, so neither names a secret (`not_seedShape_tweakableHashInput`,
+`not_seedShape_encodingHashInput`).
+
+The keys' answer is its first 18 bytes `P` above a residual (`Rom.hashOutputEquivDigestPair`), and
+`SK.prf` is the residual's low 32 bytes (`Derivations.withResidual`). The seed and the residual are
+drawn independently of `P` (`sampleSeeds`), and an input names them with probability at most
+`2^-256` (`shapedGuessBound_seeds`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -26,171 +31,177 @@ open Seeded
 
 /-! ## Shapes -/
 
-/-- An input naming a key's seed `S_0` or a scheme's seed `S`. -/
+/-- An input that may name the seed `S` or `SK.prf`: 73 or 119 bytes. -/
 def SeedShape (input : HashInput) : Prop :=
-  (∃ keySeed, KeySeedHit input keySeed) ∨ ∃ seed, DerivationSeedHit input seed
+  input.length = 73 ∨ input.length = 119
 
 noncomputable instance : DecidablePred SeedShape := Classical.decPred _
 
-theorem seedHashInput_length (keySeed : MasterSeed) :
-    (leanXmss.Generic.seedHashInput keySeed).length = 40 := by
-  simp [leanXmss.Generic.seedHashInput, leanXmss.Generic.seedTag, leanXmss.HashSig.littleEndianBytes]
-
-theorem derivationSeedHit_length {input : HashInput} {seed : MasterSeed}
-    (h : DerivationSeedHit input seed) : 80 ≤ input.length := by
-  have hlen := congrArg List.length h.2
-  simp only [List.length_take, List.length_drop, length_bytesLE] at hlen
-  omega
-
-theorem not_derivationSeedHit_of_keySeedHit {input : HashInput} {keySeed seed : MasterSeed}
-    (h : KeySeedHit input keySeed) : ¬DerivationSeedHit input seed := fun hd => by
-  have := derivationSeedHit_length hd
-  rw [h, seedHashInput_length] at this
-  omega
-
-theorem typeByte_mod (step : BitVec 3) (tag : BitVec 5) :
-    (UInt8.ofBitVec (step ++ tag)).toNat % 32 = tag.toNat := by
-  simp only [UInt8.toNat_ofBitVec, BitVec.toNat_append]
-  rw [← Nat.shiftLeft_add_eq_or_of_lt tag.isLt, Nat.shiftLeft_eq]
-  have := tag.isLt
-  omega
-
-/-- An input of the model's tweakable hash names no seed. -/
+/-- An input of the model's tweakable hash with an honest payload names no secret. -/
 theorem not_seedShape_tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
-    (payload : HashInput) : ¬SeedShape (tweakableHashInput parameter domain payload) := by
-  rw [tweakableHashInput_eq]
-  rintro (⟨keySeed, h⟩ | ⟨seed, h⟩)
-  · have hlen := congrArg List.length h
-    simp only [List.length_append, length_paddedBytes_parameter, length_fieldBytes, seedHashInput_length] at hlen
-    omega
-  · have htype := h.1
-    unfold DerivationAddressType at htype
-    rw [typeByte_eq] at htype
-    have hmod := typeByte_mod (hashDomainFields domain).step (hashDomainFields domain).tag
-    rcases htype with h0 | h0 | h0 <;> rw [h0, hashDomainFields_tag] at hmod <;> cases domain <;>
-      simp [hashDomainTag] at hmod
+    (payload : HashInput) (hpayload : HonestPayloadLength payload.length) :
+    ¬SeedShape (tweakableHashInput parameter domain payload) := by
+  unfold SeedShape
+  rw [length_tweakableHashInput]
+  rcases hpayload with h | h | h <;> rw [h] <;> decide
 
 theorem not_seedShape_of_tweakable {input : HashInput} (h : Tweakable input) : ¬SeedShape input := by
-  obtain ⟨parameter, domain, payload, rfl⟩ := h
-  exact not_seedShape_tweakableHashInput parameter domain payload
+  obtain ⟨parameter, domain, payload, hpayload, rfl⟩ := h
+  exact not_seedShape_tweakableHashInput parameter domain payload hpayload
 
-/-! ## The two seeds -/
+/-- The digest's input names no secret. -/
+theorem not_seedShape_encodingHashInput (parameter : PublicParameter) (root : Digest)
+    (leafIndex : LeafIndex) (message : Message) (randomness : Randomness) :
+    ¬SeedShape (Concrete.encodingHashInput parameter root leafIndex message randomness) := by
+  unfold SeedShape
+  rw [length_encodingHashInput]
+  decide
 
-/-- The scheme's seed `S` and the key's seed `S_0`, drawn independently. -/
-noncomputable def sampleSeeds : ProbComp (MasterSeed × MasterSeed) := do
+theorem seedHit_shape {input : HashInput} {seed : MasterSeed} (h : SeedHit input seed) :
+    SeedShape input :=
+  .inl h.1
+
+theorem prfHit_shape {input : HashInput} {prf : PrfKey} (h : PrfHit input prf) : SeedShape input :=
+  .inr h.1
+
+/-! ## The keys' residual -/
+
+theorem keysBits_le : 256 ≤ residualBits := by
+  unfold residualBits
+  decide
+
+/-- `SK.prf` from the keys' residual: its low 32 bytes. -/
+def prfOfResidual (residual : Residual) : PrfKey :=
+  residual.extractLsb' 0 256
+
+/-- A derivation table with the keys' answer `P` above the residual. -/
+def Derivations.withResidual (d : Derivations) (residual : Residual) : Derivations :=
+  { d with param := Rom.joinDigest residual d.parameter }
+
+@[simp] theorem withResidual_parameter (d : Derivations) (residual : Residual) :
+    (d.withResidual residual).parameter = d.parameter :=
+  congrArg Prod.snd (Rom.hashOutputEquivDigestPair.apply_symm_apply (residual, d.parameter))
+
+@[simp] theorem withResidual_ots (d : Derivations) (residual : Residual) :
+    (d.withResidual residual).ots = d.ots := rfl
+
+@[simp] theorem withResidual_rnd (d : Derivations) (residual : Residual) :
+    (d.withResidual residual).rnd = d.rnd := rfl
+
+@[simp] theorem withResidual_secret (d : Derivations) (residual : Residual) :
+    (d.withResidual residual).secret = d.secret := rfl
+
+theorem keysPrf_join (residual : Residual) (P : Digest) :
+    keysPrf (Rom.joinDigest residual P) = residual.extractLsb' 0 256 := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [keysPrf, Rom.joinDigest, BitVec.extractLsb'_toNat, BitVec.toNat_cast, BitVec.toNat_append,
+    Nat.shiftRight_zero]
+  rw [← Nat.shiftLeft_add_eq_or_of_lt P.isLt, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  have hP : BitVec.toNat P < 2 ^ 144 := P.isLt
+  have h144 : (2 : Nat) ^ digestBits = 2 ^ 144 := rfl
+  rw [h144, Nat.mul_comm, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hP, Nat.add_zero]
+
+theorem withResidual_prf (d : Derivations) (residual : Residual) :
+    (d.withResidual residual).prf = prfOfResidual residual :=
+  keysPrf_join residual d.parameter
+
+/-- A uniform keys' answer is a uniform `P` above an independent uniform residual. -/
+theorem evalDist_drawDerivations_residual {α : Type} (k : Derivations → ProbComp α) :
+    (drawDerivations >>= k) =ᵈ
+      (drawDerivations >>= fun d => ($ᵗ Residual) >>= fun residual => k (d.withResidual residual)) := by
+  unfold drawDerivations
+  simp only [bind_assoc, pure_bind]
+  have hswap : ∀ param : HashOutput,
+      (sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd =>
+        ($ᵗ Residual) >>= fun residual =>
+          k ((⟨param, ots, rnd⟩ : Derivations).withResidual residual)) =ᵈ
+      (($ᵗ Residual) >>= fun residual => sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd =>
+          k ⟨Rom.joinDigest residual (truncateHash param), ots, rnd⟩) := by
+    intro param
+    refine (EvalDistEq.bind_right _ fun ots => OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  refine EvalDistEq.trans ?_ (EvalDistEq.bind_right _ hswap).symm
+  set K : HashOutput → ProbComp α := fun param =>
+    sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd => k ⟨param, ots, rnd⟩
+  change (($ᵗ HashOutput) >>= K) =ᵈ
+    (($ᵗ HashOutput) >>= fun param => ($ᵗ Residual) >>= fun residual =>
+      K (Rom.joinDigest residual (truncateHash param)))
+  have h1 := Rom.evalDist_sampledHashOutputWithDigest_bind_eq_uniform_bind (fun p => K p.2)
+  refine h1.symm.trans ?_
+  unfold Rom.sampledHashOutputWithDigest Rom.sampleHashOutputWithDigest
+  simp only [bind_assoc, pure_bind, bind_map_left]
+  have h2 : (($ᵗ Digest) >>= fun low => ($ᵗ Residual) >>= fun high =>
+      K (Rom.hashOutputEquivDigestPair.symm (high, low))) =ᵈ
+      ((truncateHash <$> ($ᵗ HashOutput)) >>= fun low => ($ᵗ Residual) >>= fun high =>
+        K (Rom.hashOutputEquivDigestPair.symm (high, low))) :=
+    EvalDistEq.bind_left Rom.evalDist_truncate_uniformHashOutput.symm _
+  refine h2.trans (.of_eq ?_)
+  rw [bind_map_left]
+  rfl
+
+/-! ## The two secrets -/
+
+/-- The seed `S` and the keys' residual, drawn independently. -/
+noncomputable def sampleSeeds : ProbComp (MasterSeed × Residual) := do
   let seed ← sampleMasterSeed
-  let keySeed ← sampleMasterSeed
-  pure (seed, keySeed)
+  let residual ← $ᵗ Residual
+  pure (seed, residual)
 
-/-- The input names `S_0` or `S`. -/
-def SeedsHit (input : HashInput) (seeds : MasterSeed × MasterSeed) : Prop :=
-  KeySeedHit input seeds.2 ∨ DerivationSeedHit input seeds.1
+/-- The input names `S` or the residual's `SK.prf`. -/
+def SeedsHit (input : HashInput) (seeds : MasterSeed × Residual) : Prop :=
+  SeedHit input seeds.1 ∨ PrfHit input (prfOfResidual seeds.2)
 
 theorem prEvent_sampleSeeds_fst (p : MasterSeed → Prop) :
     Pr{let s ← sampleSeeds}[p s.1] = Pr{let s ← sampleMasterSeed}[p s] := by
   have h : Prod.fst <$> sampleSeeds = sampleMasterSeed >>= fun seed =>
-      sampleMasterSeed >>= fun _ => (pure seed : ProbComp MasterSeed) := by
+      ($ᵗ Residual) >>= fun _ => (pure seed : ProbComp MasterSeed) := by
     simp [sampleSeeds]
   rw [← prEvent_map sampleSeeds Prod.fst p, h]
   exact (EvalDistEq.bind_right _ fun seed => OracleComp.EvalDistEq.bind_const _ _).trans
     (.of_eq (bind_pure _)) |>.prEvent_eq p
 
-theorem prEvent_sampleSeeds_snd (p : MasterSeed → Prop) :
-    Pr{let s ← sampleSeeds}[p s.2] = Pr{let s ← sampleMasterSeed}[p s] := by
-  have h : Prod.snd <$> sampleSeeds = sampleMasterSeed >>= fun _ => sampleMasterSeed := by
+theorem prEvent_sampleSeeds_snd (p : Residual → Prop) :
+    Pr{let s ← sampleSeeds}[p s.2] = Pr{let s ← ($ᵗ Residual : ProbComp Residual)}[p s] := by
+  have h : Prod.snd <$> sampleSeeds = sampleMasterSeed >>= fun _ => ($ᵗ Residual) := by
     simp [sampleSeeds]
   rw [← prEvent_map sampleSeeds Prod.snd p, h]
   exact (OracleComp.EvalDistEq.bind_const _ _).prEvent_eq p
 
-/-- An input names the two seeds with probability at most `2^-256`, and only a seed-shaped one. -/
+/-- A uniform residual's `SK.prf` is named by a fixed input with probability at most `2^-256`. -/
+theorem probEvent_prfHit_le (input : HashInput) :
+    Pr{let r ← ($ᵗ Residual : ProbComp Residual)}[PrfHit input (prfOfResidual r)] ≤
+      1 / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
+  classical
+  rw [← prEvent_map _ prfOfResidual (PrfHit input)]
+  rw [show (prfOfResidual <$> ($ᵗ Residual : ProbComp Residual)) =
+    ((fun w : BitVec residualBits => w.extractLsb' 0 256) <$> ($ᵗ BitVec residualBits)) from rfl,
+    (evalDist_lowBits residualBits 256 keysBits_le).prEvent_eq]
+  by_cases hexists : ∃ prf, PrfHit input prf
+  · obtain ⟨prf, hprf⟩ := hexists
+    have hevent : PrfHit input = fun other => other = prf := by
+      funext other
+      exact propext ⟨fun h => prfHit_unique h hprf, fun h => h ▸ hprf⟩
+    rw [hevent, SampleableType.prEvent_uniformSample_eq_singleton]
+    simp
+  · have hempty : PrfHit input = fun _ => False := by
+      funext prf
+      exact propext ⟨fun h => hexists ⟨prf, h⟩, False.elim⟩
+    simp [hempty]
+
+/-- An input names the two secrets with probability at most `2^-256`, and only a seed-shaped
+one. -/
 theorem shapedGuessBound_seeds :
     ShapedGuessBound sampleSeeds SeedsHit SeedShape (1 / ((2 ^ 256 : Nat) : ℝ≥0∞)) where
   guess input := by
-    by_cases hkey : ∃ keySeed, KeySeedHit input keySeed
-    · obtain ⟨keySeed, hk⟩ := hkey
-      calc _ = Pr{let s ← sampleSeeds}[KeySeedHit input s.2] :=
-            prEvent_congr_of_support _ _ _ fun s _ =>
-              or_iff_left (not_derivationSeedHit_of_keySeedHit hk)
-        _ ≤ _ := (prEvent_sampleSeeds_snd _).trans_le (guessBound_keySeedHit input)
-    · calc _ = Pr{let s ← sampleSeeds}[DerivationSeedHit input s.1] :=
-            prEvent_congr_of_support _ _ _ fun s _ => or_iff_right fun h => hkey ⟨_, h⟩
-        _ ≤ _ := (prEvent_sampleSeeds_fst _).trans_le (probEvent_derivationSeedHit_le input)
-  shaped input seeds h := h.elim (fun hk => .inl ⟨_, hk⟩) fun hd => .inr ⟨_, hd⟩
-
-/-! ## Query domains -/
-
-theorem OnlyQueries.mono {α : Type} {S S' : HashInput → Prop} {c : OracleComp HashSpec α}
-    (hc : OnlyQueries S c) (h : ∀ x, S x → S' x) : OnlyQueries S' c := by
-  induction hc with
-  | pure a => exact .pure a
-  | query x hx next _ ih => exact .query x (h x hx) next ih
-
-/-- A run changes the cache only at inputs the computation may query. -/
-theorem OnlyQueries.run_cache_of_not {α : Type} {S : HashInput → Prop} {c : OracleComp HashSpec α}
-    (hc : OnlyQueries S c) (cache : QueryCache HashSpec) (y : HashInput) (hy : ¬S y) :
-    ∀ result ∈ support ((simulateQ randomOracle c).run cache), result.2 y = cache y := by
-  induction hc generalizing cache with
-  | pure a =>
-      intro result hresult
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hresult
-      subst hresult
-      rfl
-  | query x hx next _ ih =>
-      intro result hresult
-      rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hresult
-      obtain ⟨⟨output, middle⟩, hmiddle, hresult⟩ := hresult
-      rw [ih output middle result hresult,
-        randomOracle_run_cache_eq x cache middle output hmiddle,
-        QueryCache.cacheQuery_of_ne _ _ fun h => by subst h; exact hy hx]
-
-theorem le_overlay_of_disjoint {E C : QueryCache HashSpec} (h : ∀ x, E x ≠ none → C x = none) :
-    C ≤ overlay E C := by
-  intro x a hx
-  by_cases hE : E x = none
-  · rwa [overlay_of_none hE]
-  · rw [h x hE] at hx
-    exact absurd hx (by simp)
-
-/-- An input of at least 48 bytes, `pad(P) || A` and more. -/
-def LongInput (input : HashInput) : Prop := 48 ≤ input.length
-
-theorem tweakable_long {input : HashInput} (h : Tweakable input) : LongInput input := by
-  obtain ⟨parameter, domain, payload, rfl⟩ := h
-  simp only [LongInput, tweakableHashInput_eq, List.length_append, length_paddedBytes_parameter,
-    length_fieldBytes]
-  omega
-
-theorem not_long_seedHashInput (keySeed : MasterSeed) :
-    ¬LongInput (leanXmss.Generic.seedHashInput keySeed) := by
-  simp [LongInput, seedHashInput_length]
-
-theorem onlyQueries_queryTable {J : Type} [Fintype J] {S : HashInput → Prop} {inputs : J → HashInput}
-    (h : ∀ j, S (inputs j)) :
-    OnlyQueries S (queryTable (R := HashOutput) inputs) := by
-  unfold queryTable
-  exact (OnlyQueries.sequenceFin fun i => onlyQueries_query (h _)).map _
-
-theorem paramInput_long (seed : MasterSeed) : LongInput (paramInput seed) := by
-  simp [LongInput, paramInput_eq, length_fieldBytes, paramSuffix, length_bytesLE]
-
-theorem otsInput_long (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) :
-    LongInput (otsInput parameter seed pos) := by
-  rw [LongInput, otsInput_eq]
-  simp [length_fieldBytes, length_bytesLE]
-
-theorem rndInput_long (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
-    LongInput (rndInput parameter seed request) := by
-  rw [LongInput, rndInput_eq]
-  simp only [List.length_append, length_paddedBytes_parameter, length_fieldBytes]
-  omega
-
-/-- Key generation's preparation queries only long inputs. -/
-theorem preparation_long (seed : MasterSeed) : OnlyQueries LongInput (preparation seed) := by
-  unfold preparation programDerivations
-  exact ((onlyQueries_query (paramInput_long seed)).bind fun param =>
-    (onlyQueries_queryTable fun pos => otsInput_long _ seed pos).bind fun ots =>
-      (onlyQueries_queryTable fun request => rndInput_long _ seed request).bind fun rnd => .pure _).bind
-    fun d => ((honestRun_tweakable d).mono fun _ => tweakable_long).withQueryLog.bind fun _ => .pure _
+    by_cases hseed : ∃ seed, SeedHit input seed
+    · obtain ⟨seed, hs⟩ := hseed
+      calc _ = Pr{let s ← sampleSeeds}[SeedHit input s.1] :=
+            prEvent_congr_of_support _ _ _ fun s _ => or_iff_left (not_prfHit_of_seedHit hs)
+        _ ≤ _ := (prEvent_sampleSeeds_fst _).trans_le (probEvent_seedHit_le input)
+    · calc _ = Pr{let s ← sampleSeeds}[PrfHit input (prfOfResidual s.2)] :=
+            prEvent_congr_of_support _ _ _ fun s _ => or_iff_right fun h => hseed ⟨_, h⟩
+        _ ≤ _ := (prEvent_sampleSeeds_snd _).trans_le (probEvent_prfHit_le input)
+  shaped input seeds h := h.elim seedHit_shape prfHit_shape
 
 end leanXmss.Security.Bridge
 end

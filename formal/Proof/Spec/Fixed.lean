@@ -1,7 +1,7 @@
 module
 
 public import Model.RandomPermutationModel
-public import Scheme.Keccak
+public import Scheme.Shake
 
 @[expose] public section
 
@@ -164,6 +164,33 @@ theorem runFixed_keccak256With (data : List UInt8) :
     runFixed σ (keccak256With queryPermutation data) =
       keccak256With (m := Id) (fun s ↦ σ s) data := by
   simp only [keccak256With, runFixed_bind, runFixed_pure, runFixed_absorbWith]
+  rfl
+
+/-! ## SHAKE256 over `π` -/
+
+theorem fixed_squeezeWith (h : Answers σ impl) :
+    ∀ (more : ℕ) (state : KeccakState), Fixed σ impl (squeezeWith queryPermutation more state)
+  | 0, _ => .pure _
+  | more + 1, _ => .bind (Fixed.query h _) fun _ ↦ .bind (fixed_squeezeWith h more _) fun _ ↦ .pure _
+
+theorem fixed_shake256With (h : Answers σ impl) (data : List UInt8) (length : ℕ) :
+    Fixed σ impl (shake256With queryPermutation data length) :=
+  .bind (fixed_absorbWith h _ _ _ _) fun _ ↦ .bind (fixed_squeezeWith h _ _) fun _ ↦ .pure _
+
+theorem runFixed_squeezeWith :
+    ∀ (more : ℕ) (state : KeccakState),
+      runFixed σ (squeezeWith queryPermutation more state) =
+        squeezeWith (m := Id) (fun s ↦ σ s) more state
+  | 0, state => by simp [squeezeWith]; rfl
+  | more + 1, state => by
+    simp only [squeezeWith, runFixed_bind, runFixed_queryPermutation, runFixed_pure]
+    rw [runFixed_squeezeWith more]
+    rfl
+
+theorem runFixed_shake256With (data : List UInt8) (length : ℕ) :
+    runFixed σ (shake256With queryPermutation data length) =
+      shake256With (m := Id) (fun s ↦ σ s) data length := by
+  simp only [shake256With, runFixed_bind, runFixed_pure, runFixed_absorbWith, runFixed_squeezeWith]
   rfl
 
 end leanXmss.Spec

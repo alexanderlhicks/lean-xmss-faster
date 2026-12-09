@@ -25,7 +25,7 @@ namespace leanXmss.Security
 /-- Every signature selected an input whose initially cached digest, if any, is valid. -/
 def SigningCacheTrace.SelectedValid (secretKey : SecretKey) (trace : SigningCacheTrace) : Prop :=
   ∀ entry ∈ trace, ∀ signature, entry.signature = some signature → ∀ o,
-    entry.initialCache (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+    entry.initialCache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
       (entry.request.message, signature.randomness)) = some o →
     TargetSum.ValidDigest (truncateHash o)
 
@@ -87,7 +87,7 @@ theorem cachedSelection_event_le (adversary : Adversary) (publicKey : PublicKey)
     (hevent : WinningOutcomeBadEventOccurs x.2.1 x.1 .encoding ∧
       ∃ entry ∈ x.2.2, entry.CachedSelectionCollision x.1.secretKey x.2.1) :
     x.2.2.leafIndices.Nodup ∧
-      (PreBad secretKey x.2.2 ∨ PostBad secretKey.parameter x.2.2 x.2.1) := by
+      (PreBad secretKey x.2.2 ∨ PostBad secretKey.parameter secretKey.root x.2.2 x.2.1) := by
   obtain ⟨hsk, hlog, hle, -⟩ :=
     cappedDetailedGameAfterKeygenWithSigningTrace_invariants adversary publicKey secretKey initialCache x hx
   have hpres := cappedDetailedGameAfterKeygenWithSigningTrace_preservesOtherValidEncodingInputs
@@ -105,7 +105,7 @@ theorem cachedSelection_event_le (adversary : Adversary) (publicKey : PublicKey)
   have hfirst := first_of_nodup hnodup hentry
   refine ⟨hnodup, ?_⟩
   cases hz0 : entry.initialCache
-      (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex z) with
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex z) with
   | some o =>
       have hoo' : oo = o := Option.some.inj (hoo.symm.trans ((hle entry hentry).1 hz0))
       subst hoo'
@@ -113,22 +113,22 @@ theorem cachedSelection_event_le (adversary : Adversary) (publicKey : PublicKey)
   | none =>
       refine Or.inr ⟨entry.request.leafIndex, entry, hfirst, signature, so, z, oo, hs, hso, ?_, hoo, ht⟩
       cases hlocal : entry.finalCache
-          (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex z) with
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex z) with
       | none => exact hlocal
       | some o3 =>
           have houtput : o3 = oo := Option.some.inj (((hle entry hentry).2 hlocal).symm.trans hoo)
           have hvalid := hsel entry hentry signature hs so hso
           obtain ⟨encoding, hdecode⟩ := hvalid
           have hdecodeLocal : TargetSum.decodeDigest
-              (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter
+              (Concrete.CacheView.encodingHash entry.finalCache secretKey.parameter secretKey.root
                 entry.request.leafIndex z) = some encoding := by
             rw [Concrete.CacheView.encodingHash, Concrete.CacheView.digestAt_eq_of_cache_eq_some hlocal,
               houtput, ← ht]
             exact hdecode
-          have hne : Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+          have hne : Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
               (entry.request.message, signature.randomness) ≠
-              Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex z := fun h =>
-            hz (Concrete.CacheView.encodingInput_injective _ _ h).symm
+              Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex z := fun h =>
+            hz (Concrete.CacheView.encodingInput_injective _ _ _ h).symm
           have hnone := hpres entry hentry signature hs entry.request.leafIndex z encoding hdecodeLocal hne hz0
           rw [hlocal] at hnone
           cases hnone

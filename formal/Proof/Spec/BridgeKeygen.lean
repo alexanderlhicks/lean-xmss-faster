@@ -8,8 +8,8 @@ public import Proof.Spec.BridgeTree
 # Key generation, spec and proofs
 
 Under a fixed permutation the spec's key generation (`Scheme/Spec.lean`) returns the encoding of
-the proofs' public key, and the spec's secret key of the proofs' key (`encSecretKey`): the scheme
-seed `S`, the public parameter, the root, and the levels from `CACHED` up of the proofs' tree.
+the proofs' public key, and the spec's secret key of the proofs' key (`encSecretKey`): the seed `S`,
+the public parameter, `SK.prf`, the root, and the levels from `CACHED` up of the proofs' tree.
 -/
 
 open OracleComp OracleSpec
@@ -22,7 +22,7 @@ variable (σ : Equiv.Perm KeccakState)
 
 /-- Node `j` of level `z` of the proofs' tree of scheme seed `s` and parameter `P`, in `Id`. -/
 abbrev treeAt (P : PublicParameter) (s : MasterSeed) (z j : ℕ) : Digest :=
-  treeNode (m := Id) (idπ σ) P s z j
+  KeyGenerationAndSigning.treeNode (m := Id) (idπ σ) P s z j
 
 theorem treeAt_succ (P : PublicParameter) (s : MasterSeed) (z j : ℕ) :
     treeAt σ P s (z + 1) j = tweakableHash (idπ σ) P (.node (z + 1) j)
@@ -60,36 +60,24 @@ def levelsOf (P : PublicParameter) (s : MasterSeed) : List (List Bytes) :=
 
 /-- The spec's secret key of the proofs' secret key. -/
 def encSecretKey (sk : Generic.SecretKey) : SecretKey :=
-  let s := schemeSeedOf (m := Id) (idπ σ) sk.keySeed
-  ⟨le 32 s.toNat, encDigest sk.parameter, encDigest (treeAt σ sk.parameter s H 0),
-    (levelsOf σ sk.parameter s).drop CACHED⟩
+  ⟨le 32 sk.seed.toNat, encDigest sk.parameter, le 32 sk.prfKey.toNat, encDigest sk.root,
+    (levelsOf σ sk.parameter sk.seed).drop CACHED⟩
 
 theorem seed_toList (seed : Vector UInt8 32) : seed.toList = littleEndianBytes 32 (decSeed seed) := by
   rw [le32_eq]
   exact (le_ofBytes (by simp)).symm
 
-theorem tag_eq : TAG = seedTag := by decide +kernel
+theorem keysTag_eq : TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) = keysTag := by
+  decide +kernel
 
-theorem runFixed_schemeSeed (seed : Vector UInt8 32) :
-    runFixed σ (schemeSeed seed.toList) =
-      le 32 (schemeSeedOf (m := Id) (idπ σ) (decSeed seed)).toNat := by
-  rw [schemeSeed, schemeSeedOf, le_keccakHash, tag_eq, seed_toList]
-
-theorem runFixed_parameter (s : MasterSeed) :
-    runFixed σ (parameter (le 32 s.toNat)) = encDigest (publicParameterOf (m := Id) (idπ σ) s) := by
-  have h0 : List.replicate N (0 : UInt8) = encDigest 0 := by
-    show _ = le N 0
-    rw [le_zero_eq]
-  rw [parameter, h0, adrs_eq PARAMETER 0 0 0 (by decide) (by decide), ← le32_eq,
-    show le 4 0 = littleEndianBytes 4 (BitVec.ofNat 32 0) by
-      rw [littleEndianBytes_eq, BitVec.toNat_ofNat],
-    show le 4 (2 ^ H - 1) = littleEndianBytes 4 (BitVec.ofNat 32 (lifetime - 1)) by
-      rw [littleEndianBytes_eq, BitVec.toNat_ofNat]; rfl,
-    runFixed_th_enc]
+theorem keysInput_eq (seed : Vector UInt8 32) :
+    keysInput (decSeed seed) =
+      TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ seed.toList := by
+  rw [keysTag_eq, adrs_eq, seed_toList]
   rfl
 
 theorem runFixed_levels (P : PublicParameter) (s : MasterSeed) :
-    runFixed σ (merkle (encDigest P) 0 H
+    runFixed σ (merkle (treeNode (encDigest P)) 0 H
         ((List.range (2 ^ H)).map fun j ↦ runFixed σ (wotsPk (encDigest P) (le 32 s.toNat) j))) =
       levelsOf σ P s := by
   have hl := runFixed_leaves σ P s 0 (2 ^ H) (by omega)
@@ -109,9 +97,15 @@ theorem runFixed_keygen (seed : Vector UInt8 32) :
     runFixed σ (keygen seed.toList) =
       (encPublicKey (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).1,
         encSecretKey σ (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).2) := by
-  simp only [keygen, runFixed_bind, runFixed_pure, runFixed_mapM, runFixed_schemeSeed,
-    runFixed_parameter, runFixed_levels]
-  rw [levelsOf_getD σ _ _ le_rfl (by simp)]
+  set o := runFixed σ (shake256 (keysInput (decSeed seed)) XofRead.keys.bytes) with ho
+  have hlen : o.length = 50 := shake256_length σ _ _
+  have hP : o.take N = encDigest (keyParameter (xofReading o)) := (encDigest_keyParameter hlen).symm
+  have hprf : o.drop N = le 32 (keyPrf (xofReading o)).toNat := (le_keyPrf hlen).symm
+  have hs : seed.toList = le 32 (decSeed seed).toNat := by rw [seed_toList, le32_eq]
+  simp only [keygen, runFixed_bind, runFixed_pure, runFixed_mapM]
+  rw [← keysInput_eq, show N + 32 = XofRead.keys.bytes from rfl, ← ho, hP, hprf, hs,
+    runFixed_levels, levelsOf_getD σ _ _ le_rfl (by simp)]
+  simp only [keygenFromSeed, deriveKeys, id_bind, id_pure, xofHash_id, ← ho]
   rfl
 
 end leanXmss.Spec

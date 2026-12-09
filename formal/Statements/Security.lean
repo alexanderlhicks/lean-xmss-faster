@@ -8,7 +8,7 @@ public import Proof.Rpm.Keys
 # leanXMSS: the security theorem
 
 The scheme (`Scheme/Spec.lean`): 18-byte hash values, one tree of height 32 over `2^32` WOTS+C keys
-of 72 chains of length 4 and target sum 147, Keccak-256 truncated to 18 bytes.
+of 72 chains of length 4 and target sum 147, Keccak-256 and SHAKE256.
 
 The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly random permutation `π`
 that every party queries, the adversary in both directions. Keccak-256 is the sponge over `π`, and

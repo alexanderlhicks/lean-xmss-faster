@@ -62,8 +62,8 @@ theorem Concrete.precomputedKeygen_support_secretKey_components
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (hmem : keyResult ∈ support
       ((simulateQ romImpl Concrete.precomputedKeygen).run ∅)) :
-    ∃ parameter secret,
-      keyResult.1.2 = Concrete.precomputedSecretKey parameter secret keyResult.2 := by
+    ∃ parameter root secret,
+      keyResult.1.2 = Concrete.precomputedSecretKey parameter root secret keyResult.2 := by
   unfold Concrete.precomputedKeygen at hmem
   rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
   obtain ⟨⟨parameter, parameterCache⟩, hparameter, hmem⟩ := hmem
@@ -89,7 +89,7 @@ theorem Concrete.precomputedKeygen_support_secretKey_components
       (randomOracle : QueryImpl HashSpec (StateT (QueryCache HashSpec) ProbComp)) honest.withQueryLog
   rw [hroute, h2, h1] at hresult
   have hcache := hashCacheOfLog_eq_finalCache_of_empty honest (result, resultCache) hresult
-  exact ⟨parameter, secret, by simp only; rw [hcache]⟩
+  exact ⟨parameter, result.1, secret, by simp only; rw [hcache]⟩
 
 /-- Every chain walk from its start ran inside key generation. -/
 theorem Concrete.keygen_runsBelow_chainWalk
@@ -139,7 +139,7 @@ theorem Concrete.precomputedKeygen_support_consistent
     (hmem : keyResult ∈ support
       ((simulateQ romImpl Concrete.precomputedKeygen).run ∅)) :
     PrecomputedKeyConsistent keyResult.2 keyResult.1.2 := by
-  obtain ⟨parameter, secret, hsecretKey⟩ :=
+  obtain ⟨parameter, root, secret, hsecretKey⟩ :=
     Concrete.precomputedKeygen_support_secretKey_components keyResult hmem
   have hold := Concrete.precomputedKeygen_support_oldKeygen keyResult hmem
   have hstable := keygen_support_treeCacheStable _ hold
@@ -157,21 +157,23 @@ theorem Concrete.precomputedKeygen_support_consistent
     exact hchain
   · rw [Concrete.CacheReplay.precomputedAuthenticationPath_eq]
     exact CappedChain.TreeCacheStable.authenticationPath_eq
-      (Concrete.precomputedSecretKey parameter secret keyResult.2) keyResult.2
+      (Concrete.precomputedSecretKey parameter root secret keyResult.2) keyResult.2
       hstable largerCache hle leafIndex
 
 theorem Concrete.precomputedKeygen_cache_none_encodingInput
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (hmem : keyResult ∈ support
       ((simulateQ romImpl Concrete.precomputedKeygen).run ∅))
+    (targetParameter : PublicParameter) (targetRoot : Digest)
     (targetLeafIndex : LeafIndex) (targetInput : Message × Randomness) :
     keyResult.2
-      (Concrete.CacheView.encodingInput keyResult.1.2.parameter targetLeafIndex targetInput) =
+      (Concrete.CacheView.encodingInput targetParameter targetRoot targetLeafIndex targetInput) =
         none := by
   let oldKeyResult : (PublicKey × SecretKey) × QueryCache HashSpec :=
     ((keyResult.1.1, Concrete.erasePrecomputation keyResult.1.2), keyResult.2)
   have hold := Concrete.precomputedKeygen_support_oldKeygen keyResult hmem
-  exact Concrete.keygen_cache_none_encodingInput oldKeyResult hold targetLeafIndex targetInput
+  exact Concrete.keygen_cache_none_encodingInput oldKeyResult hold targetParameter targetRoot
+    targetLeafIndex targetInput
 
 theorem Concrete.precomputedKeygen_chainWalk_eq_of_cache_le
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -225,8 +227,8 @@ theorem Concrete.precomputedKeygen_cache_chainInput_eq_none_of_ne
       exact Concrete.keygen_cache_unique_chainAddress _
         (Concrete.precomputedKeygen_support_oldKeygen keyResult hmem) leafIndex chain step _ _
         candidateOutput honestOutput
-        ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 rfl)
-        ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 rfl) hcandidate hhonest
+        ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 ⟨rfl, by simp⟩)
+        ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 ⟨rfl, by simp⟩) hcandidate hhonest
 theorem Concrete.precomputedKeygen_cache_has_chainValue_preimage
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
     (hmem : keyResult ∈ support

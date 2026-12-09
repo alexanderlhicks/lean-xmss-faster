@@ -73,30 +73,30 @@ theorem frozen_of_some {cache : QueryCache HashSpec} {trace : SigningCacheTrace}
     frozen cache trace leafIndex = entry.initialCache := by
   simp [frozen, h]
 
-variable (parameter : PublicParameter)
+variable (parameter : PublicParameter) (root : Digest)
 
 theorem input_ne_of_ne {leafIndex other : LeafIndex} (h : leafIndex ≠ other) (y z : Position) :
-    input parameter leafIndex y ≠ input parameter other z := fun he =>
-  h (Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter he)
+    input parameter root leafIndex y ≠ input parameter root other z := fun he =>
+  h (Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter root he)
 
 /-- An encoding input's leaf index and position. -/
 noncomputable def dec (x : HashInput) : Option (LeafIndex × Position) :=
-  if h : ∃ p : LeafIndex × Position, input parameter p.1 p.2 = x then some h.choose else none
+  if h : ∃ p : LeafIndex × Position, input parameter root p.1 p.2 = x then some h.choose else none
 
 theorem dec_input (leafIndex : LeafIndex) (y : Position) :
-    dec parameter (input parameter leafIndex y) = some (leafIndex, y) := by
-  have h : ∃ p : LeafIndex × Position, input parameter p.1 p.2 = input parameter leafIndex y :=
+    dec parameter root (input parameter root leafIndex y) = some (leafIndex, y) := by
+  have h : ∃ p : LeafIndex × Position, input parameter root p.1 p.2 = input parameter root leafIndex y :=
     ⟨(leafIndex, y), rfl⟩
   rw [dec, dite_eq_left h]
   have hspec := h.choose_spec
-  have hleaf := Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter hspec
+  have hleaf := Concrete.CacheView.leafIndex_eq_of_encodingInput_eq parameter root hspec
   rw [hleaf] at hspec
-  have hy := input_injective parameter leafIndex hspec
+  have hy := input_injective parameter root leafIndex hspec
   rw [Option.some.injEq]
   exact Prod.ext hleaf hy
 
-theorem dec_eq_some {x : HashInput} {p : LeafIndex × Position} (h : dec parameter x = some p) :
-    x = input parameter p.1 p.2 := by
+theorem dec_eq_some {x : HashInput} {p : LeafIndex × Position} (h : dec parameter root x = some p) :
+    x = input parameter root p.1 p.2 := by
   unfold dec at h
   split at h
   · rename_i hx
@@ -104,20 +104,20 @@ theorem dec_eq_some {x : HashInput} {p : LeafIndex × Position} (h : dec paramet
     exact hx.choose_spec.symm
   · cases h
 
-theorem dec_eq_none {x : HashInput} (h : dec parameter x = none) (leafIndex : LeafIndex) (y : Position) :
-    x ≠ input parameter leafIndex y := by
+theorem dec_eq_none {x : HashInput} (h : dec parameter root x = none) (leafIndex : LeafIndex) (y : Position) :
+    x ≠ input parameter root leafIndex y := by
   rintro rfl
   rw [dec_input] at h
   cases h
 
-variable {parameter}
+variable {parameter root}
 
 /-- A query at `x` leaves the frozen cache of a leaf index that is signed or does not own `x`. -/
 theorem frozen_cacheQuery_agree {cache : QueryCache HashSpec} {trace : SigningCacheTrace}
     {x : HashInput} (u : HashOutput) {leafIndex : LeafIndex}
-    (h : first trace leafIndex ≠ none ∨ ∀ y, x ≠ input parameter leafIndex y) (y : Position) :
-    frozen (cache.cacheQuery x u) trace leafIndex (input parameter leafIndex y) =
-      frozen cache trace leafIndex (input parameter leafIndex y) := by
+    (h : first trace leafIndex ≠ none ∨ ∀ y, x ≠ input parameter root leafIndex y) (y : Position) :
+    frozen (cache.cacheQuery x u) trace leafIndex (input parameter root leafIndex y) =
+      frozen cache trace leafIndex (input parameter root leafIndex y) := by
   cases hf : first trace leafIndex with
   | some entry => rw [frozen_of_some hf, frozen_of_some hf]
   | none =>
@@ -183,8 +183,8 @@ theorem sign_other_leaf {leafIndex other : LeafIndex} {message : Message} {cache
     {r : Option Signature × QueryCache HashSpec}
     (hr : r ∈ support ((simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache))
     (hne : leafIndex ≠ other) (y : Position) :
-    r.2 (input secretKey.parameter other y) = cache (input secretKey.parameter other y) := by
-  cases hc : cache (input secretKey.parameter other y) with
+    r.2 (input secretKey.parameter secretKey.root other y) = cache (input secretKey.parameter secretKey.root other y) := by
+  cases hc : cache (input secretKey.parameter secretKey.root other y) with
   | none =>
       exact Concrete.precomputedCappedSign_preserves_other_leafIndex_encodingInput secretKey leafIndex
         other message y cache r.2 r.1 hr hne hc
@@ -195,16 +195,16 @@ theorem sign_selected_valid {leafIndex : LeafIndex} {message : Message} {cache :
     {r : Option Signature × QueryCache HashSpec}
     (hr : r ∈ support ((simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache))
     {signature : Signature} (hs : r.1 = some signature) {o : HashOutput}
-    (ho : cache (input secretKey.parameter leafIndex (message, signature.randomness)) = some o) :
+    (ho : cache (input secretKey.parameter secretKey.root leafIndex (message, signature.randomness)) = some o) :
     TargetSum.ValidDigest (truncateHash o) := by
   obtain ⟨result, final⟩ := r
   simp only at hs
   subst hs
   obtain ⟨encoding, hdecode⟩ := Concrete.precomputedCappedSign_success_decode secretKey ⟨leafIndex, message⟩
     cache final signature hr
-  have hfinal : final (input secretKey.parameter leafIndex (message, signature.randomness)) = some o :=
+  have hfinal : final (input secretKey.parameter secretKey.root leafIndex (message, signature.randomness)) = some o :=
     xmssRom_cache_le _ cache _ hr ho
-  have hfinal' : final (Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+  have hfinal' : final (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
       (message, signature.randomness)) = some o := hfinal
   unfold Concrete.CacheView.encodingHash Concrete.CacheView.digestAt at hdecode
   rw [hfinal'] at hdecode
@@ -215,8 +215,8 @@ theorem frozen_sign_agree {request : SignRequest} {cache : QueryCache HashSpec}
     {trace : SigningCacheTrace} {r : Option Signature × QueryCache HashSpec}
     (hr : r ∈ support ((simulateQ romImpl (Concrete.scheme.sign secretKey request.leafIndex
       request.message)).run cache)) (leafIndex : LeafIndex) (y : Position) :
-    frozen r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) leafIndex (input secretKey.parameter leafIndex y) =
-      frozen cache trace leafIndex (input secretKey.parameter leafIndex y) := by
+    frozen r.2 (trace ++ [⟨request, r.1, cache, r.2⟩]) leafIndex (input secretKey.parameter secretKey.root leafIndex y) =
+      frozen cache trace leafIndex (input secretKey.parameter secretKey.root leafIndex y) := by
   cases hf : first trace leafIndex with
   | some entry => rw [frozen_of_some hf, frozen_of_some (first_append_of_some hf _)]
   | none =>

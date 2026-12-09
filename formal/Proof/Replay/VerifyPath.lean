@@ -59,7 +59,7 @@ inductive VerifiedDigestRun
   | intro (actualEncoding : Encoding) (digestCache : QueryCache HashSpec) (digest : Digest)
       (digest_mem : (digest, digestCache) ∈ support
         ((simulateQ randomOracle
-          (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+          (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
             OracleComp HashSpec Digest)).run initialCache))
       (decode_eq : TargetSum.decodeDigest digest = some actualEncoding)
       (rest_mem : (true, resultCache) ∈ support
@@ -101,7 +101,7 @@ inductive VerifiedEndpointsRun
       (digest : Digest) (endpoints : ChainIndex → Digest)
       (digest_mem : (digest, digestCache) ∈ support
         ((simulateQ randomOracle
-          (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+          (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
             OracleComp HashSpec Digest)).run initialCache))
       (decode_eq : TargetSum.decodeDigest digest = some actualEncoding)
       (endpoints_mem : (endpoints, endpointsCache) ∈ support
@@ -140,7 +140,7 @@ inductive VerifiedLeafRun
       (digest : Digest) (endpoints : ChainIndex → Digest) (leaf : Digest)
       (digest_mem : (digest, digestCache) ∈ support
         ((simulateQ randomOracle
-          (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+          (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
             OracleComp HashSpec Digest)).run initialCache))
       (decode_eq : TargetSum.decodeDigest digest = some actualEncoding)
       (endpoints_mem : (endpoints, endpointsCache) ∈ support
@@ -225,7 +225,7 @@ theorem verify_true_authenticationRoot_support_in_largerCache
         (Concrete.verify publicKey leafIndex message signature :
           OracleComp HashSpec Bool)).run initialCache))
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache publicKey.parameter leafIndex
+      (Concrete.CacheView.encodingHash largerCache publicKey.parameter publicKey.root leafIndex
         (message, signature.randomness)) = some encoding)
     (hle : resultCache ≤ largerCache) :
     VerifiedAuthenticationRootRun publicKey leafIndex signature encoding resultCache largerCache := by
@@ -238,7 +238,7 @@ theorem verify_true_authenticationRoot_support_in_largerCache
     authenticationRootRun_of_verifyAfterLeaf publicKey leafIndex signature leafCache leaf
       resultCache hafterLeaf
   have hdigestEval := eval_answerFn_largerCache_eq_of_mem_support
-    (Concrete.encodingHash publicKey.parameter leafIndex message signature.randomness :
+    (Concrete.encodingHash publicKey.parameter publicKey.root leafIndex message signature.randomness :
       OracleComp HashSpec Digest)
     initialCache digestCache largerCache digest hdigest (hdigestLe.trans hle)
   rw [eval_encodingHash] at hdigestEval
@@ -348,7 +348,7 @@ theorem verify_true_merkle_query_cached_as_in_largerCache
         (Concrete.verify publicKey leafIndex message signature :
           OracleComp HashSpec Bool)).run initialCache))
     (hdecode : TargetSum.decodeDigest
-      (Concrete.CacheView.encodingHash largerCache publicKey.parameter leafIndex
+      (Concrete.CacheView.encodingHash largerCache publicKey.parameter publicKey.root leafIndex
         (message, signature.randomness)) = some encoding)
     (hle : resultCache ≤ largerCache) :
     ∃ output, resultCache

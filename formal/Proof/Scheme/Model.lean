@@ -11,7 +11,8 @@ section
 
 The scheme of `Proof/Generic/Definitions.lean` with precomputed keys: one Merkle tree of height 32 over
 the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXmss.Generic` (and of
-`Scheme/Spec.lean`): 18-byte values, zero-padded to 32 bytes inside hash inputs (`paddedBytes`).
+`Scheme/Spec.lean`): 18-byte values, unpadded; an addressed input `P || A || payload` with FIPS 205's
+22-byte address, the message digest's `R || P || root || F || m || BE_32(idx)`.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -21,9 +22,14 @@ namespace leanXmss.Security
 /-! ## The instance: parameters, types, and hash-input layout -/
 
 def digestBits : Nat := 144
-def hashOutputBits : Nat := 256
+/-- The bits of the random oracle's answer: the longest SHAKE256 read, `1296` bytes. Keccak-256's
+answer is its low `256` bits. -/
+def hashOutputBits : Nat := 10368
 /-- The bits of a hash output above its digest, which the scheme never reads. -/
-def residualBits : Nat := 112
+def residualBits : Nat := 10224
+
+/- The widths of an oracle answer stay symbolic: the elaborator must never evaluate `2 ^ 10368`. -/
+attribute [irreducible] hashOutputBits residualBits
 def messageBits : Nat := 288
 def publicParameterBits : Nat := 144
 def randomnessBits : Nat := 144
@@ -51,7 +57,7 @@ abbrev Randomness := BitVec randomnessBits
 abbrev LeafIndex := Fin lifetime
 abbrev ChainIndex := Fin numChains
 abbrev Digit := Fin chainLength
-/-- A chain step; the tweak carries the step, and the chain index follows the value. -/
+/-- A chain step; the address carries the step and the chain. -/
 abbrev ChainStep := Fin (chainLength - 1)
 /-- A level of the stored tree, `0` the leaves and `h` the root. -/
 abbrev MerkleHeight := Fin (treeHeight + 1)
@@ -71,9 +77,10 @@ structure PublicKey where
   root : Digest
   parameter : PublicParameter
 
-/-- Cached chain starts, chain values and tree nodes, and the public parameter. -/
+/-- The public parameter and the root, cached chain starts, chain values and tree nodes. -/
 structure SecretKey where
   parameter : PublicParameter
+  root : Digest
   chainStart : LeafIndex → ChainIndex → Digest
   chainValue : LeafIndex → ChainIndex → Digit → Digest
   treeValue : MerkleHeight → MerkleNode → Digest
@@ -91,58 +98,54 @@ def bytesLE (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
   List.ofFn fun index : Fin byteCount =>
     UInt8.ofBitVec (value.extractLsb' (8 * index.val) 8)
 
-/-- An 18-byte value inside a hash input: its bytes, then 14 zero bytes (32 bytes, `Spec.pad`). -/
-def paddedBytes (value : Digest) : List UInt8 :=
-  bytesLE 18 value ++ List.replicate 14 0
+/-- Serialize a bit vector into a fixed number of bytes, most significant byte first. -/
+def bytesBE (byteCount : Nat) (value : BitVec (8 * byteCount)) : List UInt8 :=
+  List.ofFn fun index : Fin byteCount =>
+    UInt8.ofBitVec (value.extractLsb' (8 * (byteCount - 1 - index.val)) 8)
 
-/-- The address of a hash call: its type `tag < 32`, a chain step `step < 8`, and two fields
-`hi < 2^24` and `lo < 2^32`. -/
+/-- The address of a hash call, FIPS 205's compressed address at layer and tree `0`: its type, its
+key pair and two words. -/
 structure TweakFields where
-  tag : BitVec 5
-  step : BitVec 3
-  hi : BitVec 24
-  lo : BitVec 32
+  type : BitVec 8
+  keyPair : BitVec 32
+  word2 : BitVec 32
+  word3 : BitVec 32
 
-/-- The 16 address bytes `lo || hi || (tag + 32 * step) || 0^64`: `lo` on 4 bytes, `hi` on 3 bytes,
-each least significant byte first, then the type byte, then 8 zero bytes. -/
+/-- The 22 address bytes `0^8 || 0^64 || type || keyPair || word2 || word3`, big-endian. -/
 def fieldBytes (fields : TweakFields) : List UInt8 :=
-  bytesLE 4 fields.lo ++ bytesLE 3 fields.hi ++ bytesLE 1 (fields.step ++ fields.tag) ++ bytesLE 8 0
+  bytesBE 1 0 ++ bytesBE 8 0 ++ bytesBE 1 fields.type ++ bytesBE 4 fields.keyPair ++
+    bytesBE 4 fields.word2 ++ bytesBE 4 fields.word3
 
 /-- Convert the four integer fields to their fixed widths. -/
-def tweakFields (tag step hi lo : Nat) : TweakFields :=
-  ⟨BitVec.ofNat 5 tag, BitVec.ofNat 3 step, BitVec.ofNat 24 hi, BitVec.ofNat 32 lo⟩
+def tweakFields (type keyPair word2 word3 : Nat) : TweakFields :=
+  ⟨BitVec.ofNat 8 type, BitVec.ofNat 32 keyPair, BitVec.ofNat 32 word2, BitVec.ofNat 32 word3⟩
 
-/-- The verification hash domains: `TWEAK_CHAIN = 1`, `TWEAK_LEAF = 2`, `TWEAK_NODE = 3`,
-`TWEAK_MSG = 12`. -/
+/-- The verification's addressed hash domains, FIPS 205's types `0` (a chain step), `1` (a leaf)
+and `2` (a tree node). -/
 inductive HashDomain where
   | chain (leafIndex : LeafIndex) (chain : ChainIndex) (step : ChainStep)
   | leaf (leafIndex : LeafIndex)
   | merkle (level : MerkleLevel) (node : MerkleNode)
-  | encoding (leafIndex : LeafIndex)
 deriving DecidableEq
 
-/-- Serialize a typed hash domain into the fields of a tweak. -/
+/-- Serialize a typed hash domain into the fields of an address. -/
 def hashDomainFields : HashDomain → TweakFields
-  | .chain leafIndex _ step => tweakFields 1 step 0 leafIndex
-  | .leaf leafIndex => tweakFields 2 0 0 leafIndex
-  | .merkle level node => tweakFields 3 0 (level.val + 1) node
-  | .encoding leafIndex => tweakFields 12 0 0 leafIndex
+  | .chain leafIndex chain step => tweakFields 0 leafIndex chain step
+  | .leaf leafIndex => tweakFields 1 leafIndex 0 0
+  | .merkle level node => tweakFields 2 0 (level.val + 1) node
 
-/-- The exact 16 bytes supplied by the specification as a hash tweak. -/
+/-- The exact 22 address bytes of a hash domain. -/
 def tweakBytes (domain : HashDomain) : List UInt8 :=
   fieldBytes (hashDomainFields domain)
 
-/-- What a domain appends after the payload: a chain step's `LE_128(i)`, nothing otherwise. The chain
-index is not in the address, so a key's chains share their step addresses. -/
-def domainSuffix : HashDomain → HashInput
-  | .chain _ chain _ => bytesLE 16 (BitVec.ofNat 128 chain.val)
-  | _ => []
+/-- The byte that tags a Keccak-256 input in the one random oracle that answers both hashes;
+SHAKE256's inputs carry the byte `1`. -/
+def keccakTag : HashInput := [0]
 
-/-- The random-oracle input of every tweakable hash call: `pad(P) || A || payload`, where a chain
-step's payload is its padded value followed by `domainSuffix`. -/
+/-- The random-oracle input of every tweakable hash call: `P || A || payload`, tagged. -/
 def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (message : HashInput) : HashInput :=
-  paddedBytes parameter ++ tweakBytes domain ++ message ++ domainSuffix domain
+  keccakTag ++ bytesLE 18 parameter ++ tweakBytes domain ++ message
 
 /-! ### The target-sum code
 
@@ -159,8 +162,9 @@ def Valid (x : Encoding) : Prop := sum x = targetSum
 instance : DecidablePred Valid :=
   fun x => inferInstanceAs (Decidable (sum x = targetSum))
 
-/-- Offset of a two-bit digit. -/
-def digitOffset (i : ChainIndex) : Nat := winternitzBits * i.val
+/-- Offset of a two-bit digit, FIPS 205's `base_2b`: digit `i` is bits `6 - 2 (i mod 4)` and
+`7 - 2 (i mod 4)` of byte `⌊i / 4⌋`. -/
+def digitOffset (i : ChainIndex) : Nat := 8 * (i.val / 4) + 6 - 2 * (i.val % 4)
 
 /-- `x_i`, the two bits of the digest at the digit's offset. -/
 def digestEncoding (digest : Digest) : Encoding :=
@@ -199,18 +203,33 @@ def hashCacheOfLog (log : QueryLog HashSpec) : QueryCache HashSpec :=
 
 namespace Concrete
 
-/-- `m || pad(rho)`: with `pad(P) || A`, 116 bytes, one block of Keccak-256, so a trial is one Keccak-f
-permutation. -/
-def encodingPayload (message : Message) (randomness : Randomness) : HashInput :=
-  bytesLE 36 message ++ paddedBytes randomness
+/-- The signed context: the 26 ASCII bytes `leanXMSS:n18:h32:w4v72T147`. -/
+def encodingContext : HashInput :=
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x31, 0x38, 0x3a, 0x68, 0x33, 0x32,
+    0x3a, 0x77, 0x34, 0x76, 0x37, 0x32, 0x54, 0x31, 0x34, 0x37]
 
-/-- `pad(pk_0) || ... || pad(pk_{v-1})`. -/
+/-- `F = 0 || 26 || ctx`, FIPS 205's pure framing of the context, 28 bytes. -/
+def encodingFrame : HashInput :=
+  [0, 26] ++ encodingContext
+
+/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 122 bytes, the randomizer
+big-endian, tagged. Unaddressed, it is separated from every addressed input by its length. -/
+def encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
+    (message : Message) (randomness : Randomness) : HashInput :=
+  keccakTag ++ bytesBE 18 randomness ++ bytesLE 18 parameter ++ bytesLE 18 root ++ encodingFrame ++
+    bytesLE 36 message ++ bytesBE 4 (BitVec.ofNat 32 leafIndex.val)
+
+/-- A value's 18 bytes. -/
+def valueBytes (value : Digest) : HashInput :=
+  bytesLE 18 value
+
+/-- `pk_0 || ... || pk_{v-1}`. -/
 def leafPayload (endpoints : ChainIndex → Digest) : HashInput :=
-  (List.ofFn endpoints).flatMap paddedBytes
+  (List.ofFn endpoints).flatMap valueBytes
 
 /-- The two children of a Merkle node. -/
 def nodePayload (left right : Digest) : HashInput :=
-  paddedBytes left ++ paddedBytes right
+  valueBytes left ++ valueBytes right
 
 /-- Run the `n` computations in index order and collect their results. -/
 def sequenceFin {α : Type _} {m : Type → Type} [Monad m] {n : Nat}
@@ -228,21 +247,22 @@ variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 def oracleHash (input : HashInput) : m HashOutput :=
   HasQuery.query (spec := HashSpec) (m := m) input
 
-/-- `Th(P, tw, M) = Truncate_n(H(tw || P || M))`. -/
+/-- `Th(P, A, M) = Truncate_n(H(P || A || M))`. -/
 def tweakableHash
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput) : m Digest := do
   let output ← oracleHash (tweakableHashInput parameter domain payload)
   return truncateHash output
 
-/-- The digest `D` of `IncEnc(P, m, rho, idx)`. -/
-def encodingHash (parameter : PublicParameter) (leafIndex : LeafIndex)
-    (message : Message) (randomness : Randomness) : m Digest :=
-  tweakableHash parameter (.encoding leafIndex) (encodingPayload message randomness)
+/-- The digest `D` of `IncEnc(P, root, m, rho, idx)`. -/
+def encodingHash (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
+    (message : Message) (randomness : Randomness) : m Digest := do
+  let output ← oracleHash (encodingHashInput parameter root leafIndex message randomness)
+  return truncateHash output
 
-/-- One chain step, under `tweak_chain(idx, i, step + 1)`. -/
+/-- One chain step, at the address of chain `i` and step `step`. -/
 def chainHash (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex)
     (step : ChainStep) (value : Digest) : m Digest :=
-  tweakableHash parameter (.chain leafIndex chain step) (paddedBytes value)
+  tweakableHash parameter (.chain leafIndex chain step) (valueBytes value)
 
 /-- `X_{0,idx}`, the hash of the `v` public values. -/
 def leafHash (parameter : PublicParameter) (leafIndex : LeafIndex)
@@ -260,7 +280,7 @@ def nodeHash (parameter : PublicParameter) (level : MerkleLevel) (node : MerkleN
 def signaturePath (signature : Signature) (level : Nat) : Digest :=
   if hlevel : level < treeHeight then signature.authPath ⟨level, hlevel⟩ else 0
 
-/-- `Chain_{i,idx}(P, start, steps, value)`: the step onto position `start + steps + 1` carries step `start + steps` in its address and `i` after its value. -/
+/-- `Chain_{i,idx}(P, start, steps, value)`: the step onto position `start + steps + 1` carries chain `i` and step `start + steps` in its address. -/
 def chainWalk (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex) :
     Nat → Nat → Digest → m Digest
   | _, 0, value => pure value
@@ -317,7 +337,8 @@ def verifyAfterLeaf
 /-- `Ver(pk, idx, m, sigma)`. -/
 def verify (publicKey : PublicKey) (leafIndex : LeafIndex)
     (message : Message) (signature : Signature) : m Bool := do
-  let digest ← encodingHash publicKey.parameter leafIndex message signature.randomness
+  let digest ← encodingHash publicKey.parameter publicKey.root leafIndex message
+    signature.randomness
   let some encoding := TargetSum.decodeDigest digest | return false
   let endpoints ← recoverEndpoints publicKey.parameter leafIndex encoding signature
   let leaf ← leafHash publicKey.parameter leafIndex endpoints
@@ -372,10 +393,11 @@ def replayHash (cache : QueryCache HashSpec) : QueryImpl HashSpec Id :=
   fun input => (cache input).getD 0
 
 /-- Compute the stored chain values and nodes by replaying the key-generation query log. -/
-def precomputedSecretKey (parameter : PublicParameter)
+def precomputedSecretKey (parameter : PublicParameter) (root : Digest)
     (secret : LeafIndex → ChainIndex → Digest) (cache : QueryCache HashSpec) :
     SecretKey where
   parameter := parameter
+  root := root
   chainStart := secret
   chainValue := fun leafIndex chain digit =>
     evalWithAnswerFn (replayHash cache)
@@ -401,7 +423,7 @@ def precomputedSignWithEncoding (secretKey : SecretKey) (leafIndex : LeafIndex)
 /-- One attempt: hash once, and sign if the digest encodes. -/
 def precomputedSignAttempt (secretKey : SecretKey) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) : m (Option Signature) := do
-  let digest ← encodingHash secretKey.parameter leafIndex message randomness
+  let digest ← encodingHash secretKey.parameter secretKey.root leafIndex message randomness
   let some encoding := TargetSum.decodeDigest digest | return none
   return some (precomputedSignWithEncoding secretKey leafIndex randomness encoding)
 

@@ -39,20 +39,20 @@ def FreshSigningActionsRepresented
     (actions : EncodingActionTrace) : Prop :=
   ∀ entry ∈ signingTrace, ∀ signature, entry.signature = some signature →
     entry.initialCache
-        (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
           (entry.request.message, signature.randomness)) = none →
     ∃ output before after,
       entry.finalCache
-          (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
             (entry.request.message, signature.randomness)) = some output ∧
       actions = before ++ [.sign entry.request.leafIndex output] ++ after
 
 def UnsignedEncodingEntriesRepresented
-    (parameter : PublicParameter)
+    (parameter : PublicParameter) (root : Digest)
     (baseCache currentCache : QueryCache HashSpec)
     (signingTrace : SigningCacheTrace) (actions : EncodingActionTrace) : Prop :=
   ∀ leafIndex, leafIndex ∉ signingTrace.leafIndices → ∀ input output,
-    encodingInputLeafIndex? parameter input = some leafIndex →
+    encodingInputLeafIndex? parameter root input = some leafIndex →
     baseCache input = none → currentCache input = some output →
     ∃ before after,
       actions = before ++ [.query leafIndex output] ++ after
@@ -64,20 +64,20 @@ def PostSigningQueriesRepresented
     ∀ entry ∈ signingTrace, ∀ signature signedOutput targetInput targetOutput,
       entry.signature = some signature →
       entry.initialCache
-          (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
             (entry.request.message, signature.randomness)) = none →
       entry.finalCache
-          (Concrete.CacheView.encodingInput secretKey.parameter entry.request.leafIndex
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root entry.request.leafIndex
             (entry.request.message, signature.randomness)) = some signedOutput →
-      encodingInputLeafIndex? secretKey.parameter targetInput = some entry.request.leafIndex →
+      encodingInputLeafIndex? secretKey.parameter secretKey.root targetInput = some entry.request.leafIndex →
       entry.finalCache targetInput = none → currentCache targetInput = some targetOutput →
       ∃ before middle after,
         actions = before ++ [.sign entry.request.leafIndex signedOutput] ++ middle ++
           [.query entry.request.leafIndex targetOutput] ++ after
 
 theorem UnsignedEncodingEntriesRepresented.refl
-    (parameter : PublicParameter) (cache : QueryCache HashSpec) :
-    UnsignedEncodingEntriesRepresented parameter cache cache [] [] := by
+    (parameter : PublicParameter) (root : Digest) (cache : QueryCache HashSpec) :
+    UnsignedEncodingEntriesRepresented parameter root cache cache [] [] := by
   intro leafIndex _ input output _ hfresh hcached
   rw [hfresh] at hcached
   cases hcached
@@ -109,7 +109,7 @@ noncomputable def encodingObservation?
       | inl uniformInput => exact none
       | inr hashInput =>
           exact if initialState.1 hashInput = none then
-            match encodingInputLeafIndex? secretKey.parameter hashInput with
+            match encodingInputLeafIndex? secretKey.parameter secretKey.root hashInput with
             | none => none
             | some leafIndex => some (.query leafIndex output)
           else
@@ -118,7 +118,7 @@ noncomputable def encodingObservation?
       exact match output with
       | none => none
       | some signature =>
-          let input := Concrete.CacheView.encodingInput secretKey.parameter request.leafIndex
+          let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root request.leafIndex
             (request.message, signature.randomness)
           if initialState.1 input = none then
             match finalState.1 input with
@@ -178,7 +178,7 @@ theorem encodingActionTraceUpdate_signLeafIndices_sublist
             signingCacheTraceUpdate, SigningCacheTrace.leafIndices] using hsublist
       | inr hashInput =>
           by_cases hfresh : initialState.1 hashInput = none
-          · cases hleafIndex : encodingInputLeafIndex? secretKey.parameter hashInput with
+          · cases hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root hashInput with
             | none =>
                 simpa [encodingActionTraceUpdate, encodingObservation?, hfresh, hleafIndex,
                   signingCacheTraceUpdate, SigningCacheTrace.leafIndices] using hsublist
@@ -197,7 +197,7 @@ theorem encodingActionTraceUpdate_signLeafIndices_sublist
           simpa [encodingActionTraceUpdate, encodingObservation?,
             signingCacheTraceUpdate, SigningCacheTrace.leafIndices] using hbase
       | some signature =>
-          let signedInput := Concrete.CacheView.encodingInput secretKey.parameter
+          let signedInput := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root
             request.leafIndex (request.message, signature.randomness)
           by_cases hfresh : initialState.1 signedInput = none
           · cases houtput : finalState.1 signedInput with
@@ -224,7 +224,7 @@ def appendVerificationEncodingObservation
     (secretKey : SecretKey) (forgery : Forgery)
     (initialCache finalCache : QueryCache HashSpec)
     (trace : EncodingActionTrace) : EncodingActionTrace :=
-  let input := Concrete.CacheView.encodingInput secretKey.parameter forgery.leafIndex
+  let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root forgery.leafIndex
     (forgery.message, forgery.signature.randomness)
   if initialCache input = none then
     match finalCache input with

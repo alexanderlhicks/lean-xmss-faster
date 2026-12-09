@@ -197,9 +197,9 @@ theorem relTriple_programmed_globalFilteredLeafHashQuery_until_hit
             have hparameter := programmedGlobal_secretKey_parameter_eq left
               right hrel hleftSupport hrightSupport
             have hnotSigning : ¬ GlobalSigningComparableHashInput
-                left.secretKey.parameter input := by
+                left.secretKey.parameter left.secretKey.root input := by
               rw [hinput, hparameter]
-              exact globalLeafInput_not_signingComparable left.secretKey.parameter
+              exact globalLeafInput_not_signingComparable left.secretKey.parameter _
                 leafIndex endpoints
             apply relTriple_post_mono
               (relTriple_programmed_globalFilteredHashQuery_redirect left right
@@ -261,7 +261,7 @@ theorem Concrete.keygen_cache_none_at_global_leafAddress_of_probe_none
   | some output =>
       have heq := Concrete.keygen_cache_unique_keyLeafAddress keyResult hmem key input _
           output honestOutput haddress
-          ((atHashAddress_tweakableHashInput_iff _ _ _ _).2 rfl) hcached hhonest
+          ((atHashAddress_tweakableHashInput_iff _ _ _ _).2 ⟨rfl, by simp⟩) hcached hhonest
       rw [heq] at hprobe
       have hdata := globalLeafInputData?_leafInput keyResult.1.2.parameter key
         (Concrete.CacheReplay.keyOneTimePublicKey keyResult.2 keyResult.1.2.parameter
@@ -288,9 +288,6 @@ theorem Concrete.keygen_cache_none_of_global_probes_none_not_merkle
         exact Concrete.keygen_cache_none_at_global_leafAddress_of_probe_none
           keyResult hmem input leafIndex hdomain hleaf
     | merkle level node => exact (hmerkle ⟨.merkle level node, trivial, hdomain⟩).elim
-    | encoding leafIndex =>
-        exact Concrete.keygen_cache_none_at_encodingAddress keyResult hmem
-          leafIndex input hdomain
   · exact Concrete.keygen_cache_none_unaddressed keyResult hmem input
       haddressed
 
@@ -624,7 +621,7 @@ theorem simulate_eagerTrace_globalFilteredCausalSigningAttempt_stateExtends
   simp only [List.nil_append] at hresult
   have hcacheLe : state.cache ≤ encoded.2 :=
     Concrete.CacheReplay.randomOracle_cache_le
-      (Concrete.encodingHash keyView.secretKey.parameter request.leafIndex
+      (Concrete.encodingHash keyView.secretKey.parameter keyView.secretKey.root request.leafIndex
         request.message randomness) state.cache encoded hencoded
   cases hdecode : TargetSum.decodeDigest encoded.1 with
   | none =>

@@ -88,13 +88,13 @@ noncomputable def globalFirstLaneAttackerHashQueryFromHighRun
     GlobalCausalHashState →
       OracleComp GlobalFirstLaneWorld (HashOutput × GlobalCausalHashState) :=
   fun state => globalFirstLaneAttackerHashQueryByLeafIndex high secretKey input state
-    (encodingInputLeafIndex? secretKey.parameter input)
+    (encodingInputLeafIndex? secretKey.parameter secretKey.root input)
 
 theorem globalFirstLaneAttackerHashQueryFromHighRun_eq_some
     (high : GlobalChainValueIndex → Residual)
     (secretKey : SecretKey) (input : HashInput)
     (state : GlobalCausalHashState) (leafIndex : LeafIndex)
-    (hleafIndex : encodingInputLeafIndex? secretKey.parameter input = some leafIndex) :
+    (hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root input = some leafIndex) :
     globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state =
       globalFirstLaneAttackerHashQueryAtLeafIndex secretKey input state leafIndex := by
   unfold globalFirstLaneAttackerHashQueryFromHighRun
@@ -106,7 +106,7 @@ theorem globalFirstLaneAttackerHashQueryFromHighRun_eq_none
     (high : GlobalChainValueIndex → Residual)
     (secretKey : SecretKey) (input : HashInput)
     (state : GlobalCausalHashState)
-    (hleafIndex : encodingInputLeafIndex? secretKey.parameter input = none) :
+    (hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root input = none) :
     globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state =
       globalFirstLaneLiftRevealProbe
         ((globalCausalAttackerHashQueryFromHigh high secretKey input).run state) := by
@@ -138,7 +138,7 @@ noncomputable def globalFirstLaneEncodingHashQuery
     (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) (state : GlobalCausalHashState) :
     OracleComp GlobalFirstLaneWorld (HashOutput × GlobalCausalHashState) :=
-  let input := Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+  let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
     (message, randomness)
   match state.cache input with
   | some output => pure (output, state)
@@ -342,7 +342,7 @@ theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound
     (state : GlobalCausalHashState) :
     (globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery 1 := by
-  cases hleafIndex : encodingInputLeafIndex? secretKey.parameter input with
+  cases hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root input with
   | none =>
       rw [globalFirstLaneAttackerHashQueryFromHighRun_eq_none high secretKey
         input state hleafIndex]
@@ -367,11 +367,11 @@ theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound
 
 /-- A hash input the first lane can charge: an encoding input, a chain input or a leaf input
 under the parameter. Merkle node inputs, the seed derivations' and the seed's are never hazards. -/
-def FirstLaneHazardInput (parameter : PublicParameter) (input : HashInput) : Prop :=
-  (encodingInputLeafIndex? parameter input).isSome ∨ ProbeCapableInput parameter input
+def FirstLaneHazardInput (parameter : PublicParameter) (root : Digest) (input : HashInput) : Prop :=
+  (encodingInputLeafIndex? parameter root input).isSome ∨ ProbeCapableInput parameter input
 
-noncomputable instance (parameter : PublicParameter) :
-    DecidablePred (FirstLaneHazardInput parameter) :=
+noncomputable instance (parameter : PublicParameter) (root : Digest) :
+    DecidablePred (FirstLaneHazardInput parameter root) :=
   Classical.decPred _
 
 /-- A query of the oracle world that is a hash query of an input satisfying `p`. -/
@@ -384,10 +384,10 @@ noncomputable instance (p : HashInput → Prop) : DecidablePred (OnHash p) :=
 
 open scoped Classical in
 /-- The first lane's charge for a hash query: one for an input it can charge, none otherwise. -/
-noncomputable def firstLaneHazardCost (parameter : PublicParameter) :
+noncomputable def firstLaneHazardCost (parameter : PublicParameter) (root : Digest) :
     OracleWorld.Domain → Nat
   | .inl _ => 0
-  | .inr input => if FirstLaneHazardInput parameter input then 1 else 0
+  | .inr input => if FirstLaneHazardInput parameter root input then 1 else 0
 
 open scoped Classical in
 theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound_of_input
@@ -396,13 +396,13 @@ theorem globalFirstLaneAttackerHashQueryFromHigh_hazardBound_of_input
     (state : GlobalCausalHashState) :
     (globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
-        (if FirstLaneHazardInput secretKey.parameter input then 1 else 0) := by
-  by_cases hhazard : FirstLaneHazardInput secretKey.parameter input
+        (if FirstLaneHazardInput secretKey.parameter secretKey.root input then 1 else 0) := by
+  by_cases hhazard : FirstLaneHazardInput secretKey.parameter secretKey.root input
   · rw [ite_eq_left hhazard]
     exact globalFirstLaneAttackerHashQueryFromHigh_hazardBound high secretKey input state
   rw [ite_eq_right hhazard]
-  have hencoding : encodingInputLeafIndex? secretKey.parameter input = none := by
-    cases h : encodingInputLeafIndex? secretKey.parameter input with
+  have hencoding : encodingInputLeafIndex? secretKey.parameter secretKey.root input = none := by
+    cases h : encodingInputLeafIndex? secretKey.parameter secretKey.root input with
     | none => rfl
     | some _ => exact absurd (Or.inl (by rw [h]; rfl)) hhazard
   have hcapable : ¬ProbeCapableInput secretKey.parameter input := fun h => hhazard (Or.inr h)
@@ -418,7 +418,7 @@ theorem globalFirstLaneEncodingHashQuery_hazardBound
     (globalFirstLaneEncodingHashQuery secretKey leafIndex message randomness state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery 0 := by
   unfold globalFirstLaneEncodingHashQuery
-  let input := Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+  let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
     (message, randomness)
   change (match state.cache input with
     | some output => pure (output, state)
@@ -513,7 +513,7 @@ theorem globalFirstLaneOracleExecution_hazardBound_of_input
     (input : OracleWorld.Domain) (state : GlobalCausalHashState) :
     (globalFirstLaneOracleExecution keyView edgeHigh input state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
-        (firstLaneHazardCost keyView.secretKey.parameter input) := by
+        (firstLaneHazardCost keyView.secretKey.parameter keyView.secretKey.root input) := by
   cases input with
   | inl n =>
       exact globalFirstLaneUniformImpl_hazardBound n state
@@ -533,7 +533,7 @@ theorem globalFirstLaneOracleImpl_hazardBound_of_input
     (input : OracleWorld.Domain) (state : GlobalCausalHashState) :
     ((globalFirstLaneOracleImpl keyView edgeHigh input).run state)
       |>.IsQueryBoundP FirstLaneOracleSimulation.IsHazardQuery
-        (firstLaneHazardCost keyView.secretKey.parameter input) :=
+        (firstLaneHazardCost keyView.secretKey.parameter keyView.secretKey.root input) :=
   globalFirstLaneOracleExecution_hazardBound_of_input keyView edgeHigh input state
 
 theorem globalFirstLaneSigningImpl_hazardBound
@@ -709,17 +709,16 @@ theorem globalFirstLaneErase_freshEncodingQuery
 
 @[simp]
 theorem globalFirstLane_globalLeafInputData_encodingInput
-    (parameter : PublicParameter) (leafIndex : LeafIndex)
+    (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (payload : Message × Randomness) :
     globalLeafInputData? parameter
-      (Concrete.CacheView.encodingInput parameter leafIndex payload) = none := by
+      (Concrete.CacheView.encodingInput parameter root leafIndex payload) = none := by
   unfold globalLeafInputData?
   split
   · rename_i hexists
     obtain ⟨data, hdata⟩ := hexists
-    have hdomain := domain_eq_of_tweakableHashInput_eq parameter hdata.symm
-    generalize data.leafIndex = key at hdomain
-    cases hdomain
+    rw [Concrete.CacheView.keyLeafInput, Concrete.CacheView.encodingInput] at hdata
+    exact (encodingHashInput_ne_tweakableHashInput _ _ _ _ _ _ _ _ (by simp) hdata).elim
   · rfl
 
 theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding_cached
@@ -727,27 +726,27 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding_cached
     (secretKey : SecretKey) (leafIndex : LeafIndex) (payload : Message × Randomness)
     (state : GlobalCausalHashState) (output : HashOutput)
     (hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) =
         some output) :
     globalFirstLaneErase
       (globalFirstLaneAttackerHashQueryFromHighRun high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state) =
       ((globalCausalAttackerHashQueryFromHigh high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           ).run state) := by
   rw [globalFirstLaneAttackerHashQueryFromHighRun_eq_some high secretKey
-    (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) state
-    leafIndex (encodingInputLeafIndex?_encodingInput secretKey.parameter leafIndex payload)]
+    (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) state
+    leafIndex (encodingInputLeafIndex?_encodingInput secretKey.parameter secretKey.root leafIndex payload)]
   rw [globalFirstLaneAttackerHashQueryAtLeafIndex_eq_cached _ _ _ _ _ hcache]
   have hplan : globalFilteredCausalAttackerHashPlan secretKey
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
         state = .cached output := by
     rw [globalFilteredCausalAttackerHashPlan, hcache]
   rw [globalCausalAttackerHashQueryFromHigh_run, hplan]
   change globalFirstLaneErase
       (pure (output, globalCausalRecordedState secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state)) = _
   simp [globalFirstLaneErase]
 
@@ -756,19 +755,19 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding_fresh_source
     (secretKey : SecretKey) (leafIndex : LeafIndex) (payload : Message × Randomness)
     (state : GlobalCausalHashState)
     (hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) =
         none) :
     globalFirstLaneErase
       (globalFirstLaneAttackerHashQueryFromHighRun high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state) = globalFirstLaneErasedFreshQuery
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
         (globalCausalRecordedState secretKey
-          (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+          (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
             state) := by
   rw [globalFirstLaneAttackerHashQueryFromHighRun_eq_some high secretKey
-    (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) state
-    leafIndex (encodingInputLeafIndex?_encodingInput secretKey.parameter leafIndex payload)]
+    (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) state
+    leafIndex (encodingInputLeafIndex?_encodingInput secretKey.parameter secretKey.root leafIndex payload)]
   rw [globalFirstLaneAttackerHashQueryAtLeafIndex_eq_fresh _ _ _ _ hcache]
   rw [globalFirstLaneErase_freshEncodingQuery]
 
@@ -814,16 +813,16 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding_fresh_target
     (secretKey : SecretKey) (leafIndex : LeafIndex) (payload : Message × Randomness)
     (state : GlobalCausalHashState)
     (hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) =
         none) :
     ((globalCausalAttackerHashQueryFromHigh high secretKey
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
         ).run state) = globalFirstLaneErasedFreshQuery
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
       (globalCausalRecordedState secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state) := by
-  let input := Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload
+  let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload
   change (globalCausalAttackerHashQueryFromHigh high secretKey input).run state =
     globalFirstLaneErasedFreshQuery input
       (globalCausalRecordedState secretKey input state)
@@ -842,14 +841,14 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding_fresh
     (secretKey : SecretKey) (leafIndex : LeafIndex) (payload : Message × Randomness)
     (state : GlobalCausalHashState)
     (hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) =
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) =
         none) :
     globalFirstLaneErase
       (globalFirstLaneAttackerHashQueryFromHighRun high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state) =
       ((globalCausalAttackerHashQueryFromHigh high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           ).run state) := by
   rw [globalFirstLaneErase_attackerHashQueryFromHigh_encoding_fresh_source
     high secretKey leafIndex payload state hcache]
@@ -862,14 +861,14 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh_encoding
     (state : GlobalCausalHashState) :
     GlobalFirstLaneErases (α := HashOutput × GlobalCausalHashState)
       (globalFirstLaneAttackerHashQueryFromHighRun high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           state)
       ((globalCausalAttackerHashQueryFromHigh high secretKey
-        (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload)
+        (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload)
           ).run state) := by
   unfold GlobalFirstLaneErases
   cases hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex payload) with
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload) with
   | some output =>
       exact globalFirstLaneErase_attackerHashQueryFromHigh_encoding_cached
         high secretKey leafIndex payload state output hcache
@@ -882,7 +881,7 @@ noncomputable def globalFirstLaneErasedEncodingHashQuery
     (randomness : Randomness) (state : GlobalCausalHashState) :
     OracleComp (RevealProbeOracleSimulation.World GlobalChainValueIndex)
       (HashOutput × GlobalCausalHashState) := do
-  let input := Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+  let input := Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
     (message, randomness)
   let result ← RevealProbeOracleSimulation.liftProbComp
     ((randomOracle input).run state.cache)
@@ -900,7 +899,7 @@ theorem globalFirstLaneErase_encodingHashQuery
   unfold globalFirstLaneErasedEncodingHashQuery
   dsimp only
   cases hcache : state.cache
-      (Concrete.CacheView.encodingInput secretKey.parameter leafIndex
+      (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex
         (message, randomness)) with
   | some output =>
       simp [hcache, randomOracle, globalFirstLaneErase,
@@ -930,7 +929,7 @@ noncomputable def globalFirstLaneOriginalEncodingDigestQuery
       (Digest × GlobalCausalHashState) := do
   let result ← RevealProbeOracleSimulation.liftProbComp
     ((simulateQ randomOracle
-      (Concrete.encodingHash secretKey.parameter leafIndex message randomness)).run
+      (Concrete.encodingHash secretKey.parameter secretKey.root leafIndex message randomness)).run
         state.cache)
   pure (result.1, state.setCache result.2)
 
@@ -944,7 +943,7 @@ theorem globalFirstLaneErasedEncodingDigestQuery_eq_original
   simp [globalFirstLaneErasedEncodingDigestQuery,
     globalFirstLaneErasedEncodingHashQuery,
     globalFirstLaneOriginalEncodingDigestQuery, Concrete.encodingHash,
-    Concrete.tweakableHash, Concrete.oracleHash, Concrete.CacheView.encodingInput,
+    Concrete.oracleHash, Concrete.CacheView.encodingInput,
     RevealProbeOracleSimulation.liftProbComp,
     map_eq_bind_pure_comp, GlobalCausalHashState.setCache]
 
@@ -957,7 +956,7 @@ theorem globalFirstLaneOriginalEncodingDigestQuery_bind {α : Type _}
         randomness state >>= next =
       RevealProbeOracleSimulation.liftProbComp
           ((simulateQ randomOracle
-            (Concrete.encodingHash secretKey.parameter leafIndex message
+            (Concrete.encodingHash secretKey.parameter secretKey.root leafIndex message
               randomness)).run state.cache) >>= fun encoded =>
         next (encoded.1, state.setCache encoded.2) := by
   simp [globalFirstLaneOriginalEncodingDigestQuery]
@@ -1069,7 +1068,7 @@ theorem globalFirstLaneAttackerHashQueryFromHighRun_eq_lift_of_none
     (high : GlobalChainValueIndex → Residual)
     (secretKey : SecretKey) (input : HashInput)
     (state : GlobalCausalHashState)
-    (hleafIndex : encodingInputLeafIndex? secretKey.parameter input = none) :
+    (hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root input = none) :
     globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state =
       globalFirstLaneLiftRevealProbe
         ((globalCausalAttackerHashQueryFromHigh high secretKey input).run
@@ -1085,14 +1084,14 @@ theorem globalFirstLaneErase_attackerHashQueryFromHigh
       (globalFirstLaneAttackerHashQueryFromHighRun high secretKey input state)
       ((globalCausalAttackerHashQueryFromHigh high secretKey input).run
         state) := by
-  cases hleafIndex : encodingInputLeafIndex? secretKey.parameter input with
+  cases hleafIndex : encodingInputLeafIndex? secretKey.parameter secretKey.root input with
   | none =>
       apply GlobalFirstLaneErases.of_eq_liftRevealProbe
       exact globalFirstLaneAttackerHashQueryFromHighRun_eq_lift_of_none high
         secretKey input state hleafIndex
   | some leafIndex =>
       obtain ⟨payload, hinput⟩ :=
-        exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter
+        exists_encodingInput_of_encodingInputLeafIndex?_eq_some secretKey.parameter secretKey.root
           input leafIndex hleafIndex
       subst input
       exact globalFirstLaneErase_attackerHashQueryFromHigh_encoding high

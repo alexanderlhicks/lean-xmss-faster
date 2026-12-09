@@ -28,17 +28,17 @@ variable (secretKey : SecretKey)
 
 theorem scanStatus_eq (leafIndex : LeafIndex) (message : Message) (cache : QueryCache HashSpec) :
     Scan.scanStatus secretKey leafIndex message cache =
-      fun ρ => status cache secretKey.parameter leafIndex (message, ρ) := by
+      fun ρ => status cache secretKey.parameter secretKey.root leafIndex (message, ρ) := by
   funext ρ
   unfold Scan.scanStatus status input
-  cases cache (Concrete.CacheView.encodingInput secretKey.parameter leafIndex (message, ρ)) with
+  cases cache (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex (message, ρ)) with
   | none => rfl
   | some o => by_cases hv : TargetSum.ValidDigest (truncateHash o) <;> simp [hv]
 
 theorem sign_select_le (leafIndex : LeafIndex) (message : Message) (cache : QueryCache HashSpec)
-    (ρ : Randomness) (hy : IsHit cache secretKey.parameter leafIndex (message, ρ)) :
+    (ρ : Randomness) (hy : IsHit cache secretKey.parameter secretKey.root leafIndex (message, ρ)) :
     Pr{let r ← (simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache}[∃ s, r.1 = some s ∧ s.randomness = ρ] ≤
-      W cache secretKey.parameter leafIndex (message, ρ) * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
+      W cache secretKey.parameter secretKey.root leafIndex (message, ρ) * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
   have hsample :
       (simulateQ romImpl (liftM Concrete.signingRandomness)).run cache =
         (fun base => (base, cache)) <$> Concrete.signingRandomness := by
@@ -63,9 +63,9 @@ open Classical in
 theorem sign_collision_le (leafIndex : LeafIndex) (message : Message) (cache : QueryCache HashSpec) :
     Pr{let r ← (simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache}[(⟨⟨leafIndex, message⟩, r.1, cache, r.2⟩ : SigningCacheEntry).CachedSelectionCollision
           secretKey cache] ≤
-      Φ cache secretKey.parameter leafIndex * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
+      Φ cache secretKey.parameter secretKey.root leafIndex * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
   set S : Finset Randomness :=
-    Finset.univ.filter fun ρ => IsPartnered cache secretKey.parameter leafIndex (message, ρ)
+    Finset.univ.filter fun ρ => IsPartnered cache secretKey.parameter secretKey.root leafIndex (message, ρ)
   calc _ ≤ Pr{let r ← (simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache}[∃ ρ ∈ S, ∃ s, r.1 = some s ∧ s.randomness = ρ] := by
         refine prEvent_mono_of_support _ _ _ fun r hr hcol => ?_
         obtain ⟨sig, so, z, oo, hsig, hso, hoo, hz, htrunc⟩ := hcol
@@ -73,7 +73,7 @@ theorem sign_collision_le (leafIndex : LeafIndex) (message : Message) (cache : Q
         exact ⟨so, hso, sign_selected_valid secretKey hr hsig hso, z, hz, oo, hoo, htrunc.symm⟩
     _ ≤ ∑ ρ ∈ S, Pr{let r ← (simulateQ romImpl (Concrete.scheme.sign secretKey leafIndex message)).run cache}[∃ s, r.1 = some s ∧ s.randomness = ρ] :=
         prEvent_exists_finset_le S _ _
-    _ ≤ ∑ ρ ∈ S, W cache secretKey.parameter leafIndex (message, ρ) * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
+    _ ≤ ∑ ρ ∈ S, W cache secretKey.parameter secretKey.root leafIndex (message, ρ) * ((2 ^ digestBits : ℕ) : ℝ≥0∞)⁻¹ := by
         refine Finset.sum_le_sum fun ρ hρ => sign_select_le secretKey leafIndex message cache ρ ?_
         obtain ⟨o, ho, hv, -⟩ := (Finset.mem_filter.mp hρ).2
         exact ⟨o, ho, hv⟩
@@ -82,8 +82,8 @@ theorem sign_collision_le (leafIndex : LeafIndex) (message : Message) (cache : Q
         refine mul_le_mul' ?_ le_rfl
         rw [Φ, Fintype.sum_prod_type, Finset.sum_filter]
         exact Finset.single_le_sum (f := fun m => ∑ ρ : Randomness,
-          if IsPartnered cache secretKey.parameter leafIndex (m, ρ) then
-            W cache secretKey.parameter leafIndex (m, ρ) else 0)
+          if IsPartnered cache secretKey.parameter secretKey.root leafIndex (m, ρ) then
+            W cache secretKey.parameter secretKey.root leafIndex (m, ρ) else 0)
           (fun _ _ => zero_le) (Finset.mem_univ message)
 
 end leanXmss.Security.Ghost

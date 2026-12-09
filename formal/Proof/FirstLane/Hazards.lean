@@ -148,9 +148,12 @@ theorem simulate_hazardEnforcementImpl_run_isHazardQueryBoundP {α : Type _}
       | encodingQuery leafIndex =>
           cases fuel with
           | zero =>
-              change (liftProbComp uniformHashOutput >>= fun output =>
-                (simulateQ hazardEnforcementImpl (next output)).run 0)
-                  |>.IsQueryBoundP IsHazardQuery 0
+              simp only [OracleQuery.input_query, OracleQuery.cont_query]
+              have hzero : (liftM (hazardEnforcementImpl (Index := Index)
+                  (Query.encodingQuery leafIndex)) : StateT ℕ (OracleComp (World Index)) _).run 0 =
+                  liftProbComp uniformHashOutput >>= fun output => pure (output, 0) := rfl
+              rw [hzero, bind_assoc]
+              simp only [pure_bind, id]
               apply OracleComp.isQueryBoundP_bind (n := 0) (m := 0)
                 (liftProbComp_isHazardQueryBoundP uniformHashOutput)
               intro output _

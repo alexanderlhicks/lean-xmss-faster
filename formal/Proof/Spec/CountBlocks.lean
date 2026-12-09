@@ -8,68 +8,145 @@ public import Proof.Spec.Counted
 # The calls of the building blocks
 
 The calls of `π` of the building blocks of `Scheme/Spec.lean`, whatever `π` answers: the tweakable
-hash (one call for an input of at most 87 bytes after the parameter and the address, 18 for a leaf),
-a secret, a chain, a one-time public key, a digest, the levels of a tree and a climb.
+hash (one call for an input of at most 95 bytes after the parameter and the address, 10 for a leaf),
+the secrets of a one-time key (10 calls: one absorbed block and 9 more blocks for 1,296 bytes), a
+chain, a one-time public key (236 calls), the digits, a one-time public key from a signature, the
+levels of a tree and a climb.
 -/
 
 namespace leanXmss.Spec.Calls
 
 open Model
 
-/-- The tweakable hash under a parameter of at most `PAD` bytes and a 16-byte address. -/
-theorem runs_th_input {P address : Bytes} (x : Bytes) (hP : P.length ≤ PAD)
-    (ha : address.length = 16) :
-    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (48 + x.length) / 136 + 1 :=
+/-- The tweakable hash under an `N`-byte parameter and a 22-byte address. -/
+theorem runs_th_input {P address : Bytes} (x : Bytes) (hP : P.length = N)
+    (ha : address.length = 22) :
+    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (40 + x.length) / 136 + 1 :=
   (runs_th P address x).mono fun _ _ h ↦ ⟨h.1, by
-    rw [h.2, List.length_append, List.length_append, pad_length hP, ha]
-    simp only [PAD]⟩
+    rw [h.2, List.length_append, List.length_append, hP, ha]
+    rfl⟩
 
-theorem N_le_PAD : N ≤ PAD := by decide
+/-- The tweakable hash of at most `2 N` bytes: one call. -/
+theorem runs_th_short {P address x : Bytes} (hP : P.length = N) (ha : address.length = 22)
+    (hx : x.length ≤ 2 * N) : Runs (th P address x) fun h n ↦ h.length = N ∧ n = 1 :=
+  (runs_th_input x hP ha).mono fun _ _ h ↦ ⟨h.1, by
+    rw [h.2]
+    simp only [N] at hx
+    omega⟩
 
-/-- A secret: one call. -/
-theorem runs_secret {P S : Bytes} (e i : ℕ) (hP : P.length ≤ PAD) (hS : S.length = 32) :
-    Runs (secret P S e i) fun v n ↦ v.length = N ∧ n = 1 :=
-  (runs_th_input S hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, by rw [h.2, hS]⟩
+/-- `count` secrets under an `N`-byte parameter, a 32-byte seed and a 22-byte address: one absorbed
+block and `⌊(18 count − 1) / 136⌋` more. -/
+theorem runs_secrets {P S address : Bytes} (count : ℕ) (hP : P.length = N) (hS : S.length = 32)
+    (ha : address.length = 22) :
+    Runs (secrets P S count address) fun v n ↦
+      v.length = count ∧ (∀ x ∈ v, x.length = N) ∧ n = 1 + (count * N - 1) / 136 :=
+  Runs.map <| (runs_shake256 _ _).mono fun _ _ h ↦
+    ⟨chunks_length count N (by decide) _ h.1, chunks_mem_length count N (by decide) _ h.1, by
+      rw [h.2, List.length_append, List.length_append, hP, ha, hS]
+      rfl⟩
+
+/-- The `V` secrets of a one-time key: 10 calls. -/
+theorem runs_wotsSecrets {P S : Bytes} (e : ℕ) (hP : P.length = N) (hS : S.length = 32) :
+    Runs (wotsSecrets P S e) fun v n ↦ v.length = V ∧ (∀ x ∈ v, x.length = N) ∧ n = 10 :=
+  (runs_secrets V hP hS (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, h.2.1, by rw [h.2.2]; rfl⟩
 
 /-- A chain from `start` to `stop`: one call per step. -/
-theorem runs_chain {P : Bytes} (e i : ℕ) {value : Bytes} (start stop : ℕ) (hP : P.length ≤ PAD)
+theorem runs_chain {P : Bytes} (e i : ℕ) {value : Bytes} (start stop : ℕ) (hP : P.length = N)
     (hv : value.length = N) :
     Runs (chain P e i value start stop) fun v n ↦ v.length = N ∧ n = stop - start := by
   unfold chain
   refine (Runs.foldlM (fun v : Bytes ↦ v.length = N) 1 _ value (fun j _ v hv' ↦ ?_) hv).mono
     fun _ _ h ↦ ⟨h.1, by rw [h.2, List.length_range', Nat.mul_one]⟩
-  refine (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, ?_⟩
-  rw [h.2, List.length_append, pad_length (hv' ▸ N_le_PAD), le_length]
-  rfl
+  exact runs_th_short hP (adrs_length _ _ _ _) (by rw [hv']; decide)
 
-/-- A one-time public key: `V` secrets, `V · (W − 1)` chain steps and the leaf, 18 calls for its
-`48 + V · PAD` bytes; 306 calls. -/
-theorem runs_wotsPk {P S : Bytes} (e : ℕ) (hP : P.length ≤ PAD) (hS : S.length = 32) :
-    Runs (wotsPk P S e) fun v n ↦ v.length = N ∧ n = 306 := by
+/-- The leaf of a one-time key, the hash of its `V` chain ends: 10 calls for its `40 + V N` bytes. -/
+theorem runs_leaf {P : Bytes} (e : ℕ) {ends : List Bytes} (hP : P.length = N)
+    (hlen : ends.length = V) (hends : ∀ x ∈ ends, x.length = N) :
+    Runs (th P (adrs WOTS_PK e) ends.flatten) fun v n ↦ v.length = N ∧ n = 10 :=
+  (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, by
+    rw [h.2, flatten_length_const N ends hends, hlen]
+    rfl⟩
+
+/-- A one-time public key: the secrets, `V · (W − 1)` chain steps and the leaf; 236 calls. -/
+theorem runs_wotsPk {P S : Bytes} (e : ℕ) (hP : P.length = N) (hS : S.length = 32) :
+    Runs (wotsPk P S e) fun v n ↦ v.length = N ∧ n = 236 := by
   unfold wotsPk
-  refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 4) (List.range V) fun i _ ↦ ?_).bind
-    fun ends n h ↦ ?_
-  · exact (runs_secret e i hP hS).bind fun s _ hs ↦
-      (runs_chain e i 0 (W - 1) hP hs.1).mono fun _ _ h ↦ ⟨h.1, by rw [hs.2, h.2]; rfl⟩
-  · have hends : ∀ x ∈ ends, x.length ≤ PAD := fun x hx ↦ (Forall₂.mem h.1 x hx) ▸ N_le_PAD
-    refine (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h' ↦ ⟨h'.1, ?_⟩
-    rw [h'.2, h.2, flatMap_pad_length ends hends, ← h.1.length_eq]
-    decide
+  refine (runs_wotsSecrets e hP hS).bind fun starts n hs ↦
+    (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 3) _ fun p hp ↦
+      runs_chain e p.2 0 (W - 1) hP (hs.2.1 _ (List.fst_mem_of_mem_zipIdx hp))).bind
+      fun ends m h ↦ (runs_leaf e hP ?_ (Forall₂.mem h.1)).mono fun _ _ h' ↦ ⟨h'.1, ?_⟩
+  · rw [← h.1.length_eq, List.length_zipIdx, hs.1]
+  · rw [hs.2.2, h.2, h'.2, sum_map_const, List.length_zipIdx, hs.1]
+    rfl
 
-/-- The digits of a digest: `V`, each below `W`. -/
-theorem digits_length (d : Bytes) : (digits d).length = V := by simp [digits]
+/-! ### The digits -/
 
-theorem digits_lt (d : Bytes) : ∀ a ∈ digits d, a < W := by
-  intro a ha
-  simp only [digits, List.mem_map] at ha
-  obtain ⟨i, -, rfl⟩ := ha
-  exact Nat.mod_lt _ (by decide)
+/-- The digits: one call for an `N`-byte randomizer, parameter and root of at most `N` bytes; `V`
+digits, each below `W`. -/
+theorem runs_digits {P root m R : Bytes} (e : ℕ) (hP : P.length = N) (hroot : root.length ≤ N)
+    (hm : m.length = MSG_LEN) (hR : R.length = N) :
+    Runs (digits P root e m R) fun x n ↦ x.length = V ∧ (∀ a ∈ x, a < W) ∧ n = 1 := by
+  unfold digits
+  refine (runs_keccak256 _).bind fun d n hn ↦ Runs.pure _ ⟨by simp, ?_, ?_⟩
+  · intro a ha
+    simp only [List.mem_map] at ha
+    obtain ⟨i, -, rfl⟩ := ha
+    exact Nat.mod_lt _ (by decide)
+  · rw [hn.2]
+    simp only [List.length_append, hP, hm, hR, FRAME_length, be_length, N, MSG_LEN] at hroot ⊢
+    omega
 
-/-- A digest: one call. -/
-theorem runs_digest {P m R : Bytes} (e : ℕ) (hP : P.length ≤ PAD) (hm : m.length = MSG_LEN)
-    (hR : R.length ≤ PAD) : Runs (digest P e m R) fun _ n ↦ n = 1 :=
-  (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ by
-    rw [h.2, List.length_append, hm, pad_length hR]
+/-- The steps from digits below `W` to the chain ends. -/
+theorem sum_sub_add_sum (x : List ℕ) (h : ∀ a ∈ x, a < W) :
+    (x.map (W - 1 - ·)).sum + x.sum = x.length * (W - 1) := by
+  induction x with
+  | nil => simp
+  | cons a x ih =>
+    have ha := h a List.mem_cons_self
+    have := ih fun b hb ↦ h b (List.mem_cons_of_mem _ hb)
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    rw [Nat.succ_mul]
+    have hW : W = 4 := rfl
+    rw [hW] at ha this ⊢
+    omega
+
+/-- A sum over an indexed list of terms that depend on the index only. -/
+theorem sum_map_zipIdx {α : Type} (l : List α) (g : ℕ → ℕ) :
+    (l.zipIdx.map fun p ↦ g p.2).sum = ((List.range l.length).map g).sum := by
+  congr 1
+  refine List.ext_getElem (by simp) fun i _ _ ↦ ?_
+  simp
+
+/-- The one-time public key from a signature's `V N` bytes of chain values: the digits, then, once
+they sum to `T`, the `V · (W − 1) − T = 69` steps to the chain ends and the 10 calls of the leaf; 80
+calls when it returns a key, one when it does not. -/
+theorem runs_wotsPkFromSig {P root m R values : Bytes} (e : ℕ) (hP : P.length = N)
+    (hroot : root.length ≤ N) (hm : m.length = MSG_LEN) (hR : R.length = N)
+    (hvalues : values.length = V * N) :
+    Runs (wotsPkFromSig P root e m R values) fun r n ↦
+      (r = none ∧ n = 1) ∨ ∃ leaf, r = some leaf ∧ leaf.length = N ∧ n = 80 := by
+  unfold wotsPkFromSig
+  refine (runs_digits e hP hroot hm hR).bind fun x n hx ↦ ?_
+  split
+  · exact Runs.pure _ (Or.inl ⟨rfl, hx.2.2⟩)
+  · next hsum =>
+    have hsum : x.sum = T := Decidable.not_not.mp hsum
+    refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun p ↦ W - 1 - x.getD p.2 0) _ ?_).bind
+      fun ends k hk ↦ ?_
+    · rintro ⟨v, i⟩ hp
+      exact runs_chain _ _ _ _ hP (chunks_mem_length V N (by decide) _ hvalues _
+        (List.fst_mem_of_mem_zipIdx hp))
+    have hlen : ends.length = V := by
+      rw [← hk.1.length_eq, List.length_zipIdx, chunks_length V N (by decide) _ hvalues]
+    refine Runs.map ((runs_leaf e hP hlen (Forall₂.mem hk.1)).mono fun l j hj ↦
+      Or.inr ⟨l, rfl, hj.1, ?_⟩)
+    have hsteps : k = V * (W - 1) - T := by
+      rw [hk.2, sum_map_zipIdx _ fun i ↦ W - 1 - x.getD i 0,
+        chunks_length V N (by decide) _ hvalues, ← hx.1, map_range_getD_map x 0 (W - 1 - ·), hx.1]
+      have := sum_sub_add_sum x hx.2.1
+      rw [hsum, hx.1] at this
+      omega
+    rw [hx.2.2, hsteps, hj.2]
     rfl
 
 /-! ### Trees -/
@@ -96,17 +173,15 @@ theorem getD_mem_or {α : Type} (l : List α) (i : ℕ) (d : α) : l.getD i d �
   · rw [List.getElem?_eq_none (Nat.le_of_not_lt h), Option.getD_none]
     exact Or.inr rfl
 
-/-- A node: one call, for children of at most `PAD` bytes. -/
-theorem runs_node {P left right : Bytes} (z j : ℕ) (hP : P.length ≤ PAD) (hl : left.length ≤ PAD)
-    (hr : right.length ≤ PAD) : Runs (node P z j left right) fun v n ↦ v.length = N ∧ n = 1 :=
-  (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, by
-    rw [h.2, List.length_append, pad_length hl, pad_length hr]
-    rfl⟩
+/-- A node: one call, for children of at most `2 N` bytes. -/
+theorem runs_treeNode {P x : Bytes} (z j : ℕ) (hP : P.length = N) (hx : x.length ≤ 2 * N) :
+    Runs (treeNode P z j x) fun v n ↦ v.length = N ∧ n = 1 :=
+  runs_th_short hP (adrs_length _ _ _ _) hx
 
 /-- The levels `0` to `height` above `L` leaves: `L / 2^z` nodes on level `z`, one call each. -/
-theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length ≤ PAD) :
+theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
     ∀ (height : ℕ) (leaves : List Bytes), (∀ v ∈ leaves, v.length ≤ N) →
-      Runs (merkle P first height leaves) fun levels n ↦
+      Runs (merkle (treeNode P) first height leaves) fun levels n ↦
         (∀ lvl ∈ levels, ∀ v ∈ lvl, v.length ≤ N) ∧
           (levels.getLastD []).length = leaves.length / 2 ^ height ∧
           n = merkleCalls leaves.length height
@@ -114,16 +189,20 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length ≤ PAD) :
   | height + 1, leaves, h => by
     rw [merkle]
     refine (runs_merkle first hP height leaves h).bind fun levels n hl ↦ ?_
-    have hlow : ∀ k, (levels.getLastD [] |>.getD k []).length ≤ PAD := fun k ↦ by
+    have hlow : ∀ k, (levels.getLastD [] |>.getD k []).length ≤ N := fun k ↦ by
       rcases getD_mem_or (levels.getLastD []) k [] with hk | hk
       · rcases getLastD_mem_or levels [] with hm | hm
-        · exact (hl.1 _ hm _ hk).trans N_le_PAD
+        · exact hl.1 _ hm _ hk
         · rw [hm] at hk
           cases hk
       · rw [hk]
         exact Nat.zero_le _
     refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 1) _ fun j _ ↦
-      runs_node _ _ hP (hlow _) (hlow _)).bind fun high m hh ↦ Runs.pure _ ⟨?_, ?_, ?_⟩
+      runs_treeNode _ _ hP (by
+        rw [List.length_append]
+        have := hlow (2 * j)
+        have := hlow (2 * j + 1)
+        omega)).bind fun high m hh ↦ Runs.pure _ ⟨?_, ?_, ?_⟩
     · intro lvl hlvl v hv
       rcases List.mem_append.mp hlvl with hlvl | hlvl
       · exact hl.1 lvl hlvl v hv
@@ -134,19 +213,18 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length ≤ PAD) :
     · rw [hh.2, merkleCalls, hl.2.2, hl.2.1, sum_map_const, List.length_range, Nat.mul_one,
         Nat.add_zero, Nat.div_div_eq_div_mul, Nat.pow_succ]
 
-/-- A climb along a path of siblings of at most `PAD` bytes: one call per sibling. -/
-theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length ≤ PAD)
-    (hv : value.length = N) (hpath : ∀ s ∈ path, s.length ≤ PAD) :
-    Runs (climb P value e path) fun v n ↦ v.length = N ∧ n = path.length := by
+/-- A climb along a path of siblings of at most `N` bytes: one call per sibling. -/
+theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length = N)
+    (hv : value.length = N) (hpath : ∀ s ∈ path, s.length ≤ N) :
+    Runs (climb (treeNode P) value e path) fun v n ↦ v.length = N ∧ n = path.length := by
   unfold climb
   refine (Runs.foldlM (fun v : Bytes ↦ v.length = N) 1 _ value ?_ hv).mono fun _ _ h ↦
     ⟨h.1, by rw [h.2, List.length_zipIdx, Nat.mul_one]⟩
   rintro ⟨s, z⟩ hs v hv'
   have hs' := hpath s (List.fst_mem_of_mem_zipIdx hs)
-  have hv'' : v.length ≤ PAD := hv' ▸ N_le_PAD
-  dsimp only
-  split
-  · exact runs_node _ _ hP hv'' hs'
-  · exact runs_node _ _ hP hs' hv''
+  refine runs_treeNode _ _ hP ?_
+  split <;>
+  · rw [List.length_append]
+    omega
 
 end leanXmss.Spec.Calls

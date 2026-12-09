@@ -7,16 +7,15 @@ section
 @[expose] public section
 
 /-!
-# Eliminating the seeds
+# Eliminating the secrets
 
-The real game hashes the key's seed `S_0` into a uniform scheme seed `S`, leaving one cache entry
-that names `S_0`. Presampling every derivation of `S` and the model's key generation, which never
-query `"leanXMSS" || S_0`, the rest of the real game erases to the table game over the clean cache
-with the entry of `S_0` and the programmed derivations laid on top (`evalDist_realAfterSeed`): the
-model's key generation never queries a derivation, so it runs over the programmed cache as over the
-empty one. Every laid entry names `S_0` or `S`, two seeds independent of the clean game, so
-dropping them all costs at most one `2^-256` guess per expected seed-shaped query of the clean game
-(`forgeAdvantage_le_clean`), each query stopped at the first that names either seed.
+The real game draws the seed `S` and derives everything from it. Presampling every derivation of
+`S` and the model's key generation, which queries only tweakable inputs, the rest of the real game
+erases to the table game over the clean cache with the programmed derivations laid on top
+(`evalDist_realFromSeed`). The keys' answer is `P` above a residual whose low 32 bytes are `SK.prf`;
+`S` and the residual are independent of the clean game, and every laid entry names `S` or `SK.prf`,
+so dropping them all costs at most one `2^-256` guess per expected seed-shaped query of the clean
+game (`forgeAdvantage_le_clean`), each query stopped at the first that names either.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -50,31 +49,18 @@ theorem mem_support_progCache {seed : MasterSeed} {d : Derivations}
   rw [run_progCache, support_map]
   exact ⟨p, hp, rfl⟩
 
-/-- The real game after the seed hash, from the cache naming `S_0`: the table game over the clean
-cache with the entry of `S_0` and the programmed derivations of `S` laid on top. -/
-theorem evalDist_realAfterSeed (adversary : leanXmss.Generic.Security.Adversary)
-    (seed keySeed : MasterSeed) :
-    ((simulateQ romImpl (realAfterSeed adversary seed)).run' (keySeedCache keySeed seed)) =ᵈ
+/-- The real game from `S`: the table game over the clean cache with the programmed derivations of
+`S` laid on top. -/
+theorem evalDist_realFromSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
+    ((simulateQ romImpl (realFromSeed adversary seed)).run' ∅) =ᵈ
       (do
         let d ← drawDerivations
         let p ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
         (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
-          (modelPublicKey d p.1) (modelSecretKey d p.1))).run'
-            (overlay (keySeedCache keySeed seed) (overlay (progCache seed d) p.2))) := by
-  have hkey : ∀ x, keySeedCache keySeed seed x ≠ none → x = leanXmss.Generic.seedHashInput keySeed := by
-    intro x hx
-    by_contra hne
-    exact hx (by rw [keySeedCache, QueryCache.cacheQuery_of_ne _ _ hne]; rfl)
-  have hrun : (simulateQ randomOracle (preparation seed)).run (keySeedCache keySeed seed) =
-      (fun p => (p.1, overlay (keySeedCache keySeed seed) p.2)) <$>
-        (simulateQ randomOracle (preparation seed)).run ∅ := by
-    conv_lhs => rw [← overlay_empty (keySeedCache keySeed seed)]
-    refine (preparation_long seed).run_overlay (fun x hx => ?_) ∅
-    by_contra hne
-    exact not_long_seedHashInput keySeed (hkey x hne ▸ hx)
+          (modelPublicKey d p.1) (modelSecretKey d p.1))).run' (overlay (progCache seed d) p.2)) := by
   refine (evalDist_presample_computation _ (liftM (preparation seed) : OracleComp OracleWorld _)
-    (keySeedCache keySeed seed)).trans ?_
-  rw [lift_hash_romImpl, hrun, bind_map_left]
+    ∅).trans ?_
+  rw [lift_hash_romImpl]
   refine ((run_preparation seed).bind_left _).trans ?_
   simp only [bind_assoc, pure_bind]
   apply EvalDistEq.bind_right
@@ -84,27 +70,29 @@ theorem evalDist_realAfterSeed (adversary : leanXmss.Generic.Security.Adversary)
   intro p hp
   have h := prepared_of_mem seed d p.1 _ (mem_support_progCache hp)
   rw [StateT.run'_eq, StateT.run'_eq]
-  have hdisj : ∀ x, keySeedCache keySeed seed x ≠ none → overlay (progCache seed d) p.2 x = none := by
-    intro x hx0
-    have hxk := hkey x hx0
-    have hprog : progCache seed d x = none := by
-      by_contra hne
-      exact not_derivationSeedHit_of_keySeedHit hxk (seedHit_of_progCache hne)
-    rw [overlay_of_none hprog]
-    exact (honestRun_tweakable d).withQueryLog.run_cache_of_not ∅ x
-      (fun ht => not_seedShape_of_tweakable ht (.inl ⟨keySeed, hxk⟩)) p hp
-  exact ((erases_afterKeygen adversary h).evalDist_run _ (le_overlay_of_disjoint hdisj)).map _
+  exact ((erases_afterKeygen adversary h).evalDist_run _ le_rfl).map _
+
+theorem honestRun_withResidual (d : Derivations) (residual : Residual) :
+    honestRun (d.withResidual residual) = honestRun d := by
+  simp only [honestRun, withResidual_parameter, withResidual_secret]
+
+theorem modelSecretKey_withResidual (d : Derivations) (residual : Residual)
+    (result : Digest × QueryLog HashSpec) :
+    modelSecretKey (d.withResidual residual) result = modelSecretKey d result := by
+  simp only [modelSecretKey, withResidual_parameter, withResidual_secret]
+
+theorem modelPublicKey_withResidual (d : Derivations) (residual : Residual)
+    (result : Digest × QueryLog HashSpec) :
+    modelPublicKey (d.withResidual residual) result = modelPublicKey d result := by
+  simp only [modelPublicKey, withResidual_parameter]
 
 theorem agreeOutside_seeds (d : Derivations) (cache : QueryCache HashSpec)
-    (seeds : MasterSeed × MasterSeed) :
+    (seeds : MasterSeed × Residual) :
     AgreeOutside (fun input => SeedsHit input seeds)
-      (overlay (keySeedCache seeds.2 seeds.1) (overlay (progCache seeds.1 d) cache)) cache := by
-  intro x hx
-  have hkey : keySeedCache seeds.2 seeds.1 x = none := by
-    rw [keySeedCache, QueryCache.cacheQuery_of_ne _ _ fun h => hx (.inl h)]
-    rfl
-  rw [overlay_of_none hkey]
-  exact agreeOutside_overlay_progCache seeds.1 d cache x fun h => hx (.inr h)
+      (overlay (progCache seeds.1 (d.withResidual seeds.2)) cache) cache := by
+  have h := agreeOutside_overlay_progCache seeds.1 (d.withResidual seeds.2) cache
+  rw [withResidual_prf] at h
+  exact h
 
 theorem prEvent_bind_le_add_tsum {α β : Type} (mx : ProbComp α) (f g : α → ProbComp β)
     (p : β → Prop) (e : α → ℝ≥0∞)
@@ -125,55 +113,54 @@ noncomputable def cleanSeedQueries (adversary : leanXmss.Generic.Security.Advers
         (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary) (modelPublicKey d p.1)
           (modelSecretKey d p.1)) p.2
 
-/-- **Eliminating both seeds**: at most the clean game, and one `2^-256` guess per expected
+/-- **Eliminating both secrets**: at most the clean game, and one `2^-256` guess per expected
 seed-shaped query of the clean game. -/
 theorem forgeAdvantage_le_clean (adversary : leanXmss.Generic.Security.Adversary) :
     leanXmss.Generic.Security.forgeAdvantage adversary ≤
       Pr{let x ← cleanGame adversary}[x = true] +
         1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * cleanSeedQueries adversary := by
-  have hadv : leanXmss.Generic.Security.forgeAdvantage adversary =
-      Pr{let x ← (simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary :
-        OracleComp OracleWorld Bool)).run' ∅}[x = true] := by
-    unfold leanXmss.Generic.Security.forgeAdvantage leanXmss.Generic.Security.experiment
-    rw [← probOutput_countHashQueries, simulateQ_countHashQueries]
-    rfl
-  have hreal : ((simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary :
-      OracleComp OracleWorld Bool)).run' ∅) =ᵈ
-      (sampleSeeds >>= fun seeds =>
-        (simulateQ romImpl (realAfterSeed adversary seeds.1)).run' (keySeedCache seeds.2 seeds.1)) := by
-    rw [gameCore_eq_seedHash, run'_lift_sample_bind]
-    simp only [run'_query_bind, run_seedHash, bind_map_left, sampleSeeds, bind_assoc, pure_bind]
+  set H := fun d : Derivations => (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
+  set G := fun (d : Derivations) (p : (Digest × QueryLog HashSpec) × QueryCache HashSpec) =>
+    simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
+      (modelPublicKey d p.1) (modelSecretKey d p.1))
+  have hreal : ((simulateQ romImpl (taggedGame adversary)).run' ∅) =ᵈ
+      (sampleMasterSeed >>= fun seed => drawDerivations >>= fun d => H d >>= fun p =>
+        (G d p).run' (overlay (progCache seed d) p.2)) := by
+    rw [taggedGame_eq, show leanXmss.HashSig.sampleMasterSeed = sampleMasterSeed from rfl,
+      run'_lift_sample_bind]
+    exact EvalDistEq.bind_right _ fun seed => evalDist_realFromSeed adversary seed
+  have hres : ∀ seed : MasterSeed, (drawDerivations >>= fun d => H d >>= fun p =>
+      (G d p).run' (overlay (progCache seed d) p.2)) =ᵈ
+      (drawDerivations >>= fun d => ($ᵗ Residual) >>= fun residual => H d >>= fun p =>
+        (G d p).run' (overlay (progCache seed (d.withResidual residual)) p.2)) := by
+    intro seed
+    refine (evalDist_drawDerivations_residual _).trans (.of_eq ?_)
+    refine bind_congr fun d => bind_congr fun residual => ?_
+    simp only [H, G, honestRun_withResidual, modelSecretKey_withResidual,
+      modelPublicKey_withResidual, withResidual_rnd]
+  have hswap : (sampleMasterSeed >>= fun seed => drawDerivations >>= fun d =>
+      ($ᵗ Residual) >>= fun residual => H d >>= fun p =>
+        (G d p).run' (overlay (progCache seed (d.withResidual residual)) p.2)) =ᵈ
+      (drawDerivations >>= fun d => H d >>= fun p => sampleSeeds >>= fun seeds =>
+        (G d p).run' (overlay (progCache seeds.1 (d.withResidual seeds.2)) p.2)) := by
     refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    exact evalDist_sampleMasterSeed.symm.bind_left _
-  have hswap : (sampleSeeds >>= fun seeds =>
-      (simulateQ romImpl (realAfterSeed adversary seeds.1)).run' (keySeedCache seeds.2 seeds.1)) =ᵈ
-      (do
-        let d ← drawDerivations
-        let p ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
-        let seeds ← sampleSeeds
-        (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
-          (modelPublicKey d p.1) (modelSecretKey d p.1))).run'
-            (overlay (keySeedCache seeds.2 seeds.1) (overlay (progCache seeds.1 d) p.2))) := by
-    have hseeds : (sampleSeeds >>= fun seeds =>
-        (simulateQ romImpl (realAfterSeed adversary seeds.1)).run' (keySeedCache seeds.2 seeds.1)) =ᵈ
-        (sampleSeeds >>= fun seeds => drawDerivations >>= fun d =>
-          (simulateQ randomOracle (honestRun d).withQueryLog).run ∅ >>= fun p =>
-            (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
-              (modelPublicKey d p.1) (modelSecretKey d p.1))).run'
-                (overlay (keySeedCache seeds.2 seeds.1) (overlay (progCache seeds.1 d) p.2))) :=
-      EvalDistEq.bind_right _ fun seeds => evalDist_realAfterSeed adversary seeds.1 seeds.2
-    refine hseeds.trans ((OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_)
-    exact EvalDistEq.bind_right _ fun d => OracleComp.EvalDistEq.bind_bind_swap _ _ _
-  rw [hadv, (hreal.trans hswap).prEvent_eq (· = true)]
+    refine EvalDistEq.bind_right _ fun d => ?_
+    refine (EvalDistEq.bind_right _ fun seed => OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine EvalDistEq.bind_right _ fun p => .of_eq ?_
+    simp only [sampleSeeds, bind_assoc, pure_bind]
+  rw [forgeAdvantage_eq_tagged,
+    (hreal.trans ((EvalDistEq.bind_right _ hres).trans hswap)).prEvent_eq (· = true)]
   calc _ ≤ Pr{let x ← cleanGame adversary}[x = true] +
         ∑' d, Pr{let x ← drawDerivations}[x = d] *
-          ∑' p, Pr{let x ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅}[x = p] *
+          ∑' p, Pr{let x ← H d}[x = p] *
             (1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * expectedSimulatedQueryCount romImpl (hashBad SeedShape)
               (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary) (modelPublicKey d p.1)
                 (modelSecretKey d p.1)) p.2) :=
       prEvent_bind_le_add_tsum _ _ _ _ _ fun d _ =>
         prEvent_bind_le_add_tsum _ _ _ _ _ fun p _ =>
-          probEvent_sampled_cache_change_le shapedGuessBound_seeds _ _ p.2 (agreeOutside_seeds d p.2) _
+          probEvent_sampled_cache_change_le shapedGuessBound_seeds _ _ p.2
+            (agreeOutside_seeds d p.2) _
     _ = _ := by
       rw [cleanSeedQueries, ← ENNReal.tsum_mul_left]
       refine congrArg _ (tsum_congr fun d => ?_)

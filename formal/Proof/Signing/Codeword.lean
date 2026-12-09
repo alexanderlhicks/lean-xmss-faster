@@ -8,10 +8,12 @@ public import Proof.Signing.Rom
 # The share of codewords
 
 A uniform answer of the hash is a codeword, its first `N` bytes read as `V = 72` digits of two bits
-summing to `T = 147`, with probability at least `codeWords / 4^72`: there are
-`codeWords = [z^147](1 + z + z^2 + z^3)^72` digit words of sum `T` (`codeCount_target`, the
-coefficient read as a digit of a power in a base above every coefficient), and each, with any of the
-`2^112` values of the last bits, is a codeword answer (`codeWords_mul_le_card`). So the search
+(most significant first in each byte) summing to `T = 147`, with probability at least
+`codeWords / 4^72`: the digits are the base-4 digits of the answer's number below `4^72`, in another
+order (`digitsOf_sum`); there are `codeWords = [z^147](1 + z + z^2 + z^3)^72` digit words of sum `T`
+(`codeCount_target`, the coefficient read as a digit of a power in a base above every coefficient),
+and each, with any of the `2^112` values of the last bits, is a codeword answer
+(`codeWords_mul_le_card`). So the search
 rejects an answer with probability `rho ≤ 1 - codeWords / 2^144` (`rho_le`).
 -/
 
@@ -99,25 +101,45 @@ theorem byte_toNat (u : BitVec 256) {k : ℕ} (hk : k < 32) :
   rw [finFunctionFinEquiv_symm_apply_val]
   rfl
 
-theorem digit_byte (x : ℕ) (i : ℕ) : x / 256 ^ (i / 4) % 256 / 4 ^ (i % 4) % 4 = x / 4 ^ i % 4 := by
-  have hi : 4 ^ i = 256 ^ (i / 4) * 4 ^ (i % 4) := by
-    rw [show (256 : ℕ) = 4 ^ 4 by norm_num, ← pow_mul, ← pow_add, Nat.div_add_mod]
-  have h256 : (256 : ℕ) = 4 ^ (i % 4) * 4 ^ (4 - i % 4) := by
+theorem digit_byte (x q k : ℕ) (hk : k < 4) :
+    x / 256 ^ q % 256 / 4 ^ k % 4 = x / 4 ^ (4 * q + k) % 4 := by
+  have hi : 4 ^ (4 * q + k) = 256 ^ q * 4 ^ k := by
+    rw [pow_add, pow_mul]
+    norm_num
+  have h256 : (256 : ℕ) = 4 ^ k * 4 ^ (4 - k) := by
     rw [← pow_add, Nat.add_sub_cancel' (by omega)]; norm_num
   rw [hi, ← Nat.div_div_eq_div_mul]
-  generalize x / 256 ^ (i / 4) = y
+  generalize x / 256 ^ q = y
   conv_lhs => rw [h256, Nat.mod_mul_right_div_self]
   exact Nat.mod_mod_of_dvd _ (dvd_pow_self 4 (by omega))
 
-/-- The digits of an answer are the base-4 digits of its number. -/
-theorem digits_answer (u : BitVec 256) :
-    digits ((digestBytesEquivBitVec.symm u).toList.take N) =
-      (List.range V).map fun i ↦ u.toNat / 4 ^ i % 4 := by
-  unfold digits
-  refine List.map_congr_left fun i hi ↦ ?_
-  have hi' : i < 72 := List.mem_range.mp hi
-  rw [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left (by unfold N; omega),
-    ← List.getD_eq_getElem?_getD, byte_toNat u (by omega), digit_byte]
+/-- The position of digit `i` among the base-4 digits of an answer's number: its byte's digits are
+read most significant first. -/
+def digitPos (i : ℕ) : ℕ := 4 * (i / 4) + (3 - i % 4)
+
+theorem list_sum_map_range (f : ℕ → ℕ) (n : ℕ) :
+    ((List.range n).map f).sum = ∑ i ∈ range n, f i := (Nat.add_zero _).symm
+
+/-- The digit sum of an answer is the sum of the base-4 digits of its number. -/
+theorem digitsOf_sum (u : BitVec 256) :
+    (digitsOf (digestBytesEquivBitVec.symm u).toList).sum = ∑ j ∈ range 72, u.toNat / 4 ^ j % 4 := by
+  unfold digitsOf
+  rw [list_sum_map_range]
+  have h : ∀ i ∈ range V, ((digestBytesEquivBitVec.symm u).toList.getD (i / 4) 0).toNat /
+      4 ^ (3 - i % 4) % 4 = u.toNat / 4 ^ digitPos i % 4 := by
+    intro i hi
+    have hi' : i < 72 := mem_range.mp hi
+    rw [byte_toNat u (by omega), digit_byte _ _ _ (by omega)]
+    rfl
+  rw [sum_congr rfl h]
+  refine sum_nbij' digitPos digitPos (fun i hi ↦ ?_) (fun i hi ↦ ?_) (fun i _ ↦ ?_) (fun i _ ↦ ?_)
+    (fun i _ ↦ rfl)
+  · have := mem_range.mp hi
+    exact mem_range.mpr (by unfold digitPos V at *; omega)
+  · have := mem_range.mp hi
+    exact mem_range.mpr (by unfold digitPos V at *; omega)
+  · unfold digitPos; omega
+  · unfold digitPos; omega
 
 /-- The answer of a digit word and of `t`, for the last bits. -/
 def answerOf (g : Fin 72 → Fin 4) (t : ℕ) : BitVec 256 :=
@@ -144,12 +166,9 @@ theorem digit_answerOf (g : Fin 72 → Fin 4) {t : ℕ} (ht : t < 2 ^ 112) {i : 
   rw [Equiv.symm_apply_apply] at this
   exact this.symm
 
-theorem list_sum_map_range (f : ℕ → ℕ) (n : ℕ) :
-    ((List.range n).map f).sum = ∑ i ∈ range n, f i := (Nat.add_zero _).symm
-
 theorem codeword_answerOf (g : Fin 72 → Fin 4) (hg : ∑ i, (g i).val = T) {t : ℕ}
     (ht : t < 2 ^ 112) : Codeword (answerOf g t) := by
-  rw [Codeword, digits_answer, ← hg, list_sum_map_range, ← Fin.sum_univ_eq_sum_range]
+  rw [Codeword, digitsOf_sum, ← hg, ← Fin.sum_univ_eq_sum_range]
   exact sum_congr rfl fun i _ ↦ digit_answerOf g ht i.isLt
 
 theorem answerOf_inj {g g' : Fin 72 → Fin 4} {t t' : ℕ} (ht : t < 2 ^ 112) (ht' : t' < 2 ^ 112)

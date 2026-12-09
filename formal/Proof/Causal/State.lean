@@ -437,6 +437,16 @@ theorem keygen_parameter_eq
   rw [hkey]
   rfl
 
+theorem keygen_root_eq
+    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
+    (hkeyResult : keyResult ∈ support
+      ((simulateQ romImpl Concrete.keygen).run ∅)) :
+    keyResult.1.1.root = keyResult.1.2.root := by
+  obtain ⟨parameter, secret, root, hkey, _hroot⟩ :=
+    Concrete.keygen_support_rootTree keyResult hkeyResult
+  rw [hkey]
+  rfl
+
 /-- A signature replayed from one key generation is the one the other key generation's signer
 writes the revealed table values into. -/
 theorem keygenViews_signWithEncoding_eq_globalReveal
@@ -499,9 +509,9 @@ theorem keygenViews_signWithEncoding_eq_globalReveal
           right.1.cache rightCache hrightLe request.leafIndex) level
 
 def GlobalSigningComparableHashInput
-    (parameter : PublicParameter) (input : HashInput) : Prop :=
+    (parameter : PublicParameter) (root : Digest) (input : HashInput) : Prop :=
   ∃ leafIndex message randomness,
-    input = Concrete.CacheView.encodingInput parameter leafIndex
+    input = Concrete.CacheView.encodingInput parameter root leafIndex
       (message, randomness)
 
 def GlobalSigningRevealsAgree

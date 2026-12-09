@@ -637,15 +637,15 @@ theorem Concrete.simulateQ_keyChainHash_run (parameter : PublicParameter) (key :
     HasQuery.instOfMonadLift_query, bind_pure_comp, simulateQ_map, StateT.run_map, simulateQ_spec_query]
   rfl
 
-theorem Concrete.simulateQ_encodingHash_run (parameter : PublicParameter) (leafIndex : LeafIndex)
+theorem Concrete.simulateQ_encodingHash_run (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) (cache : QueryCache HashSpec) :
     (simulateQ randomOracle
-      (Concrete.encodingHash parameter leafIndex message randomness :
+      (Concrete.encodingHash parameter root leafIndex message randomness :
         OracleComp HashSpec Digest)).run cache =
       (fun result : HashOutput × QueryCache HashSpec => (truncateHash result.1, result.2)) <$>
-        (randomOracle (Concrete.CacheView.encodingInput parameter leafIndex
+        (randomOracle (Concrete.CacheView.encodingInput parameter root leafIndex
           (message, randomness))).run cache := by
-  simp only [Concrete.encodingHash, Concrete.tweakableHash, Concrete.oracleHash,
+  simp only [Concrete.encodingHash, Concrete.oracleHash,
     HasQuery.instOfMonadLift_query, bind_pure_comp, simulateQ_map, StateT.run_map, simulateQ_spec_query]
   rfl
 

@@ -128,9 +128,14 @@ theorem globalChainInputProbe?_eq_none_of_atHashAddress
 theorem globalChainInputProbe?_eq_none_of_tweakableHashInput
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
     (hdomain : ∀ (key : ChainKey) chain step, key.chainDomain chain step ≠ domain) :
-    globalChainInputProbe? parameter (tweakableHashInput parameter domain payload) = none :=
-  globalChainInputProbe?_eq_none_of_atHashAddress parameter domain _
-    ((atHashAddress_tweakableHashInput_iff parameter _ _ _).2 rfl) hdomain
+    globalChainInputProbe? parameter (tweakableHashInput parameter domain payload) = none := by
+  unfold globalChainInputProbe?
+  split
+  · rename_i hexists
+    obtain ⟨data, hdata⟩ := hexists
+    exact (hdomain data.1 data.2.1 data.2.2.1
+      (domain_eq_of_tweakableHashInput_eq parameter hdata).symm).elim
+  · rfl
 
 abbrev GlobalChainEdgeIndex := ChainIndex × ChainEdgeIndex
 
@@ -278,22 +283,26 @@ theorem Concrete.evalDist_sampleChainStarts_eq_uniform :
     Concrete.sampleChainStarts =ᵈ ($ᵗ (ChainKey → ChainIndex → Digest)) :=
   (EvalDistEq.of_eq Concrete.sampleSecret_eq).trans (uniformSample_evalDistEq_inst _ _)
 
-/-- The secret key of key generation with chain starts `start`. -/
-def startSecretKey (parameter : PublicParameter) (start : ChainKey → ChainIndex → Digest) :
-    SecretKey :=
-  SecretKey.withoutPrecomputation parameter start
+/-- The secret key of key generation with root `root` and chain starts `start`. -/
+def startSecretKey (parameter : PublicParameter) (root : Digest)
+    (start : ChainKey → ChainIndex → Digest) : SecretKey :=
+  SecretKey.withoutPrecomputation parameter root start
 
-@[simp] theorem startSecretKey_keyChainStart (parameter : PublicParameter)
+@[simp] theorem startSecretKey_keyChainStart (parameter : PublicParameter) (root : Digest)
     (start : ChainKey → ChainIndex → Digest) :
-    (startSecretKey parameter start).keyChainStart = start := rfl
+    (startSecretKey parameter root start).keyChainStart = start := rfl
 
-@[simp] theorem startSecretKey_keyChainStart_apply (parameter : PublicParameter)
+@[simp] theorem startSecretKey_keyChainStart_apply (parameter : PublicParameter) (root : Digest)
     (start : ChainKey → ChainIndex → Digest) (key : ChainKey) (chain : ChainIndex) :
-    (startSecretKey parameter start).keyChainStart key chain = start key chain := rfl
+    (startSecretKey parameter root start).keyChainStart key chain = start key chain := rfl
 
-@[simp] theorem startSecretKey_parameter (parameter : PublicParameter)
+@[simp] theorem startSecretKey_parameter (parameter : PublicParameter) (root : Digest)
     (start : ChainKey → ChainIndex → Digest) :
-    (startSecretKey parameter start).parameter = parameter := rfl
+    (startSecretKey parameter root start).parameter = parameter := rfl
+
+@[simp] theorem startSecretKey_root (parameter : PublicParameter) (root : Digest)
+    (start : ChainKey → ChainIndex → Digest) :
+    (startSecretKey parameter root start).root = root := rfl
 
 noncomputable def actualGlobalChainKeygen :
     ProbComp ProgrammedGlobalChainKeygenView := do
@@ -322,9 +331,9 @@ noncomputable def keygenViewOfRun (parameter : PublicParameter)
     (run : (Digest) × QueryCache HashSpec) :
     ProgrammedGlobalChainKeygenView where
   publicKey := ⟨run.1, parameter⟩
-  secretKey := startSecretKey parameter start
+  secretKey := startSecretKey parameter run.1 start
   cache := run.2
-  table := globalKeygenChainValueTable run.2 (startSecretKey parameter start)
+  table := globalKeygenChainValueTable run.2 (startSecretKey parameter run.1 start)
 
 noncomputable def explicitGlobalChainKeygen :
     ProbComp ProgrammedGlobalChainKeygenView := do
@@ -2279,7 +2288,7 @@ theorem programmedGlobalChainTrajectoryMaterial_initialRelation
         hashCacheLookup material.2.2 (Concrete.CacheView.keyLeafInput parameter key
           (Concrete.CacheReplay.keyOneTimePublicKey material.2.2 parameter material.1 key)) = none :=
       programmedGlobalChainTrajectoryMaterial_none_of_notChain parameter material hmaterial
-        key.leafDomain hdomain _ ((atHashAddress_tweakableHashInput_iff parameter _ _ _).2 rfl)
+        key.leafDomain hdomain _ ((atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, by simp⟩)
     rw [hnone left hleft, hnone right hright]
 
 structure CoupledGlobalChainKeygenView where
@@ -2291,7 +2300,7 @@ def CoupledGlobalChainKeygenView.toProgrammedView
     (parameter : PublicParameter) (view : CoupledGlobalChainKeygenView) :
     ProgrammedGlobalChainKeygenView where
   publicKey := ⟨view.run.1, parameter⟩
-  secretKey := startSecretKey parameter view.start
+  secretKey := startSecretKey parameter view.run.1 view.start
   cache := view.run.2
   table := view.table
 
@@ -2306,12 +2315,12 @@ theorem programmedGlobalChainTrajectoryMaterial_table_eq_keygenTable
     (parameter : PublicParameter) (material : GlobalChainTrajectoryMaterial)
     (hmaterial : material ∈ support
       (programmedGlobalChainTrajectoryMaterial parameter))
-    (cache : QueryCache HashSpec) (hle : material.2.2 ≤ cache) :
+    (cache : QueryCache HashSpec) (hle : material.2.2 ≤ cache) (root : Digest) :
     globalChainTrajectoryMaterialTable material =
-      globalKeygenChainValueTable cache (startSecretKey parameter material.1) :=
+      globalKeygenChainValueTable cache (startSecretKey parameter root material.1) :=
   Concrete.allChainTrajectoriesFromCache_globalTable_eq parameter material.1 material.2 cache
     (programmedGlobalChainTrajectoryMaterial_support_as_actual parameter material hmaterial)
-    hle _ rfl (startSecretKey_keyChainStart parameter material.1)
+    hle _ rfl (startSecretKey_keyChainStart parameter root material.1)
 
 noncomputable def coupledGlobalChainKeygen :
     ProbComp ProgrammedGlobalChainKeygenView := do
@@ -2336,7 +2345,7 @@ theorem evalDist_coupledGlobalChainKeygen_eq_programmedTrajectories :
     intro material hmaterial run hrun
     unfold CoupledGlobalChainKeygenView.toProgrammedView keygenViewOfRun
     rw [programmedGlobalChainTrajectoryMaterial_table_eq_keygenTable parameter material
-      hmaterial run.2 (Concrete.CacheReplay.randomOracle_cache_le _ _ _ hrun)]
+      hmaterial run.2 (Concrete.CacheReplay.randomOracle_cache_le _ _ _ hrun) run.1]
   calc
     _ =ᵈ (programmedGlobalChainTrajectoryMaterial parameter >>= fun material =>
           (simulateQ randomOracle (Concrete.honestKeygenFrom parameter material.1)).run material.2.2 >>= fun run =>
