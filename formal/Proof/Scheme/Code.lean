@@ -1,6 +1,6 @@
 module
 
-public import Proof.Scheme.Scheme
+public import Proof.Scheme.Basic
 
 @[expose] public section
 

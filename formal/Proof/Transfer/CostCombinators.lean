@@ -1,14 +1,14 @@
 module
 
 public import Proof.Transfer.QueryCost
-public import Proof.Scheme.HashSignatures
+public import Proof.Generic.HashSignatures
 
 @[expose] public section
 
 /-!
 # Worst-case permutation calls of the hash-based combinators
 
-Bounds on every path (`QueryCostAtMost`) of the shared combinators of `Proof/Scheme/HashSignatures.lean`
+Bounds on every path (`QueryCostAtMost`) of the shared combinators of `Proof/Generic/HashSignatures.lean`
 (`sequenceFin`, `walkChain`, `foldPath`, `buildTree`) from bounds on their steps, and the cost of a
 Keccak-256 hash over `π` in permutation calls: `⌊n / 136⌋ + 1` for `n` bytes. The schemes' key
 generation, signer and verifier are bounded with them (`leanXmss.Xmss.Cost`).

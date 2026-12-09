@@ -1,6 +1,6 @@
 module
 
-public import Proof.Costs.Main
+public import Proof.Spec.Costs
 
 @[expose] public section
 

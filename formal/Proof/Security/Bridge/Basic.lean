@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Seeded.Presampling
+public import Proof.Seed.Presampling
 
 section
 

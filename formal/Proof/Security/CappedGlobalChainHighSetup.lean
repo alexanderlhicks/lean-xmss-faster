@@ -3,9 +3,9 @@ module
 public import Proof.Security.Bridge.Naturality
 public import Proof.Security.CappedEncodingGameTrace
 public import Proof.Security.MarginalCoupling
-public import Proof.Security.Deterministic.Inputs
+public import Proof.Reduction.Inputs
 public import VCVio.ProgramLogic.Relational.FromUnary
-public import Proof.Security.ForgeryCases
+public import Proof.Classification.ForgeryCases
 
 section
 

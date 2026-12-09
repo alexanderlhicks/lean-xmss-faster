@@ -1,7 +1,7 @@
 module
 
 public import Scheme.Spec
-public import Proof.Scheme.HashSignatures
+public import Proof.Generic.HashSignatures
 
 @[expose] public section
 
@@ -9,7 +9,7 @@ public import Proof.Scheme.HashSignatures
 # Little-endian bytes
 
 The spec's `le` and `ofLe` (`Scheme/Spec.lean`) and the proofs' `littleEndianBytes`
-(`Proof/Scheme/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`, and `le n` reads back
+(`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`, and `le n` reads back
 by `ofLe` modulo `256^n`.
 -/
 

@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Deterministic.Replay
+public import Proof.Reduction.Replay
 
 section
 

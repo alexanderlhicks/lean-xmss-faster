@@ -3,7 +3,7 @@ module
 public import Proof.Security.CappedGlobalChainHighReplay
 public import Proof.Security.CappedEncodingGameTrace
 public import Proof.Security.BoundedFirstLaneCoupling
-public import Proof.Security.Deterministic.Inputs
+public import Proof.Reduction.Inputs
 
 section
 

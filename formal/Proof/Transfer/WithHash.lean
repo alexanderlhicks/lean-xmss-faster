@@ -6,7 +6,7 @@ public import Proof.Transfer.Defs
 # The SUF-CMA game and leanXMSS with a hash oracle
 
 The statement's SUF-CMA game and leanXMSS are over the permutation `π` alone
-(`Model/RandomPermutationModel.lean`, `Proof/Scheme/LeanXmss.lean`): every hash is Keccak-256 over `π`.
+(`Model/RandomPermutationModel.lean`, `Proof/Generic/Definitions.lean`): every hash is Keccak-256 over `π`.
 The proofs reason with the hash a query of its own (`leanXmss.Xmss.HashSpec`, the game's
 `SufCma.SchemeHashSpec`), which a random oracle answers in the random-oracle steps and Keccak-256
 over `π` in the random-permutation model (`SufCma.schemeHashOverPermutation`). These are those

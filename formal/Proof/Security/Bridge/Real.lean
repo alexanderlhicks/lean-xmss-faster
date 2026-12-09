@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Deterministic.RequestSampling
+public import Proof.Reduction.RequestSampling
 
 section
 

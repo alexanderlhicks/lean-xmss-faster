@@ -1,7 +1,7 @@
 module
 
 public import Model.RandomPermutationModel
-public import Proof.Transfer.DigestBytes
+public import Proof.Generic.DigestBytes
 
 @[expose] public section
 

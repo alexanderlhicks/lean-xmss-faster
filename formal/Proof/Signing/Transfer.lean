@@ -1,7 +1,7 @@
 module
 
 public import Proof.Signing.Rom
-public import Proof.Costs.Main
+public import Proof.Spec.Costs
 
 @[expose] public section
 

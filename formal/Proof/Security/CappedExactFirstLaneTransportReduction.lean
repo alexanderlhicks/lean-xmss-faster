@@ -3,16 +3,16 @@ module
 public import Proof.Security.CappedEncodingGameTrace
 public import Proof.Security.BoundedFirstLaneCoupling
 public import Proof.Security.CappedExactFirstLaneSourceCoupling
-public import Proof.Security.Deterministic.Inputs
+public import Proof.Reduction.Inputs
 public import Proof.Security.ConsistentQueryBound
-public import Proof.Security.ForgeryCases
-public import Proof.Security.OwnSecondLane
+public import Proof.Classification.ForgeryCases
+public import Proof.Own.SecondLane
 public import Proof.Security.Bridge.Seed
 public import Proof.Transfer.Signature
-public import Proof.Scheme.LeanXmss
-public import Proof.Scheme.WithHash
-public import Proof.Scheme.OverPermutation
-public import Proof.Scheme.XmssCost
+public import Proof.Generic.Definitions
+public import Proof.Generic.WithHash
+public import Proof.Generic.OverPermutation
+public import Proof.Rpm.Cost
 public import Proof.Transfer.StaticSwap
 
 section

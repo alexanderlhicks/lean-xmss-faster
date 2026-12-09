@@ -1,12 +1,12 @@
 module
 
-public import Proof.Scheme.Scheme
+public import Proof.Scheme.Basic
 public import Proof.Security.ConsistentQueryBound
-import Proof.Scheme.SequenceFin
+import Proof.Generic.SequenceFin
 public import Proof.Security.BoundedFirstLaneCoupling
 public import Proof.Security.ChainTableTrajectories
 public import VCVio.OracleComp.QueryTracking.SubSpec
-public import Proof.Security.ForgeryCases
+public import Proof.Classification.ForgeryCases
 public import Proof.Security.Bridge.Naturality
 public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 import all PolyFun.PFunctor.Handler.Instrumentation

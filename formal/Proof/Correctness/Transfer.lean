@@ -2,7 +2,7 @@ module
 
 public import Proof.Correctness.Rom
 public import Proof.Correctness.Fixed
-public import Proof.Public.Eager
+public import Proof.Spec.Eager
 public import Model.Correctness
 
 @[expose] public section

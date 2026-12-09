@@ -1,7 +1,7 @@
 module
 
 public import Proof.Security.CappedEncodingGameTrace
-public import Proof.Security.ForgeryCases
+public import Proof.Classification.ForgeryCases
 public import Proof.Security.ChainTableTrajectories
 public import Proof.Security.BoundedFirstLaneCoupling
 public import Mathlib.Data.Set.Card.Arithmetic

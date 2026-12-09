@@ -2,7 +2,7 @@ module
 
 public import Proof.Security.BoundedFirstLaneCoupling
 public import Proof.Security.ConsistentQueryBound
-public import Proof.Security.ForgeryCases
+public import Proof.Classification.ForgeryCases
 public import Init.Data.Vector.OfFn
 
 section

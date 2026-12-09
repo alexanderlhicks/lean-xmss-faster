@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.OwnTotal
+public import Proof.Own.Total
 import all Init.Data.Sum.Basic
 
 section

@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Scan.PerKey
+public import Proof.ScanSigner.PerKey
 
 section
 

@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Deterministic.TrialSampling
+public import Proof.Reduction.TrialSampling
 
 section
 

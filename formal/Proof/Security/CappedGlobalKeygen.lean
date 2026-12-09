@@ -3,7 +3,7 @@ module
 public import Proof.Security.ChainTableTrajectories
 import all Init.Data.Array.Basic
 public import Proof.Security.BoundedFirstLaneCoupling
-public import Proof.Security.ForgeryCases
+public import Proof.Classification.ForgeryCases
 
 section
 

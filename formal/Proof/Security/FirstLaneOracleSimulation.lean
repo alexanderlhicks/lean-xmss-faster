@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.BadEvent
+public import Proof.Classification.BadEvent
 
 section
 

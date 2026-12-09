@@ -9,7 +9,7 @@ public import Proof.Spec.Lists
 # The one-time signature, spec and proofs
 
 Under a fixed permutation the spec's chains, one-time public keys, digits and randomizer search
-(`Scheme/Spec.lean`) are the encodings of the proofs' (`Proof/Scheme/LeanXmss.lean`, in `Id`).
+(`Scheme/Spec.lean`) are the encodings of the proofs' (`Proof/Generic/Definitions.lean`, in `Id`).
 -/
 
 open OracleComp OracleSpec

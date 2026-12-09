@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.ConcreteForgery
+public import Proof.Classification.ConcreteForgery
 
 section
 

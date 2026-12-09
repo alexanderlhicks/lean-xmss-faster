@@ -2,14 +2,14 @@ module
 
 public import Proof.Spec.Bytes
 public import Proof.Spec.LiftSpec
-public import Proof.Spec.LiftXmss
+public import Proof.Spec.LiftRpm
 
 @[expose] public section
 
 /-!
 # The byte encoding
 
-The codec between the proofs' values (`Proof/Scheme/LeanXmss.lean`) and the spec's bytes
+The codec between the proofs' values (`Proof/Generic/Definitions.lean`) and the spec's bytes
 (`Scheme/Spec.lean`): seeds, messages, leaf indices, hash values, public keys and signatures; and the
 spec's hash input pieces (`pad`, `adrs`) as the proofs' (`padDigest`, `addressBytes`), so that a hash
 of the spec under a fixed permutation is the encoding of the proofs' hash (`runFixed_th_enc`).

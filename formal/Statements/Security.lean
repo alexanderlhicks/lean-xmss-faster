@@ -1,6 +1,6 @@
 module
 
-public import Proof.Public.Bound
+public import Proof.Rpm.Keys
 
 @[expose] public section
 
@@ -39,7 +39,7 @@ leaf index of each signing request, never twice the same, and whose calls of `π
 calls of `π` of the final verification, are at most `q`, forges with probability at most
 `q · 2^-142`. Key generation and the signer are not charged to `q`. -/
 theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 142 :=
-  Public.spec_stronglyUnforgeable_of_slack 142 2 rfl (by norm_num)
+  Rpm.spec_stronglyUnforgeable_of_slack 142 2 rfl (by norm_num)
     (by rw [Security.ownModelSlack_eq]; norm_num)
 
 end leanXmss

@@ -1,7 +1,7 @@
 module
 
 public import Proof.Spec.BridgeVerify
-public import Proof.Scheme.LeanXmss
+public import Proof.Generic.Definitions
 
 @[expose] public section
 

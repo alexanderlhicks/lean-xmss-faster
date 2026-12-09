@@ -1,15 +1,15 @@
 module
 
 public import Proof.Spec.Decode
-public import Proof.Public.Transport
-public import Proof.Public.XmssScheme
+public import Proof.Spec.Transport
+public import Proof.Generic.RpmScheme
 
 @[expose] public section
 
 /-!
 # The spec is the proofs' scheme in the byte encoding
 
-The scheme of `Scheme/Spec.lean` is the proofs' scheme `Public.xmssScheme` in the byte encoding
+The scheme of `Scheme/Spec.lean` is the proofs' scheme `Rpm.xmssScheme` in the byte encoding
 (`encoding`): under every fixed permutation key generation, signing and verification compute the
 same values, encoded. So security carries over (`stronglyUnforgeableOnPaths_of_xmss`).
 -/
@@ -18,7 +18,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig Xmss Xmss.Verification Xmss.KeyGenerationAndSigning Public
+open Model HashSig Xmss Xmss.Verification Xmss.KeyGenerationAndSigning Rpm Transfer
 
 theorem answers_permutationImpl (σ : Equiv.Perm KeccakState) : Answers σ (permutationImpl σ) :=
   fun _ ↦ rfl

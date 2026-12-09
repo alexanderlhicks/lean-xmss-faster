@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.OutcomeClassification
+public import Proof.Classification.OutcomeClassification
 
 section
 

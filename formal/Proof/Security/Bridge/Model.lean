@@ -1,10 +1,10 @@
 module
 
 public import Proof.Security.Bridge.Seed
-public import Proof.Security.ForgeryCases
-public import Proof.Scheme.Statement
+public import Proof.Classification.ForgeryCases
+public import Proof.Rom.Game
 public import Proof.Scheme.Code
-public import Proof.Security.Deterministic.Inputs
+public import Proof.Reduction.Inputs
 public import Proof.Security.ConsistentQueryBound
 public import Proof.Security.BoundedFirstLaneCoupling
 public import Proof.Security.CappedEncodingGameTrace

@@ -1,6 +1,6 @@
 module
 
-public import Proof.Scheme.HashSignatures
+public import Proof.Generic.HashSignatures
 import all Batteries.Data.List.Basic
 
 @[expose] public section
