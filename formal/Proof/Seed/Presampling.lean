@@ -12,8 +12,7 @@ section
 Under the consistent oracle `romImpl`, sampling an uncached input's answer before a computation
 leaves the distribution of its output unchanged (`evalDist_presample_fresh`, and
 `evalDist_presample_query` for any input), and so does running any preparation first and continuing
-from its cache (`evalDist_presample_computation`). Hence a hash budget from a cache still holds from
-the cache after a preparation (`hashQueryBound_after_preparation`).
+from its cache (`evalDist_presample_computation`).
 -/
 
 open OracleComp OracleSpec
@@ -132,18 +131,6 @@ theorem evalDist_presample_computation {α β : Type} (computation : OracleComp 
 
         | inr input => exact evalDist_presample_query computation cache input
       · exact EvalDistEq.bind_right _ (fun result => ih result.1 result.2)
-
-theorem hashQueryBound_after_preparation {α β : Type} (computation : OracleComp OracleWorld α)
-    (preparation : OracleComp OracleWorld β) (cache : QueryCache HashSpec) (q : Nat)
-    (hbound : HashQueryBound computation cache q) (prepared : β × QueryCache HashSpec)
-    (hprepared : prepared ∈ support ((simulateQ romImpl preparation).run cache)) :
-    HashQueryBound computation prepared.2 q := by
-  intro result hresult
-  apply hbound result
-  rw [OracleComp.support_eq_of_evalDistEq
-    (evalDist_presample_computation (countHashQueries computation) preparation cache),
-    mem_support_bind_iff]
-  exact ⟨prepared, hprepared, hresult⟩
 
 end leanXmss.Security.Seeded
 end

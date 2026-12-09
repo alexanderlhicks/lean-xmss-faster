@@ -10,8 +10,7 @@ section
 # The real scheme's honest computations
 
 With every derivation programmed, a real tree node is the model's node with the derivation queries
-erased. The real key generation makes exactly `keygenQueries` hash calls: the seed hash, then
-`keygenQueries - 1` from the scheme's seed `S`.
+erased, and the real key generation resolves to the model's key (`Prepared.realKeygen`).
 -/
 
 open OracleComp OracleSpec
@@ -21,11 +20,6 @@ namespace leanXmss.Security.Bridge
 open Seeded DeterministicSigning
 
 set_option backward.isDefEq.respectTransparency false
-
-/-- The hash calls of the real key generation: the seed hash, the parameter and the tree. -/
-def keygenQueries : Nat := 2 + 2 ^ 32 * (72 + 216 + 1) + 2 ^ 32 - 1
-
-theorem keygenQueries_eq : keygenQueries = 2 ^ 32 * 290 + 1 := by decide
 
 /-- The real key generation from the scheme's seed `S`, after the seed hash. -/
 def realKeygen (seed : MasterSeed) : OracleComp HashSpec (leanXmss.HashSig.PublicKey × leanXmss.Generic.SchemeSeedKey) :=
@@ -40,83 +34,6 @@ theorem keygenFromSeed_eq (keySeed : MasterSeed) :
       (leanXmss.Generic.schemeSeed keySeed : OracleComp leanXmss.Generic.HashSpec MasterSeed) >>= realKeygen := rfl
 
 /-! ## Counts -/
-
-theorem queryCount_oracleHash (x : HashInput) :
-    QueryCount (Concrete.oracleHash x : OracleComp HashSpec HashOutput) 1 := by
-  change QueryCount (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput) 1
-  rw [← bind_pure (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput)]
-  exact .query x _ 0 fun a => .pure a
-
-theorem queryCount_realHash (parameter : PublicParameter) (domain : leanXmss.Generic.HashDomain)
-    (payload : HashInput) :
-    QueryCount (leanXmss.Generic.Verification.tweakableHashWithHash parameter domain payload :
-      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) 1 := by
-  unfold leanXmss.Generic.Verification.tweakableHashWithHash leanXmss.Generic.Verification.thWithHash
-  have h := (queryCount_oracleHash (leanXmss.Generic.tweakableHashInput parameter domain payload)).bind
-    (f := fun output => (pure (leanXmss.HashSig.truncateHash output) : OracleComp HashSpec leanXmss.HashSig.Digest))
-    fun _ => QueryCount.pure _
-  exact h
-
-theorem queryCount_realChainWalk (parameter : PublicParameter)
-    (key : leanXmss.Generic.LeafIndex) (chain : ChainIndex) (start steps : Nat)
-    (hsteps : start + steps ≤ chainLength - 1) (value : Digest) :
-    QueryCount (leanXmss.Generic.Verification.chainWalkWithHash parameter key chain start steps value :
-      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) steps := by
-  induction steps with
-  | zero => exact .pure _
-  | succ steps ih =>
-      rw [leanXmss.Generic.Verification.chainWalk_eq_succ]
-      refine (ih (by omega)).bind fun previous => ?_
-      rw [dite_eq_left (show start + steps < leanXmss.HashSig.chainLength - 1 by
-        simp only [chainLength, winternitzBits, leanXmss.HashSig.chainLength, leanXmss.HashSig.winternitzBits] at hsteps ⊢
-        omega)]
-      exact queryCount_realHash _ _ _
-
-theorem queryCount_otsSecrets (parameter : PublicParameter)
-    (key : leanXmss.Generic.LeafIndex) (seed : MasterSeed) :
-    QueryCount (leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash parameter key seed :
-      OracleComp leanXmss.Generic.HashSpec (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) 72 := by
-  unfold leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash
-  rw [sequenceFin_eq]
-  exact QueryCount.sequenceFin (k := numChains) (n := 1) fun chain =>
-    (queryCount_oracleHash (leanXmss.Generic.keygenHashInput parameter (.oneTimeChain key chain)
-        seed)).bind
-      (f := fun output => (pure (leanXmss.HashSig.truncateHash output) :
-          OracleComp HashSpec leanXmss.HashSig.Digest)) fun _ => QueryCount.pure _
-
-/-- The hash calls of a real node at `level`, its subtree's one-time keys included. -/
-def nodeQueries (level : Nat) : Nat := 2 ^ level * (72 + 216 + 1) + 2 ^ level - 1
-
-theorem queryCount_realTreeNode (parameter : PublicParameter) (seed : MasterSeed)
-    (level node : Nat) :
-    QueryCount (leanXmss.Generic.KeyGenerationAndSigning.treeNodeWithHash parameter seed level node :
-      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) (nodeQueries level) := by
-  induction level generalizing node with
-  | zero =>
-      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_zero]
-      unfold leanXmss.Generic.KeyGenerationAndSigning.oneTimePublicKeyWithHash
-          leanXmss.Generic.Verification.leafHashWithHash
-      simp only [sequenceFin_eq, bind_assoc]
-      rw [show nodeQueries 0 = 72 + (numChains * 3 + 1) by decide]
-      refine (queryCount_otsSecrets parameter _ seed).bind fun secrets => ?_
-      refine (QueryCount.sequenceFin fun chain => queryCount_realChainWalk parameter _ chain 0
-        (leanXmss.HashSig.chainLength - 1) (by decide) (secrets chain)).bind fun endpoints => ?_
-      exact queryCount_realHash _ _ _
-  | succ level ih =>
-      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_succ]
-      have hcount : nodeQueries (level + 1) = nodeQueries level + (nodeQueries level + 1) := by
-        simp only [nodeQueries, pow_succ]
-        have : 1 ≤ 2 ^ level := Nat.one_le_two_pow
-        omega
-      rw [hcount]
-      exact (ih (2 * node)).bind fun _ => (ih (2 * node + 1)).bind fun _ => queryCount_realHash _ _ _
-
-theorem queryCount_realKeygen (seed : MasterSeed) :
-    QueryCount (realKeygen seed) (keygenQueries - 1) := by
-  unfold realKeygen leanXmss.Generic.Verification.thWithHash
-  rw [bind_assoc, show keygenQueries - 1 = 1 + (0 + (nodeQueries leanXmss.Generic.logLifetime + 0)) by decide]
-  refine (queryCount_oracleHash _).bind fun output => (QueryCount.pure _).bind fun parameter => ?_
-  exact (queryCount_realTreeNode _ _ _ _).bind fun _ => .pure _
 
 /-! ## Erasing the derivations -/
 

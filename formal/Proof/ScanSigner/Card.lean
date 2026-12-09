@@ -1,6 +1,6 @@
 module
 
-public import Proof.Own.Real
+public import Proof.SeedGame.Model
 
 section
 

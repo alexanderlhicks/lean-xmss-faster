@@ -1,6 +1,6 @@
 module
 
-public import Proof.Seed.BudgetTransfer
+public import Proof.Seed.ExpectedGuessing
 
 section
 
@@ -11,9 +11,8 @@ section
 
 `Erases known left right` says `right` is `left` with some queries removed whose answers `known`
 fixes, the rest kept. Under the consistent oracle `romImpl`, from any cache extending `known`, the
-two computations have the same distribution of output and final cache (`Erases.evalDist_run`), and
-a hash budget of `left` bounds `right` (`Erases.hashQueryBound`). `Erases.lift_hash` lifts an
-erasure of hash computations into the oracle world.
+two computations have the same distribution of output and final cache (`Erases.evalDist_run`).
+`Erases.lift_hash` lifts an erasure of hash computations into the oracle world.
 -/
 
 open OracleComp OracleSpec
@@ -135,47 +134,6 @@ theorem Erases.evalDist_run {α : Type} {known : QueryCache HashSpec}
           rw [QueryImpl.withCaching_run_some _ hc, pure_bind, pure_bind]
           exact ih cache hcache
   | trans _ _ first second => exact (first cache hcache).trans (second cache hcache)
-
-theorem Erases.hashQueryBound {α : Type} {known : QueryCache HashSpec}
-    {left right : OracleComp OracleWorld α} (h : Erases (worldKnown known) left right)
-    (cache : QueryCache HashSpec) (hcache : known ≤ cache) (q : Nat)
-    (hbound : HashQueryBound left cache q) : HashQueryBound right cache q := by
-  induction h generalizing cache q with
-  | pure value => exact hbound
-  | query input left right _ ih =>
-      obtain ⟨step, hstep⟩ := probComp_support_nonempty ((romImpl input).run cache)
-      have hcost := (hashQueryBound_query_bind input left cache q hbound step hstep).1
-      apply hashQueryBound_query_bind_of input right cache q hcost
-      intro result hresult
-      exact ih result.1 result.2 (romImpl_preserves_known known cache hcache input result hresult) _
-        (hashQueryBound_query_bind input left cache q hbound result hresult).2
-  | skip input answer hknown next right _ ih =>
-      cases input with
-      | inl input => simp [worldKnown] at hknown
-      | inr input =>
-          have hc : cache input = some answer := hcache hknown
-          have hstep : (answer, cache) ∈ support ((romImpl (.inr input)).run cache) := by
-            change (answer, cache) ∈ support ((randomOracle (spec := HashSpec) input).run cache)
-            rw [QueryImpl.withCaching_run_some _ hc]
-            simp
-          exact (ih cache hcache _ (hashQueryBound_query_bind _ _ _ _ hbound _ hstep).2).mono (Nat.sub_le _ _)
-  | cached input answer hknown left right _ ih =>
-      cases input with
-      | inl input => simp [worldKnown] at hknown
-      | inr input =>
-          have hc : cache input = some answer := hcache hknown
-          have hrun : (romImpl (.inr input)).run cache = Pure.pure (answer, cache) :=
-            QueryImpl.withCaching_run_some _ hc
-          have hstep : (answer, cache) ∈ support ((romImpl (.inr input)).run cache) := by
-            rw [hrun]
-            simp
-          have hb := hashQueryBound_query_bind (.inr input) left cache q hbound _ hstep
-          apply hashQueryBound_query_bind_of (.inr input) right cache q hb.1
-          intro result hresult
-          rw [hrun, mem_support_pure_iff] at hresult
-          subst result
-          exact ih cache hcache _ hb.2
-  | trans _ _ first second => exact second cache hcache q (first cache hcache q hbound)
 
 end leanXmss.Security.Seeded
 end

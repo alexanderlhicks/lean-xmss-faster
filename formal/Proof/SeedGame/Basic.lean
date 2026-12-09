@@ -7,11 +7,10 @@ section
 @[expose] public section
 
 /-!
-# Deterministic executions, query counts and query domains
+# Deterministic executions and query domains
 
 Generic facts about oracle computations under a cache: a computation every query of which the cache
-answers (`Resolves`), one that makes the same number of queries on every path (`QueryCount`), and one
-that queries only inputs of a given set (`OnlyQueries`).
+answers (`Resolves`), and one that queries only inputs of a given set (`OnlyQueries`).
 -/
 
 open OracleComp OracleSpec
@@ -164,67 +163,6 @@ end leanXmss.Security.Seeded
 namespace leanXmss.Security.Bridge
 
 open DeterministicSigning
-
-/-! ## Exact query counts -/
-
-section QueryCount
-
-variable {ι : Type} {spec : OracleSpec ι}
-
-/-- Every path of the computation makes exactly `n` queries. -/
-inductive QueryCount {α : Type} : OracleComp spec α → Nat → Prop
-  | pure (a : α) : QueryCount (pure a) 0
-  | query (x : spec.Domain) (next : spec.Range x → OracleComp spec α) (n : Nat)
-      (h : ∀ a, QueryCount (next a) n) : QueryCount (liftM (spec.query x) >>= next) (n + 1)
-
-theorem QueryCount.bind {α β : Type} {c : OracleComp spec α} {n m : Nat}
-    (hc : QueryCount c n) {f : α → OracleComp spec β} (hf : ∀ a, QueryCount (f a) m) :
-    QueryCount (c >>= f) (n + m) := by
-  induction hc with
-  | pure a => simpa only [pure_bind, Nat.zero_add] using hf a
-  | query x next n _ ih =>
-      rw [bind_assoc, show n + 1 + m = n + m + 1 by omega]
-      exact .query x _ _ ih
-
-theorem QueryCount.sequenceFin {α : Type} {k n : Nat} {c : Fin k → OracleComp spec α}
-    (h : ∀ i, QueryCount (c i) n) : QueryCount (Concrete.sequenceFin c) (k * n) := by
-  induction k with
-  | zero =>
-      simp only [Concrete.sequenceFin, Nat.zero_mul]
-      exact .pure _
-  | succ k ih =>
-      simp only [Concrete.sequenceFin]
-      have h' := (h 0).bind fun head => (ih fun i => h i.succ).bind
-        (f := fun tail => (Pure.pure (Fin.cases head tail) : OracleComp spec (Fin (k + 1) → α)))
-        fun tail => QueryCount.pure _
-      have hn : n + (k * n + 0) = (k + 1) * n := by rw [Nat.add_zero, Nat.succ_mul, Nat.add_comm]
-      exact hn ▸ h'
-
-end QueryCount
-
-/-- A resolved computation with an exact count runs, counted and lifted, to its value without
-touching the cache. -/
-theorem run_countHashQueries_lift_of_resolves {α : Type} {c : OracleComp HashSpec α} {n : Nat}
-    (hcount : QueryCount c n) {cache : QueryCache HashSpec} {v : α} (hres : Resolves cache c v) :
-    (simulateQ romImpl (countHashQueries (liftM c : OracleComp OracleWorld α))).run cache =
-      pure ((v, n), cache) := by
-  induction hcount generalizing v with
-  | pure a =>
-      rw [hres.pure_inv]
-      rfl
-  | query x next m h ih =>
-      obtain ⟨answer, hanswer, htail⟩ := hres.query_inv
-      rw [liftM_bind]
-      change (simulateQ romImpl (countHashQueries
-        (liftM (OracleWorld.query (.inr x)) >>= _))).run cache = _
-      rw [countHashQueries_query_bind]
-      simp only [simulateQ_bind, simulateQ_spec_query, simulateQ_pure, StateT.run_bind]
-      change ((randomOracle (spec := HashSpec) x).run cache >>= _) = _
-      rw [QueryImpl.withCaching_run_some _ hanswer, pure_bind, ih answer htail]
-      simp only [pure_bind, StateT.run_pure]
-      congr 2
-      change (v, 1 + m) = (v, m + 1)
-      rw [Nat.add_comm]
 
 /-! ## Query domains -/
 

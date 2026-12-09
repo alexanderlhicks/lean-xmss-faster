@@ -11,9 +11,8 @@ section
 # The adversary's own budget
 
 The pieces for bounding the forgery probability by the adversary's own hash calls rather than by
-the whole game's: a static bound on a computation's hash queries (`IsQueryBoundP`) bounds its calls
-in the random-oracle simulation (`hashQueryBound_of_isQueryBoundP`), and the verifier makes at most
-`verifyHashCalls` of them (`total_verify`).
+the whole game's: the adversary's own hash calls (`OwnHashBound`), and the verifier's, at most
+`verifyHashCalls` (`total_verify`).
 -/
 
 open OracleComp OracleSpec
@@ -25,35 +24,6 @@ def IsWorldHashQuery : OracleWorld.Domain → Prop := fun input => input matches
 
 instance : DecidablePred IsWorldHashQuery := fun input => by
   unfold IsWorldHashQuery; infer_instance
-
-/-- A static bound on a computation's hash queries bounds its calls from every cache. -/
-theorem hashQueryBound_of_isQueryBoundP {α : Type} (computation : OracleComp OracleWorld α)
-    (n : Nat) (hbound : IsQueryBoundP computation IsWorldHashQuery n) (cache : QueryCache HashSpec) :
-    HashQueryBound computation cache n := by
-  rw [hashQueryBound_iff_run]
-  induction computation using OracleComp.inductionOn generalizing cache n with
-  | pure value =>
-      intro result hresult
-      simp [countHashQueries_pure] at hresult
-      rw [hresult]; exact Nat.zero_le _
-  | query_bind input next ih =>
-      rw [isQueryBoundP_query_bind_iff] at hbound
-      obtain ⟨hcan, hnext⟩ := hbound
-      intro result hresult
-      rw [countHashQueries_query_bind, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hresult
-      obtain ⟨step, hstep, hrest⟩ := hresult
-      rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hrest
-      obtain ⟨inner, hinner, hlast⟩ := hrest
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hlast
-      subst hlast
-      have hcount := ih step.1 (if IsWorldHashQuery input then n - 1 else n) (hnext step.1) step.2
-        inner hinner
-      cases input with
-      | inl _ => simpa [IsWorldHashQuery] using hcount
-      | inr _ =>
-          simp only [IsWorldHashQuery] at hcount hcan ⊢
-          simp at hcan hcount ⊢
-          omega
 
 /-- A model adversary's own hash query: uniform samples and signing requests are free. -/
 def IsAdvHashAction : (OracleWorld + SigningSpec).Domain → Prop := fun input => input matches .inl (.inr _)

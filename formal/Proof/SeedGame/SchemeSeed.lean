@@ -10,9 +10,9 @@ section
 # The scheme's seed
 
 Key generation first hashes the key's seed `S_0` into the scheme's seed `S = H("leanXMSS" || S_0)`.
-The answer is uniform, so the real game is the inner game from a uniform `S`, over a cache whose one
-entry names `S_0`. Dropping that entry costs at most one `2^-256` guess of `S_0` per hash call after the
-seed hash.
+The answer is uniform, so the real game is the game from a uniform `S`, over a cache whose one entry
+names `S_0` (`keySeedCache`, `gameCore_eq_seedHash`, `run_seedHash`). An input names `S_0` with
+probability at most `2^-256` (`guessBound_keySeedHit`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -47,10 +47,6 @@ theorem guessBound_keySeedHit : GuessBound KeySeedHit := by
 def keySeedCache (keySeed seed : MasterSeed) : QueryCache HashSpec :=
   (∅ : QueryCache HashSpec).cacheQuery (leanXmss.Generic.seedHashInput keySeed) seed
 
-theorem agreeOutside_keySeedCache (keySeed seed : MasterSeed) :
-    AgreeOutside (fun input => KeySeedHit input keySeed) (keySeedCache keySeed seed) ∅ :=
-  fun _ hx => QueryCache.cacheQuery_of_ne _ _ hx
-
 /-- The real game: sample `S_0`, hash it into `S`, then play the real game from `S`. -/
 theorem gameCore_eq_seedHash (adversary : leanXmss.Generic.Security.Adversary) :
     (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool) =
@@ -71,50 +67,6 @@ theorem evalDist_sampleMasterSeed : (sampleMasterSeed) =ᵈ ($ᵗ HashOutput : P
   unfold sampleMasterSeed
   exact EvalDistEq.of_forall_prEvent_eq fun p =>
     SampleableType.prEvent_uniformSample_inst_irrel (α := HashOutput) _ _ p
-
-/-- The real budget leaves `q - 1` hash calls after the seed hash, from every scheme seed. -/
-theorem seededBudget (adversary : leanXmss.Generic.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
-    (hbound : leanXmss.Generic.Security.HasHashQueryBound adversary q) : SeededBudget adversary q := by
-  intro seed
-  have hgame : HashQueryBound (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool) ∅ q := by
-    simp only [HashQueryBound, simulateQ_countHashQueries]
-    exact hbound
-  rw [gameCore_eq_seedHash] at hgame
-  refine hashQueryBound_of_seed_caches guessBound_keySeedHit _ (q - 1) [] (keySeedCache · seed) ∅
-    (by simp only [List.length_nil]; omega) (fun keySeed _ => agreeOutside_keySeedCache keySeed seed)
-    fun keySeed _ => ?_
-  have hkey := hashQueryBound_of_sampling_bind sampleMasterSeed _ ∅ q hgame keySeed (by
-    rw [OracleComp.support_eq_of_evalDistEq evalDist_sampleMasterSeed]
-    exact mem_support_uniformSample HashOutput)
-  exact (hashQueryBound_query_bind _ _ ∅ q hkey (seed, keySeedCache keySeed seed) (by
-    rw [run_seedHash, support_map]
-    exact ⟨seed, mem_support_uniformSample HashOutput, rfl⟩)).2
-
-/-- Replacing the seed hash by a uniform `S` costs one guess of `S_0` per later hash call. -/
-theorem forgeAdvantage_le_inner (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
-    (hbound : SeededBudget adversary q) :
-    leanXmss.Generic.Security.forgeAdvantage adversary ≤
-      Pr{let x ← (simulateQ romImpl (innerGame adversary)).run' ∅}[x = true] +
-        ((q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
-  have hadv : leanXmss.Generic.Security.forgeAdvantage adversary =
-      Pr{let x ← (simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅}[x = true] := by
-    unfold leanXmss.Generic.Security.forgeAdvantage leanXmss.Generic.Security.experiment
-    rw [← probOutput_countHashQueries, simulateQ_countHashQueries]
-    rfl
-  have hreal : ((simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅) =ᵈ
-      (sampleMasterSeed >>= fun seed => sampleMasterSeed >>= fun keySeed =>
-        (simulateQ romImpl (realAfterSeed adversary seed)).run' (keySeedCache keySeed seed)) := by
-    rw [gameCore_eq_seedHash, run'_lift_sample_bind]
-    simp only [run'_query_bind, run_seedHash, bind_map_left]
-    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    exact evalDist_sampleMasterSeed.symm.bind_left _
-  rw [hadv]
-  refine (hreal.prEvent_eq (· = true)).trans_le ?_
-  rw [innerGame, run'_lift_sample_bind]
-  apply OracleComp.prEvent_bind_congr_le_add
-  intro seed _
-  exact probEvent_random_cache_change_le guessBound_keySeedHit _ (keySeedCache · seed) ∅
-    (fun keySeed => agreeOutside_keySeedCache keySeed seed) (q - 1) (hbound seed) _
 
 end leanXmss.Security.Bridge
 end

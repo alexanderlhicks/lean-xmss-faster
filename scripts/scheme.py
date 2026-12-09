@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---------------------------------------------------------------- the parameters, which formal/Scheme/Spec.lean defines
 
 N = 18            # bytes of a hash value, of the public parameter P and of the randomizer R
-BITS = 142        # the security level that formal/Statements/ states
+BITS = 143        # the security level that formal/Statements/ states
 PAD = 32          # an N-byte value in a hash input is zero-padded to 32 bytes
 ADRS = 16         # bytes of an address
 H = 32            # the height of the tree: 2^H one-time keys, one per leaf index

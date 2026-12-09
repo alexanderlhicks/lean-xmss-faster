@@ -1,6 +1,7 @@
 module
 
 public import Proof.Own.Model
+public import Proof.SeedGame.Count
 
 section
 
@@ -10,8 +11,10 @@ section
 # The adversary's own count, from the statement to the model
 
 The translated, memoized adversary makes no more hash calls of its own than the statement's: the
-translation forwards each hash query once, and memoization forwards every base query once. With the
-model's bound and the two seed eliminations, the bound at the adversary's own count
+translation forwards each hash query once, and memoization forwards every base query once. Both
+seeds eliminated at once (`forgeAdvantage_le_clean`), the clean game's expected seed-shaped queries
+are the model adversary's and the verification's (`cleanSeedQueries_le`), and lane 2 pays for the
+adversary's (`concreteScheme_security`): the bound at the adversary's own count
 (`romAdversaryBound`, `leanXmss_security`).
 -/
 
@@ -73,6 +76,10 @@ theorem adversaryImpl_own {α : Type}
           exact ⟨Or.inl (not_onWorld_inr _ _), fun answer => by
             simpa only [Function.comp_apply, pure_bind] using ih _ n (hnext _)⟩
 
+theorem realOwn_iff (t : (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec).Domain) :
+    (t matches .inl (.inr _)) = true ↔ OnWorld IsWorldHashQuery t := by
+  rcases t with (_ | _) | _ <;> simp [OnWorld, IsWorldHashQuery]
+
 /-- The model adversary's own hash calls are at most the statement adversary's. -/
 theorem modelAdversary_own (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
     (hadv : leanXmss.Generic.Security.AdversaryHashQueryBound adversary q) :
@@ -86,57 +93,59 @@ theorem modelAdversary_own (adversary : leanXmss.Generic.Security.Adversary) (q 
 
 /-! ## The bound -/
 
-/-- The real game's whole hash calls at own count `q` and a request per leaf index. -/
-def realGameCalls (q : Nat) : Nat := keygenQueries + (q + leanXmss.Generic.lifetime * realSignCalls) + realVerifyCalls
+/-- The model's signer, run on a request, is the unlogged source adversary's. -/
+theorem runWorldSigning_eq_source (publicKey : PublicKey) (secretKey : SecretKey) {α : Type}
+    (computation : OracleComp (OracleWorld + SigningSpec) α) :
+    runWorldSigning (fun request => Concrete.scheme.sign secretKey request.leafIndex request.message)
+        computation =
+      simulateQ (cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey) computation := by
+  unfold runWorldSigning
+  congr 1
+  funext input
+  rcases input with _ | _ <;> rfl
 
-/-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^144` (both lanes), and
-the two seed-elimination terms, each at most the game's hash calls over `2^256`. -/
+/-- The seed-shaped queries are off the model's tweakable inputs. -/
+theorem offTweakable_seedShape : OffTweakable (hashBad SeedShape) :=
+  ⟨fun _ => id, not_seedShape_tweakableHashInput⟩
+
+/-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^144` (both lanes,
+lane 2 paying for the adversary's guesses of the seeds), and the verification's seed-shaped queries,
+at most `verifyHashCalls` guesses over `2^256`. -/
 noncomputable def romAdversaryBound (q : Nat) : ℝ≥0∞ :=
   ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) +
-    ((realGameCalls q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
-      ((realGameCalls q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞)
+    (verifyHashCalls : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞)
 
 /-- **leanXMSS at the adversary's own hash calls**, for every own count `q`, in the random-oracle
 model: at most `romAdversaryBound q`. -/
 theorem leanXmss_security (q : Nat) (adversary : leanXmss.Generic.Security.Adversary)
-    (hadv : leanXmss.Generic.Security.AdversaryHashQueryBound adversary q)
-    (hsign : leanXmss.Generic.Security.SigningRequestBound adversary leanXmss.Generic.lifetime) :
+    (hadv : leanXmss.Generic.Security.AdversaryHashQueryBound adversary q) :
     leanXmss.Generic.Security.forgeAdvantage adversary ≤ romAdversaryBound q := by
-  set Q := realGameCalls q
-  by_cases hQ : Q < 2 ^ 256
-  · have hreal : leanXmss.Generic.Security.HasHashQueryBound adversary Q :=
-      realGame_hasHashQueryBound adversary q leanXmss.Generic.lifetime hadv hsign
-    have hseeded := seededBudget adversary Q hQ hreal
-    have hlanes := concreteScheme_security q (modelAdversary adversary) (modelAdversary_own adversary q hadv)
+  by_cases hq : q < 2 ^ 143
+  · have hmodel := concreteScheme_security q (modelAdversary adversary)
+      (modelAdversary_own adversary q hadv) hq (hashBad SeedShape) offTweakable_seedShape
+    have hterm : ∀ keyResult, extraTerm (hashBad SeedShape) (modelAdversary adversary) keyResult =
+        modelSeedQueries (modelAdversary adversary) keyResult := fun keyResult => by
+      rw [extraTerm, modelSeedQueries, runWorldSigning_eq_source keyResult.1.1]
+    simp only [hterm] at hmodel
+    set E := ∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
+      modelSeedQueries (modelAdversary adversary) keyResult
     calc leanXmss.Generic.Security.forgeAdvantage adversary
-        ≤ Pr{let x ← (simulateQ romImpl (innerGame adversary)).run' ∅}[x = true] +
-          ((Q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := forgeAdvantage_le_inner adversary Q hseeded
-      _ = Pr{let x ← sampleMasterSeed >>= tableGame adversary}[x = true] +
-          ((Q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by rw [innerGame_eq_tableGame]
-      _ ≤ Pr{let x ← cleanGame adversary}[x = true] +
-          ((Q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
-            ((Q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) :=
-        add_le_add (tableGame_le_clean adversary Q hQ hseeded) le_rfl
+        ≤ Pr{let x ← cleanGame adversary}[x = true] +
+          1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * cleanSeedQueries adversary := forgeAdvantage_le_clean adversary
       _ ≤ Pr{let x ← refGame adversary}[x = true] +
-          ((Q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
-            ((Q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) :=
-        add_le_add (add_le_add (cleanGame_le_ref adversary) le_rfl) le_rfl
-      _ = forgeAdvantage Concrete.scheme (modelAdversary adversary) +
-          ((Q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) +
-            ((Q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by rw [refGame_eq]
-      _ ≤ romAdversaryBound q := add_le_add (add_le_add hlanes le_rfl) le_rfl
-  · have hfix : keygenQueries + leanXmss.Generic.lifetime * realSignCalls + realVerifyCalls < 2 ^ 200 := by
-      norm_num [keygenQueries, realSignCalls, nodeQueries, realVerifyCalls, leanXmss.Generic.lifetime,
-        leanXmss.Generic.logLifetime]
-    have hq : 2 ^ 144 ≤ 2 * q + ownModelSlack := by
-      simp only [Q, realGameCalls] at hQ
-      omega
-    calc leanXmss.Generic.Security.forgeAdvantage adversary ≤ 1 := prEvent_le_one _
+          1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * (E + verifyHashCalls) :=
+        add_le_add (cleanGame_le_ref adversary) (mul_le_mul' le_rfl (cleanSeedQueries_le adversary))
+      _ = (forgeAdvantage Concrete.scheme (modelAdversary adversary) + E / ((2 ^ 256 : Nat) : ℝ≥0∞)) +
+          (verifyHashCalls : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
+        rw [refGame_eq, mul_add, add_assoc]
+        simp only [div_eq_mul_inv, one_mul, mul_comm]
+      _ ≤ romAdversaryBound q := add_le_add hmodel le_rfl
+  · calc leanXmss.Generic.Security.forgeAdvantage adversary ≤ 1 := prEvent_le_one _
       _ = ((2 ^ 144 : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
         (ENNReal.div_self (by norm_num) (ENNReal.natCast_ne_top _)).symm
       _ ≤ ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
-        ENNReal.div_le_div (by exact_mod_cast hq) le_rfl
-      _ ≤ romAdversaryBound q := le_self_add.trans le_self_add
+        ENNReal.div_le_div (by exact_mod_cast (show 2 ^ 144 ≤ 2 * q + ownModelSlack by omega)) le_rfl
+      _ ≤ romAdversaryBound q := le_self_add
 
 end leanXmss.Security.Bridge
 end

@@ -10,9 +10,8 @@ section
 # The second lane
 
 `WinningSecondLaneBadEventOccurs` is a cached selection or a structural collision in the capped game
-with the encoding trace, and `HasSecondLaneBound q adversary` says its probability is at most
-`q / 2^digestBits`. `Proof/Classification/Lanes.lean` splits a win into it and the exact first
-lane, and `Proof/Own/SecondLane.lean` proves the bound (`hasSecondLaneBound`).
+with the encoding trace. `Proof/Classification/Lanes.lean` splits a win into it and the exact first
+lane, and `Proof/Own/SecondLane.lean` bounds its probability (`secondLane_add_extra_le`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -23,12 +22,6 @@ def WinningSecondLaneBadEventOccurs
     (execution : CappedEncodingTraceExecution) : Prop :=
   WinningCachedSelectionOccurs execution ∨
     WinningStructuralCollisionOccurs execution.2.1.1 execution.1
-
-def HasSecondLaneBound
-    (q : Nat) (adversary : Adversary) : Prop :=
-  Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningSecondLaneBadEventOccurs x] ≤
-    q /
-      ((2 ^ digestBits : Nat) : ENNReal)
 
 end leanXmss.Security
 end

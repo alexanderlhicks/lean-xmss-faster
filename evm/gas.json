@@ -26,7 +26,7 @@
   "mean": 16209,
   "largest": 16329
  },
- "verifier_sha256": "9a1a7581ee368a97e0a06aedfa5e278177ed1f63777421375410b96aff6f63ae",
+ "verifier_sha256": "0f5292acfdcdcde21c1d05a43b07f07d2603c56094f8f1eb7fb8d155fda9d936",
  "test_sha256": "b1a94100591b70c80ae20309cf8d6c2d1c1751ad92616d607e8069dd663ddb5e",
  "calldata_zero_bytes_of_each_vector": [
   130,

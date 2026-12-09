@@ -10,7 +10,7 @@ is not the one written here.
 
 /--
 info: leanXmss.security : leanXmss.Model.StronglyUnforgeable leanXmss.Spec.scheme
-  {leanXmss.Model.QueryKind.direct, leanXmss.Model.QueryKind.verifier} 142
+  {leanXmss.Model.QueryKind.direct, leanXmss.Model.QueryKind.verifier} 143
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXmss.security

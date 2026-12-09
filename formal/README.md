@@ -13,13 +13,13 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
 
 ## Theorems
 
-- `security` (`Statements/Security.lean`): strong unforgeability in the random permutation model, at 142 bits.
+- `security` (`Statements/Security.lean`): strong unforgeability in the random permutation model, at 143 bits.
   The adversary chooses the leaf index of each signing request; a run that requests one leaf index twice is a
   loss (`Model/SufCma.lean`). The game counts the work of a run by kind: signing requests, the adversary's calls
   of the permutation, and the calls of key generation, of the signer and of the verification. A counting mode is
   the set of kinds charged to `q`. The theorem is in the mode that charges the adversary's calls and the final
   verification: an adversary whose calls of the permutation, with those of the verification of its forgery, are
-  at most `q` forges with probability at most `q / 2^142`. Key generation and the signer are not charged. The
+  at most `q` forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The
   same bound holds in every mode that charges more.
 - `costs` (`Statements/Costs.lean`): key generation calls the permutation at most 1,318,554,959,873 times
   (`307 · 2^32 + 1`), one signature at most 4,295,281,883 times (the search run to its limit of `2^32`

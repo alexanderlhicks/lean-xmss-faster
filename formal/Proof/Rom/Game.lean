@@ -60,18 +60,10 @@ noncomputable def experiment (adversary : Adversary) : ProbComp (Bool × Nat) :=
 noncomputable def forgeAdvantage (adversary : Adversary) : ℝ≥0∞ :=
   Pr{let result ← experiment adversary}[result.1 = true]
 
-/-- Every execution uses at most `q` hash calls, including key generation, signing and verification. -/
-def HasHashQueryBound (adversary : Adversary) (q : Nat) : Prop :=
-  ∀ result ∈ support (experiment adversary), result.2 ≤ q
-
 /-- The adversary's own hash calls: at most `q` on every path. The signing oracle's calls, key
 generation's and the final verification's are not the adversary's. -/
 def AdversaryHashQueryBound (adversary : Adversary) (q : Nat) : Prop :=
   ∀ pk, IsQueryBoundP (adversary.main pk) (fun input => input matches .inl (.inr _)) q
-
-/-- At most `s` signing requests on every path. -/
-def SigningRequestBound (adversary : Adversary) (s : Nat) : Prop :=
-  ∀ pk, IsQueryBoundP (adversary.main pk) (fun input => input matches .inr _) s
 
 end Security
 

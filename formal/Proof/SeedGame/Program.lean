@@ -185,18 +185,6 @@ theorem evalDist_programDerivations_draw (seed : MasterSeed) {α : Type}
   unfold drawDerivations
   simp only [bind_assoc, pure_bind]
 
-theorem mem_support_drawDerivations (d : Derivations) : d ∈ support drawDerivations := by
-  obtain ⟨param, ots, rnd⟩ := d
-  have hu : ∀ {α : Type} (inst : SampleableType α) [Fintype α] (x : α), x ∈ support (@uniformSample α inst) :=
-    fun inst _ x => @mem_support_uniformSample _ inst x
-  unfold drawDerivations
-  rw [mem_support_bind_iff]
-  refine ⟨param, hu _ param, ?_⟩
-  rw [mem_support_bind_iff]
-  refine ⟨ots, hu otsSampleable ots, ?_⟩
-  rw [mem_support_bind_iff]
-  exact ⟨rnd, hu randomizerOutputsSampleableType rnd, by simp⟩
-
 end leanXmss.Security.Bridge
 end
 

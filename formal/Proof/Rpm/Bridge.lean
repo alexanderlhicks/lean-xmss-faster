@@ -60,11 +60,10 @@ theorem isQueryBoundP_of_costAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {�
 `leanXmss.Transfer.SufCma.RomBoundAdv`.** -/
 theorem romBoundAdv : RomBoundAdv leanXmss.Generic.RandomPermutationModel.schemeWithHash
     Bridge.romAdversaryBound leanXmss.Generic.lifetime := by
-  intro q main hq hr
+  intro q main hq _
   rw [← experiment_eq_romExperiment]
   exact Bridge.leanXmss_security q ⟨main⟩
     (fun pk ↦ isQueryBoundP_of_costAtMost _ advHashCalls (by rintro ((_ | _) | _) <;> rfl) (hq pk))
-    (fun pk ↦ isQueryBoundP_of_costAtMost _ requestCalls (by rintro (_ | _) <;> rfl) (hr pk))
 
 /-- leanXMSS's signer derives `S` again from the kept seed `S_0`: in the random-oracle model, after
 key generation's derivation of `S` and `P`, a cache hit that returns them. -/
@@ -96,7 +95,7 @@ theorem romBoundAdvFromSeed : RomBoundAdv leanXmss.Generic.RandomPermutationMode
 open leanXmss.Generic.Cost.KeyGenerationAndSigning leanXmss.Generic.Cost.Verification in
 /-- **The bound in the random-permutation model** at the adversary's own `q` calls of `π` and `π⁻¹`
 and at most `lifetime = 2^32` signing requests: the ROM bound at own count `q`
-(`Bridge.romAdversaryBound`: `(2q + ownModelSlack) / 2^144` and two seed terms over `2^256`), plus the
+(`Bridge.romAdversaryBound`: `(2q + ownModelSlack) / 2^144` and `verifyHashCalls / 2^256`), plus the
 sponge's `Q² / 2^509` for the game's worst-case permutation calls `Q`. -/
 noncomputable def rpmBound (q : Nat) : ℝ≥0∞ :=
   Bridge.romAdversaryBound q +
