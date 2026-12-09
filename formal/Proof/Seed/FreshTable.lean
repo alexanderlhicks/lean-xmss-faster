@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Bridge.Derivation
+public import Proof.SeedGame.Derivation
 
 section
 

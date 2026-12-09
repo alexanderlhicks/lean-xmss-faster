@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.BoundedSignProbability
+public import Proof.Scheme.LazyAttempt
 import all Init.Data.Sum.Basic
 
 section

@@ -8,8 +8,7 @@ To review the result, read three folders. `Proof/` is everything else.
 | [`Scheme/`](Scheme) | leanXMSS over the permutation, on bytes (`Spec.lean`), with Keccak-f and Keccak-256 (`Keccak.lean`). |
 | [`Statements/`](Statements) | The theorems below, about the scheme of `Scheme/Spec.lean`. |
 
-The security proof runs on another form of the scheme (`Proof/Scheme/`, structured values; ported from leanVM's
-proof of leanXMSS and moved to the parameters here); `Proof/Spec/` proves that it is the scheme of
+The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the scheme of
 `Scheme/Spec.lean` under the byte encoding of keys, leaf indices, messages and signatures.
 
 ## Theorems

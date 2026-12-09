@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.CappedExactFirstLaneBound
+public import Proof.FirstLane.Bound
 
 section
 
@@ -9,7 +9,7 @@ section
 /-!
 # The first lane at the adversary's own budget
 
-`CappedExactFirstLaneBound`'s coupling charges only the adversary's direct hash queries
+`Proof/FirstLane/Bound.lean`'s coupling charges only the adversary's direct hash queries
 (`directHashActionCost`). Its budget here is the adversary's own hash queries plus the final
 verification's (`verifyHashCalls`), so the first lane's bound counts no call of the signer.
 -/

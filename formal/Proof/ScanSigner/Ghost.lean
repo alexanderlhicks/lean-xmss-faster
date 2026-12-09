@@ -11,8 +11,8 @@ section
 
 The traced handler `cappedCacheTracedMappedAdversaryImpl`, extended with a count of the
 adversary's own hash queries (`impl`, `tick`), its steps through the source handler, and the cost
-`overBudget` of a hash query made once the budget is spent. `OwnSecondLane` proves that cost zero
-under the adversary's hash-query bound (`expectedSimulatedCost_overBudget`).
+`overBudget` of a hash query made once the budget is spent. `Proof/Own/SecondLane.lean` proves that
+cost zero under the adversary's hash-query bound (`expectedSimulatedCost_overBudget`).
 -/
 
 open OracleComp OracleSpec ENNReal

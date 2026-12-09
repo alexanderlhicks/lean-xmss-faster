@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.CappedExactFirstLane
+public import Proof.Classification.Lanes
 
 section
 

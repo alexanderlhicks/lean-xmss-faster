@@ -11,7 +11,7 @@ section
 
 `queryTable inputs` queries the random oracle at every `inputs j` for `j` in a finite type. On
 distinct inputs absent from the cache it draws a uniform table and records it with `cacheTable`
-(`evalDist_queryTable_fresh`). `Bridge.Program` draws the derivation table with it.
+(`evalDist_queryTable_fresh`). `Proof/SeedGame/Program.lean` draws the derivation table with it.
 -/
 
 open OracleComp OracleSpec

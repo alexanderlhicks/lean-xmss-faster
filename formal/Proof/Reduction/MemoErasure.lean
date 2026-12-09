@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Bridge.Keygen
+public import Proof.SeedGame.Keygen
 
 section
 

@@ -1,12 +1,12 @@
 module
 
 public import Proof.Classification.ForgeryCases
-public import Proof.Security.ConsistentQueryBound
-public import Proof.Security.CappedEncodingGameTrace
+public import Proof.Base.QueryBound
+public import Proof.Game.EncodingTraced
 public import Proof.Reduction.Inputs
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.SimSemantics.StateT.Measure
-public import Proof.Security.Bridge.Naturality
+public import Proof.SeedGame.Naturality
 public import Proof.Rom.Game
 
 section

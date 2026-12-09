@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.WotsExtraction
+public import Proof.Classification.Wots
 import all Init.Data.Sum.Basic
 
 section

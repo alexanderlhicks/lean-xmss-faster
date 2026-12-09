@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.EncodingHashCacheReplay
+public import Proof.Replay.EncodingDigest
 
 section
 

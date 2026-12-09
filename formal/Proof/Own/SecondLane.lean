@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.CachedSelectionBound
+public import Proof.SecondLane.CachedSelection
 
 section
 

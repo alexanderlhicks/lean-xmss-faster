@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.EncodingLemmas
+public import Proof.Scheme.Encoding
 
 section
 

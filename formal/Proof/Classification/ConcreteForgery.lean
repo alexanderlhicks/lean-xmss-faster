@@ -2,7 +2,7 @@ module
 
 public import Proof.Classification.ForgeryCases
 public import Mathlib.Data.Nat.Bitwise
-public import Proof.Security.ConsistentQueryBound
+public import Proof.Base.QueryBound
 public import VCVio.ProgramLogic.Relational.Quantitative
 public import VCVio.ProgramLogic.Relational.FromUnary
 

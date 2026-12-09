@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Bridge.Model
+public import Proof.SeedGame.Model
 
 section
 

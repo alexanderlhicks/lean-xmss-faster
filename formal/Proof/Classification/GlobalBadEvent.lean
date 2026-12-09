@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.CappedConcreteExecution
+public import Proof.Game.Consistent
 
 section
 

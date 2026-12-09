@@ -11,8 +11,8 @@ section
 # The whole game's hash calls from the adversary's own
 
 A static bound on the adversary's own hash calls and on its signing requests bounds the hash calls of
-its run against a signing oracle, each request charged the signer's worst case (`OwnSecondLane.lean` applies
-it to the real game).
+its run against a signing oracle, each request charged the signer's worst case
+(`Proof/Own/SecondLane.lean` applies it to the real game).
 -/
 
 open OracleComp OracleSpec

@@ -1,6 +1,6 @@
 module
 
-public import Proof.Security.Wots
+public import Proof.Scheme.Wots
 
 section
 
