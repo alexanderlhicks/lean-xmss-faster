@@ -16,7 +16,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
 

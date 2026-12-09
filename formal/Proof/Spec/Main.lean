@@ -18,7 +18,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig Xmss Xmss.Verification Xmss.KeyGenerationAndSigning Rpm Transfer
+open Model HashSig Generic Generic.Verification Generic.KeyGenerationAndSigning Rpm Transfer
 
 theorem answers_permutationImpl (σ : Equiv.Perm KeccakState) : Answers σ (permutationImpl σ) :=
   fun _ ↦ rfl

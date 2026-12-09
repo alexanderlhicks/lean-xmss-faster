@@ -10,7 +10,7 @@ section
 # The leanXMSS model
 
 The scheme of `Proof/Generic/Definitions.lean` with precomputed keys: one Merkle tree of height 32 over
-the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXmss.Xmss` (and of
+the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXmss.Generic` (and of
 `Scheme/Spec.lean`): 18-byte values, zero-padded to 32 bytes inside hash inputs (`paddedBytes`).
 -/
 

@@ -17,7 +17,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig Xmss
+open Model HashSig Generic
 
 theorem decSeed_bijective : Function.Bijective decSeed := by
   refine ⟨fun a b h ↦ ?_, fun v ↦ ⟨⟨(littleEndianBytes 32 v).toArray, by simp [littleEndianBytes]⟩,

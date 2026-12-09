@@ -32,10 +32,10 @@ variable {seed : MasterSeed} {d : Derivations}
   {cache : QueryCache HashSpec}
 
 theorem realPath (h : Prepared seed d result cache) (index : LeafIndex) :
-    Resolves cache (leanXmss.Xmss.KeyGenerationAndSigning.treePathWithHash d.parameter seed index :
-        OracleComp leanXmss.Xmss.HashSpec (Fin leanXmss.Xmss.logLifetime → leanXmss.HashSig.Digest))
+    Resolves cache (leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash d.parameter seed index :
+        OracleComp leanXmss.Generic.HashSpec (Fin leanXmss.Generic.logLifetime → leanXmss.HashSig.Digest))
       (fun level => (modelSecretKey d result).treeValue level.castSucc (Concrete.authenticationPathNode index level)) := by
-  unfold leanXmss.Xmss.KeyGenerationAndSigning.treePathWithHash
+  unfold leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash
   rw [sequenceFin_eq]
   refine Resolves.sequenceFin fun level => ?_
   have hlevel : level.val < 32 := level.isLt
@@ -46,8 +46,8 @@ theorem realPath (h : Prepared seed d result cache) (index : LeafIndex) :
 
 theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex) (message : Message)
     (base : Randomness)
-    (K : Option (leanXmss.HashSig.Randomizer × (leanXmss.Xmss.ChainIndex → leanXmss.HashSig.Digest)) →
-      OracleComp leanXmss.Xmss.HashSpec (Option leanXmss.Xmss.Signature))
+    (K : Option (leanXmss.HashSig.Randomizer × (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) →
+      OracleComp leanXmss.Generic.HashSpec (Option leanXmss.Generic.Signature))
     (hnone : K none = pure none)
     (hsome : ∀ (randomness : Randomness) (encoding : Encoding),
       Resolves cache (K (some (randomness, fun chain =>
@@ -55,17 +55,17 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
         (some (toRealSig index
           (Concrete.precomputedSignWithEncoding (modelSecretKey d result) index randomness encoding))))
     (attempts trial : Nat) :
-    Erases cache ((leanXmss.Xmss.KeyGenerationAndSigning.otsSignFromWithHash d.parameter index seed
-        message base attempts trial : OracleComp leanXmss.Xmss.HashSpec _) >>= K)
+    Erases cache ((leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash d.parameter index seed
+        message base attempts trial : OracleComp leanXmss.Generic.HashSpec _) >>= K)
       (Option.map (toRealSig index) <$> (tableSignFrom base (modelSecretKey d result) index message
         attempts trial : OracleComp HashSpec (Option Signature))) := by
   induction attempts generalizing trial with
   | zero =>
-      simp only [leanXmss.Xmss.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom, pure_bind, hnone, map_pure,
+      simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom, pure_bind, hnone, map_pure,
         Option.map_none]
       exact .pure _
   | succ attempts ih =>
-      rw [leanXmss.Xmss.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom]
+      rw [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom]
       simp only [Concrete.precomputedSignAttempt, bind_assoc, map_bind]
       rw [messageDigest_eq]
       refine (Erases.refl cache _).bind _ _ fun digest => ?_
@@ -87,12 +87,12 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
 
 /-- The real signer erases to the table signer, its signatures translated. -/
 theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (message : Message) :
-    Erases cache (leanXmss.Xmss.KeyGenerationAndSigning.signWithHash ⟨seed, d.parameter⟩ index message :
-        OracleComp leanXmss.Xmss.HashSpec (Option leanXmss.Xmss.Signature))
+    Erases cache (leanXmss.Generic.KeyGenerationAndSigning.signWithHash ⟨seed, d.parameter⟩ index message :
+        OracleComp leanXmss.Generic.HashSpec (Option leanXmss.Generic.Signature))
       (Option.map (toRealSig index) <$> (tableSign d.rnd (modelSecretKey d result) index message :
         OracleComp HashSpec (Option Signature))) := by
-  rw [leanXmss.Xmss.KeyGenerationAndSigning.signWithHash]
-  simp only [leanXmss.Xmss.KeyGenerationAndSigning.otsSignWithHash, leanXmss.Xmss.Verification.thWithHash, bind_assoc,
+  rw [leanXmss.Generic.KeyGenerationAndSigning.signWithHash]
+  simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignWithHash, leanXmss.Generic.Verification.thWithHash, bind_assoc,
     pure_bind]
   unfold tableSign
   have hR0 : cache (rndInput d.parameter seed ⟨index, message⟩) = some (d.rnd ⟨index, message⟩) :=

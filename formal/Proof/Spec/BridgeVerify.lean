@@ -17,7 +17,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
 
@@ -31,38 +31,38 @@ theorem chunks_flatMap_encDigest {n : ℕ} (f : Fin n → Digest) :
     chunks ((List.ofFn f).flatMap encDigest) N = (List.ofFn f).map encDigest :=
   toChunks_flatMap N (by decide) encDigest encDigest_length _
 
-theorem encSignature_length (sig : Xmss.Signature) : (encSignature sig).length = SIG := by
+theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).length = SIG := by
   simp only [encSignature, List.length_append, le_length, encDigest_length,
     flatMap_encDigest_length]
   rfl
 
-theorem take_encSignature (sig : Xmss.Signature) : (encSignature sig).take 4 = le 4 sig.leafIndex.val := by
+theorem take_encSignature (sig : Generic.Signature) : (encSignature sig).take 4 = le 4 sig.leafIndex.val := by
   simp only [encSignature, List.append_assoc]
   exact List.take_left' (le_length _ _)
 
-theorem drop_encSignature (sig : Xmss.Signature) :
+theorem drop_encSignature (sig : Generic.Signature) :
     (encSignature sig).drop 4 = encDigest sig.randomizer ++
       ((List.ofFn sig.chainValues).flatMap encDigest ++
         (List.ofFn sig.authenticationPath).flatMap encDigest) := by
   simp only [encSignature, List.append_assoc]
   exact List.drop_left' (le_length _ _)
 
-theorem randomizer_encSignature (sig : Xmss.Signature) :
+theorem randomizer_encSignature (sig : Generic.Signature) :
     ((encSignature sig).drop 4).take N = encDigest sig.randomizer := by
   rw [drop_encSignature]
   exact List.take_left' (encDigest_length _)
 
-theorem values_encSignature (sig : Xmss.Signature) :
+theorem values_encSignature (sig : Generic.Signature) :
     ((encSignature sig).drop (4 + N)).take (V * N) = (List.ofFn sig.chainValues).flatMap encDigest := by
   rw [← List.drop_drop, drop_encSignature, List.drop_left' (encDigest_length _)]
   exact List.take_left' (flatMap_encDigest_length _)
 
-theorem path_encSignature (sig : Xmss.Signature) :
+theorem path_encSignature (sig : Generic.Signature) :
     (encSignature sig).drop (4 + N + V * N) = (List.ofFn sig.authenticationPath).flatMap encDigest := by
   rw [← List.drop_drop, ← List.drop_drop, drop_encSignature, List.drop_left' (encDigest_length _)]
   exact List.drop_left' (flatMap_encDigest_length _)
 
-theorem ofLe_take_encSignature (sig : Xmss.Signature) :
+theorem ofLe_take_encSignature (sig : Generic.Signature) :
     ofLe ((encSignature sig).take 4) = sig.leafIndex.val := by
   rw [take_encSignature, ofLe_le, Nat.mod_eq_of_lt]
   exact sig.leafIndex.isLt.trans_le (by decide)
@@ -109,7 +109,7 @@ theorem runFixed_climb_path (P : Digest) (key : LeafIndex) (path : Fin logLifeti
 
 /-- **Verification**: under a fixed permutation the spec's verifier on encodings is the proofs'
 verifier. -/
-theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Xmss.Signature) :
+theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Signature) :
     runFixed σ (verify (encPublicKey pk) (encMessage msg) (encSignature sig)) =
       Verification.verify (m := Id) (idπ σ) pk msg sig := by
   have hcond : ¬((encPublicKey pk).length ≠ 2 * N ∨ (encMessage msg).length ≠ MSG_LEN ∨

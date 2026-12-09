@@ -8,7 +8,7 @@ public import Proof.Generic.WithHash
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -254,4 +254,4 @@ theorem advantageAtMost_of_overPermutation {bound : ℕ → ℝ≥0∞}
 
 end RandomPermutationModel
 
-end leanXmss.Xmss
+end leanXmss.Generic

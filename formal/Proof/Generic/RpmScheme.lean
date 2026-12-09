@@ -18,11 +18,11 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXmss.Rpm
 
-open Model Transfer Xmss HashSig
+open Model Transfer Generic HashSig
 
 /-- The proofs' leanXMSS over `π`, as a scheme of the statement. -/
 noncomputable def xmssScheme :
-    SignatureScheme MasterSeed PublicKey Xmss.SecretKey LeafIndex Message Xmss.Signature where
+    SignatureScheme MasterSeed PublicKey Generic.SecretKey LeafIndex Message Generic.Signature where
   sampleSeed := sampleMasterSeed
   generateKeys := KeyGenerationAndSigning.keygenFromSeed queryPermutation
   sign sk leafIndex message := KeyGenerationAndSigning.sign queryPermutation sk leafIndex message

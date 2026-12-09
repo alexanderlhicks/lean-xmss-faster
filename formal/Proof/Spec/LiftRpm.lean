@@ -17,7 +17,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
 
@@ -112,9 +112,9 @@ theorem runFixed_keccakHash (input : HashInput) :
   rfl
 
 theorem runFixed_th (P : PublicParameter) (fields : TweakFields) (payload : HashInput) :
-    runFixed σ (Xmss.th queryPermutation P fields payload) =
-      Xmss.th (m := Id) (idπ σ) P fields payload := by
-  simp only [Xmss.th, runFixed_bind, runFixed_pure, runFixed_keccakHash, id_bind, id_pure]
+    runFixed σ (Generic.th queryPermutation P fields payload) =
+      Generic.th (m := Id) (idπ σ) P fields payload := by
+  simp only [Generic.th, runFixed_bind, runFixed_pure, runFixed_keccakHash, id_bind, id_pure]
 
 theorem runFixed_schemeSeedOf (s : MasterSeed) :
     runFixed σ (schemeSeedOf queryPermutation s) = schemeSeedOf (m := Id) (idπ σ) s :=
@@ -148,7 +148,7 @@ theorem runFixed_treeFold (P : PublicParameter) (key : LeafIndex) (path : Fin lo
       treeFold (m := Id) (idπ σ) P key path levels value :=
   runFixed_foldPath (fun _ _ _ ↦ runFixed_th σ _ _ _) _ _ _ _
 
-theorem runFixed_verify (pk : PublicKey) (message : Message) (signature : Xmss.Signature) :
+theorem runFixed_verify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
     runFixed σ (Verification.verify queryPermutation pk message signature) =
       Verification.verify (m := Id) (idπ σ) pk message signature := by
   simp only [Verification.verify, runFixed_bind, runFixed_otsLeaf, id_bind]
@@ -202,7 +202,7 @@ theorem runFixed_keygenFromSeed (s : MasterSeed) :
   simp only [keygenFromSeed, publicParameterOf, runFixed_bind, runFixed_pure,
     runFixed_schemeSeedOf, runFixed_th, runFixed_treeNode, id_bind, id_pure]
 
-theorem runFixed_sign (sk : Xmss.SecretKey) (key : LeafIndex) (message : Message) :
+theorem runFixed_sign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     runFixed σ (KeyGenerationAndSigning.sign queryPermutation sk key message) =
       KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key message := by
   simp only [KeyGenerationAndSigning.sign, signWithSchemeSeed, runFixed_bind,
@@ -220,7 +220,7 @@ theorem fixed_keccakHash (input : HashInput) : Fixed σ impl (keccakHash queryPe
   .map _ (fixed_keccak256With h _)
 
 theorem fixed_xth (P : PublicParameter) (fields : TweakFields) (payload : HashInput) :
-    Fixed σ impl (Xmss.th queryPermutation P fields payload) :=
+    Fixed σ impl (Generic.th queryPermutation P fields payload) :=
   .bind (fixed_keccakHash h _) fun _ ↦ .pure _
 
 theorem fixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
@@ -228,7 +228,7 @@ theorem fixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
     Fixed σ impl (chainWalk queryPermutation P key i start steps value) :=
   Fixed.walkChain (fun _ _ ↦ fixed_xth h _ _ _) _ _ _
 
-theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Xmss.Signature) :
+theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
     Fixed σ impl (Verification.verify queryPermutation pk message signature) := by
   refine .bind (.bind (fixed_xth h _ _ _) fun d ↦ ?_) fun leaf ↦ ?_
   · split
@@ -266,7 +266,7 @@ theorem fixed_keygenFromSeed (s : MasterSeed) :
   .bind (fixed_keccakHash h _) fun _ ↦ .bind (fixed_xth h _ _ _) fun _ ↦
     .bind (fixed_treeNode h _ _ _ _) fun _ ↦ .pure _
 
-theorem fixed_xsign (sk : Xmss.SecretKey) (key : LeafIndex) (message : Message) :
+theorem fixed_xsign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     Fixed σ impl (KeyGenerationAndSigning.sign queryPermutation sk key message) := by
   refine .bind (fixed_keccakHash h _) fun _ ↦
     .bind (.bind (fixed_xth h _ _ _) fun _ ↦ fixed_otsSignFrom h _ _ _ _ _ _ _) fun r ↦ ?_

@@ -14,7 +14,7 @@ scheme seed's; and the derivations themselves.
 
 @[expose] public section
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -69,4 +69,4 @@ messages). -/
 abbrev SigningTranscript.Contains (log : OracleSpec.QueryLog SigningOracleSpec) (forgery : Forgery) : Prop :=
   leanXmss.Transfer.SufCma.SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature
 
-end leanXmss.Xmss
+end leanXmss.Generic

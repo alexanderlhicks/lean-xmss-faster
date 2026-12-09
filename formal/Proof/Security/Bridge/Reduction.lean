@@ -52,22 +52,22 @@ theorem mem_support_preparation (seed : MasterSeed) (d : Derivations)
 
 /-- The table game reached from a seed: the derivations drawn, the model key prepared from the
 programmed cache, then the model's game with the table signer. -/
-noncomputable def tableGame (adversary : leanXmss.Xmss.Security.Adversary) (seed : MasterSeed) : ProbComp Bool := do
+noncomputable def tableGame (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) : ProbComp Bool := do
   let d ← drawDerivations
   let r ← (simulateQ randomOracle (honestRun d).withQueryLog).run (progCache seed d)
   (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
     (modelPublicKey d r.1) (modelSecretKey d r.1))).run' r.2
 
 /-- The real game from the scheme's seed `S`. -/
-noncomputable def realAfterSeed (adversary : leanXmss.Xmss.Security.Adversary) (seed : MasterSeed) :
+noncomputable def realAfterSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
     OracleComp OracleWorld Bool :=
   (liftM (realKeygen seed) : OracleComp OracleWorld _) >>= fun keys => realRest adversary keys.1 keys.2
 
 /-- The real game with `S` sampled uniformly rather than hashed from the key's seed. -/
-noncomputable def innerGame (adversary : leanXmss.Xmss.Security.Adversary) : OracleComp OracleWorld Bool :=
+noncomputable def innerGame (adversary : leanXmss.Generic.Security.Adversary) : OracleComp OracleWorld Bool :=
   (liftM sampleMasterSeed : OracleComp OracleWorld _) >>= realAfterSeed adversary
 
-theorem erases_afterKeygen (adversary : leanXmss.Xmss.Security.Adversary) {seed : MasterSeed} {d : Derivations}
+theorem erases_afterKeygen (adversary : leanXmss.Generic.Security.Adversary) {seed : MasterSeed} {d : Derivations}
     {result : Digest × QueryLog HashSpec}
     {cache : QueryCache HashSpec} (h : Prepared seed d result cache) :
     Erases (worldKnown cache) (realAfterSeed adversary seed)
@@ -81,7 +81,7 @@ theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
   QueryImpl.simulateQ_add_liftM_right _ _ c
 
 /-- The inner game's winning distribution is the table game's. -/
-theorem evalDist_innerGame (adversary : leanXmss.Xmss.Security.Adversary) :
+theorem evalDist_innerGame (adversary : leanXmss.Generic.Security.Adversary) :
     ((simulateQ romImpl (innerGame adversary)).run' ∅) =ᵈ (sampleMasterSeed >>= tableGame adversary) := by
   rw [innerGame, run'_lift_sample_bind]
   apply EvalDistEq.bind_right
@@ -109,7 +109,7 @@ theorem probOutput_countHashQueries (computation : OracleComp OracleWorld Bool) 
   exact (prEvent_map _ Prod.fst (· = true)).symm
 
 /-- The inner game's winning probability is the table game's. -/
-theorem innerGame_eq_tableGame (adversary : leanXmss.Xmss.Security.Adversary) :
+theorem innerGame_eq_tableGame (adversary : leanXmss.Generic.Security.Adversary) :
     Pr{let x ← (simulateQ romImpl (innerGame adversary)).run' ∅}[x = true] =
       Pr{let x ← sampleMasterSeed >>= tableGame adversary}[x = true] :=
   (evalDist_innerGame adversary).prEvent_eq (· = true)
@@ -117,11 +117,11 @@ theorem innerGame_eq_tableGame (adversary : leanXmss.Xmss.Security.Adversary) :
 /-! ## Budgets -/
 
 /-- The real budget `q` less the seed hash bounds the real game from every scheme seed. -/
-def SeededBudget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) : Prop :=
+def SeededBudget (adversary : leanXmss.Generic.Security.Adversary) (q : Nat) : Prop :=
   ∀ seed, HashQueryBound (realAfterSeed adversary seed) ∅ (q - 1)
 
 /-- The real budget `q` leaves `q - K` hash calls for the table game after key generation. -/
-theorem afterKeygen_budget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat)
+theorem afterKeygen_budget (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
     (hbound : SeededBudget adversary q) (seed : MasterSeed) (d : Derivations)
     (r : Digest × QueryLog HashSpec)
     (cache : QueryCache HashSpec)

@@ -21,7 +21,7 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXmss.Rpm
 
-open Model Transfer Xmss
+open Model Transfer Generic
 
 /-- An accepting verification of `Spec.scheme` makes at least 120 calls of `π`. -/
 theorem spec_acceptCost : AcceptCost Spec.scheme 120 :=

@@ -30,11 +30,11 @@ namespace leanXmss.Security.Bridge
 open Seeded DeterministicSigning
 
 /-- The model's adversary: the statement's, translated and memoized. -/
-noncomputable def modelAdversary (adversary : leanXmss.Xmss.Security.Adversary) : Adversary :=
+noncomputable def modelAdversary (adversary : leanXmss.Generic.Security.Adversary) : Adversary :=
   memoAdversary (toModelAdversary adversary)
 
 /-- The clean game with the model's signer. -/
-noncomputable def refGame (adversary : leanXmss.Xmss.Security.Adversary) : ProbComp Bool := do
+noncomputable def refGame (adversary : leanXmss.Generic.Security.Adversary) : ProbComp Bool := do
   let d ← drawDerivations
   let p ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
   (simulateQ romImpl (Seeded.gameRest Concrete.scheme (modelAdversary adversary)
@@ -45,7 +45,7 @@ theorem prob_bind_mono {α : Type} {mx : ProbComp α} {f g : α → ProbComp Boo
     Pr{let x ← mx >>= f}[x = true] ≤ Pr{let x ← mx >>= g}[x = true] :=
   prEvent_bind_mono_of_forall_le_of_support mx f g _ _ h
 
-theorem cleanGame_le_ref (adversary : leanXmss.Xmss.Security.Adversary) :
+theorem cleanGame_le_ref (adversary : leanXmss.Generic.Security.Adversary) :
     Pr{let x ← cleanGame adversary}[x = true] ≤ Pr{let x ← refGame adversary}[x = true] := by
   unfold cleanGame refGame drawDerivations modelAdversary
   simp only [bind_assoc, pure_bind, honestRun, modelSecretKey, modelPublicKey, Derivations.parameter,
@@ -61,7 +61,7 @@ theorem cleanGame_le_ref (adversary : leanXmss.Xmss.Security.Adversary) :
         prob_bind_mono fun rnd _ => prob_table_le_memo _ _ _ _ _
     _ = _ := (evalDist_table_memo _ _ _ _).prEvent_eq (· = true)
 
-theorem refGame_eq (adversary : leanXmss.Xmss.Security.Adversary) :
+theorem refGame_eq (adversary : leanXmss.Generic.Security.Adversary) :
     Pr{let x ← refGame adversary}[x = true] = forgeAdvantage Concrete.scheme (modelAdversary adversary) := by
   unfold refGame forgeAdvantage gameCore
   refine ((evalDist_keygen (fun pk sk cache => (simulateQ romImpl (Seeded.gameRest Concrete.scheme

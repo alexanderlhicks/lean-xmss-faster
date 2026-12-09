@@ -25,7 +25,7 @@ set_option backward.isDefEq.respectTransparency false
 
 /-- The input names the key's seed: it is the seed hash's input. -/
 def KeySeedHit (input : HashInput) (keySeed : MasterSeed) : Prop :=
-  input = leanXmss.Xmss.seedHashInput keySeed
+  input = leanXmss.Generic.seedHashInput keySeed
 
 theorem guessBound_keySeedHit : GuessBound KeySeedHit := by
   intro input
@@ -45,17 +45,17 @@ theorem guessBound_keySeedHit : GuessBound KeySeedHit := by
 
 /-- The cache after the seed hash of `S_0` answered `S`. -/
 def keySeedCache (keySeed seed : MasterSeed) : QueryCache HashSpec :=
-  (∅ : QueryCache HashSpec).cacheQuery (leanXmss.Xmss.seedHashInput keySeed) seed
+  (∅ : QueryCache HashSpec).cacheQuery (leanXmss.Generic.seedHashInput keySeed) seed
 
 theorem agreeOutside_keySeedCache (keySeed seed : MasterSeed) :
     AgreeOutside (fun input => KeySeedHit input keySeed) (keySeedCache keySeed seed) ∅ :=
   fun _ hx => QueryCache.cacheQuery_of_ne _ _ hx
 
 /-- The real game: sample `S_0`, hash it into `S`, then play the real game from `S`. -/
-theorem gameCore_eq_seedHash (adversary : leanXmss.Xmss.Security.Adversary) :
-    (leanXmss.Xmss.Security.gameCore adversary : OracleComp OracleWorld Bool) =
+theorem gameCore_eq_seedHash (adversary : leanXmss.Generic.Security.Adversary) :
+    (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool) =
       (liftM sampleMasterSeed : OracleComp OracleWorld _) >>= fun keySeed =>
-        liftM (OracleWorld.query (.inr (leanXmss.Xmss.seedHashInput keySeed))) >>= realAfterSeed adversary := by
+        liftM (OracleWorld.query (.inr (leanXmss.Generic.seedHashInput keySeed))) >>= realAfterSeed adversary := by
   rw [gameCore_eq]
   refine congrArg (fun k => (liftM sampleMasterSeed : OracleComp OracleWorld _) >>= k)
     (funext fun keySeed => ?_)
@@ -63,7 +63,7 @@ theorem gameCore_eq_seedHash (adversary : leanXmss.Xmss.Security.Adversary) :
   rfl
 
 theorem run_seedHash (keySeed : MasterSeed) :
-    (romImpl (.inr (leanXmss.Xmss.seedHashInput keySeed))).run ∅ =
+    (romImpl (.inr (leanXmss.Generic.seedHashInput keySeed))).run ∅ =
       (fun seed => (seed, keySeedCache keySeed seed)) <$> ($ᵗ HashOutput : ProbComp HashOutput) :=
   QueryImpl.withCaching_run_none _ (QueryCache.empty_apply _)
 
@@ -73,10 +73,10 @@ theorem evalDist_sampleMasterSeed : (sampleMasterSeed) =ᵈ ($ᵗ HashOutput : P
     SampleableType.prEvent_uniformSample_inst_irrel (α := HashOutput) _ _ p
 
 /-- The real budget leaves `q - 1` hash calls after the seed hash, from every scheme seed. -/
-theorem seededBudget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
-    (hbound : leanXmss.Xmss.Security.HasHashQueryBound adversary q) : SeededBudget adversary q := by
+theorem seededBudget (adversary : leanXmss.Generic.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
+    (hbound : leanXmss.Generic.Security.HasHashQueryBound adversary q) : SeededBudget adversary q := by
   intro seed
-  have hgame : HashQueryBound (leanXmss.Xmss.Security.gameCore adversary : OracleComp OracleWorld Bool) ∅ q := by
+  have hgame : HashQueryBound (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool) ∅ q := by
     simp only [HashQueryBound, simulateQ_countHashQueries]
     exact hbound
   rw [gameCore_eq_seedHash] at hgame
@@ -91,17 +91,17 @@ theorem seededBudget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) (h
     exact ⟨seed, mem_support_uniformSample HashOutput, rfl⟩)).2
 
 /-- Replacing the seed hash by a uniform `S` costs one guess of `S_0` per later hash call. -/
-theorem forgeAdvantage_le_inner (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat)
+theorem forgeAdvantage_le_inner (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
     (hbound : SeededBudget adversary q) :
-    leanXmss.Xmss.Security.forgeAdvantage adversary ≤
+    leanXmss.Generic.Security.forgeAdvantage adversary ≤
       Pr{let x ← (simulateQ romImpl (innerGame adversary)).run' ∅}[x = true] +
         ((q - 1 : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by
-  have hadv : leanXmss.Xmss.Security.forgeAdvantage adversary =
-      Pr{let x ← (simulateQ romImpl (leanXmss.Xmss.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅}[x = true] := by
-    unfold leanXmss.Xmss.Security.forgeAdvantage leanXmss.Xmss.Security.experiment
+  have hadv : leanXmss.Generic.Security.forgeAdvantage adversary =
+      Pr{let x ← (simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅}[x = true] := by
+    unfold leanXmss.Generic.Security.forgeAdvantage leanXmss.Generic.Security.experiment
     rw [← probOutput_countHashQueries, simulateQ_countHashQueries]
     rfl
-  have hreal : ((simulateQ romImpl (leanXmss.Xmss.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅) =ᵈ
+  have hreal : ((simulateQ romImpl (leanXmss.Generic.Security.gameCore adversary : OracleComp OracleWorld Bool)).run' ∅) =ᵈ
       (sampleMasterSeed >>= fun seed => sampleMasterSeed >>= fun keySeed =>
         (simulateQ romImpl (realAfterSeed adversary seed)).run' (keySeedCache keySeed seed)) := by
     rw [gameCore_eq_seedHash, run'_lift_sample_bind]

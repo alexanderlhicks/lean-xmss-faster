@@ -21,8 +21,8 @@ open ENNReal
 
 namespace leanXmss.Rpm
 
-open Model Transfer Xmss Security Xmss.Cost Xmss.Cost.KeyGenerationAndSigning
-  Xmss.Cost.Verification
+open Model Transfer Generic Security Generic.Cost Generic.Cost.KeyGenerationAndSigning
+  Generic.Cost.Verification
 
 /-- A count over `2^k`, in units of `2^-N`. -/
 theorem div_two_pow_eq (n k N : ℕ) (hk : k ≤ N) :
@@ -37,20 +37,20 @@ theorem div_two_pow_eq (n k N : ℕ) (hk : k ≤ N) :
 
 /-- The game's permutation calls, a request per leaf index: at most `q + 2^100`. -/
 theorem permutationCalls_le (q : ℕ) :
-    keygenCost + (q + signCost * Xmss.lifetime) + verifyCost ≤ q + 2 ^ 100 := by
-  have : keygenCost + signCost * Xmss.lifetime + verifyCost ≤ 2 ^ 100 := by
+    keygenCost + (q + signCost * Generic.lifetime) + verifyCost ≤ q + 2 ^ 100 := by
+  have : keygenCost + signCost * Generic.lifetime + verifyCost ≤ 2 ^ 100 := by
     simp only [keygenCost, signCost, verifyCost, otsLeafCost, otsSignCost, openCost,
       otsSecretsCost, oneTimePublicKeyCost, treeNodeCost, treePathCost, thCost, chainCount,
-      logLifetime, Xmss.lifetime, randomizerAttemptLimit]
+      logLifetime, Generic.lifetime, randomizerAttemptLimit]
     norm_num
   omega
 
 /-- The real game's hash calls: at most `q + 2^100`. -/
 theorem realGameCalls_le (q : ℕ) : Bridge.realGameCalls q ≤ q + 2 ^ 100 := by
-  have : Bridge.keygenQueries + Xmss.lifetime * Bridge.realSignCalls + Bridge.realVerifyCalls ≤
+  have : Bridge.keygenQueries + Generic.lifetime * Bridge.realSignCalls + Bridge.realVerifyCalls ≤
       2 ^ 100 := by
     simp only [Bridge.keygenQueries, Bridge.realSignCalls, Bridge.realVerifyCalls,
-      Bridge.nodeQueries, Xmss.lifetime, logLifetime]
+      Bridge.nodeQueries, Generic.lifetime, logLifetime]
     norm_num
   unfold Bridge.realGameCalls
   omega
@@ -59,7 +59,7 @@ set_option exponentiation.threshold 600 in
 /-- **The proofs' bound below `2^143` calls**: at most `(3q + ownModelSlack + 1) · 2^-144`. -/
 theorem rpmBound_le (q : ℕ) (hq : q < 2 ^ 143) :
     rpmBound q ≤ ((3 * q + (ownModelSlack + 1) : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
-  set Q := keygenCost + (q + signCost * Xmss.lifetime) + verifyCost with hQdef
+  set Q := keygenCost + (q + signCost * Generic.lifetime) + verifyCost with hQdef
   set A := Bridge.realGameCalls q - Bridge.keygenQueries
   set B := Bridge.realGameCalls q - 1
   have hA : A ≤ q + 2 ^ 100 := (Nat.sub_le _ _).trans (realGameCalls_le q)

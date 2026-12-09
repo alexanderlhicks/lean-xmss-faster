@@ -15,7 +15,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
 
@@ -72,7 +72,7 @@ theorem treePath_id (P : PublicParameter) (s : MasterSeed) (key : LeafIndex) :
       fun z ↦ treeAt σ P s z.val (Nat.xor (key.val / 2 ^ z.val) 1) := by
   simp only [treePath, sequenceFin_id]
 
-theorem runFixed_path (sk : Xmss.SecretKey) (key : LeafIndex) :
+theorem runFixed_path (sk : Generic.SecretKey) (key : LeafIndex) :
     runFixed σ (path (encSecretKey σ sk) key.val) =
       (List.ofFn (treePath (m := Id) (idπ σ) sk.parameter (schemeSeedOf (m := Id) (idπ σ) sk.keySeed)
         key)).map encDigest := by
@@ -110,7 +110,7 @@ theorem runFixed_path (sk : Xmss.SecretKey) (key : LeafIndex) :
 theorem runFixed_randomizerBase (P : PublicParameter) (s : MasterSeed) (key : LeafIndex)
     (msg : Message) :
     ofLe (runFixed σ (th (encDigest P) (adrs RANDOMIZER 0 key.val) (le 32 s.toNat ++ encMessage msg))) =
-      (Xmss.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
+      (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
         (littleEndianBytes 32 s ++ littleEndianBytes 32 msg)).toNat := by
   rw [adrs_eq RANDOMIZER 0 0 key.val (by decide) (by decide), ← le32_eq, encMessage_eq,
     runFixed_th_enc, encDigest, ofLe_le, Nat.mod_eq_of_lt]
@@ -120,7 +120,7 @@ theorem runFixed_randomizerBase (P : PublicParameter) (s : MasterSeed) (key : Le
 
 theorem otsSign_id (P : PublicParameter) (key : LeafIndex) (s : MasterSeed) (msg : Message) :
     otsSign (m := Id) (idπ σ) P key s msg =
-      (firstCodeword σ P key msg (Xmss.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
+      (firstCodeword σ P key msg (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
         (littleEndianBytes 32 s ++ littleEndianBytes 32 msg)) randomizerAttemptLimit 0).map fun rd ↦
           (rd.1, openChains σ P key s (digestDigits rd.2)) := by
   simp only [otsSign, id_bind]
@@ -145,7 +145,7 @@ theorem flatten_map_encDigest {n : ℕ} (f : Fin n → Digest) :
 
 /-- **Signing**: under a fixed permutation the spec's signer, with the spec's key of a proofs' key,
 returns the encoding of the proofs' signature. -/
-theorem runFixed_sign_enc (sk : Xmss.SecretKey) (key : LeafIndex) (msg : Message) :
+theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Message) :
     runFixed σ (sign (encSecretKey σ sk) key.val (encMessage msg)) =
       Option.map encSignature (KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key msg) := by
   set s := schemeSeedOf (m := Id) (idπ σ) sk.keySeed

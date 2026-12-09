@@ -29,7 +29,7 @@ theorem run_progCache (seed : MasterSeed) (d : Derivations) :
     (fun x hx => progCache_tweakable hx) ∅
 
 /-- The table game with the programmed derivations dropped from the cache. -/
-noncomputable def cleanGame (adversary : leanXmss.Xmss.Security.Adversary) : ProbComp Bool := do
+noncomputable def cleanGame (adversary : leanXmss.Generic.Security.Adversary) : ProbComp Bool := do
   let d ← drawDerivations
   let p ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
   (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
@@ -44,7 +44,7 @@ theorem mem_support_progCache {seed : MasterSeed} {d : Derivations}
   exact ⟨p, hp, rfl⟩
 
 /-- The real budget, after key generation, from the clean cache. -/
-theorem cleanBudget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
+theorem cleanBudget (adversary : leanXmss.Generic.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
     (hbound : SeededBudget adversary q) (d : Derivations)
     {p : (Digest × QueryLog HashSpec) × QueryCache HashSpec}
     (hp : p ∈ support ((simulateQ randomOracle (honestRun d).withQueryLog).run ∅)) :
@@ -58,7 +58,7 @@ theorem cleanBudget (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) (hq
     (fun seed _ => (afterKeygen_budget adversary q hbound seed d p.1 _ (mem_support_progCache hp)).2)
 
 /-- Dropping the programmed entries costs a seed guess per hash call after key generation. -/
-theorem tableGame_le_clean (adversary : leanXmss.Xmss.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
+theorem tableGame_le_clean (adversary : leanXmss.Generic.Security.Adversary) (q : Nat) (hq : q < 2 ^ 256)
     (hbound : SeededBudget adversary q) :
     Pr{let x ← sampleMasterSeed >>= tableGame adversary}[x = true] ≤
       Pr{let x ← cleanGame adversary}[x = true] + ((q - keygenQueries : Nat) : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞) := by

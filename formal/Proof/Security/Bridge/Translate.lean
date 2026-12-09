@@ -18,8 +18,8 @@ section
 /-!
 # The real scheme in the model's terms
 
-`leanXmss.Xmss` and the model hash the same bytes. Each hash call, decoding step and verification routine
-of `leanXmss.Xmss` equals the model's, with the leaf index of a signature moved to the request.
+`leanXmss.Generic` and the model hash the same bytes. Each hash call, decoding step and verification routine
+of `leanXmss.Generic` equals the model's, with the leaf index of a signature moved to the request.
 -/
 
 open OracleComp OracleSpec
@@ -30,50 +30,50 @@ set_option backward.isDefEq.respectTransparency false
 
 /-! ## Hash inputs -/
 
-theorem hash_eq {parameter : PublicParameter} {domain : leanXmss.Xmss.HashDomain} {domain' : HashDomain}
+theorem hash_eq {parameter : PublicParameter} {domain : leanXmss.Generic.HashDomain} {domain' : HashDomain}
     {payload payload' : HashInput}
-    (h : leanXmss.Xmss.tweakableHashInput parameter domain payload =
+    (h : leanXmss.Generic.tweakableHashInput parameter domain payload =
       tweakableHashInput parameter domain' payload') :
-    (leanXmss.Xmss.Verification.tweakableHashWithHash parameter domain payload :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+    (leanXmss.Generic.Verification.tweakableHashWithHash parameter domain payload :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.tweakableHash parameter domain' payload' : OracleComp HashSpec Digest) := by
-  unfold Concrete.tweakableHash leanXmss.Xmss.Verification.tweakableHashWithHash
-      leanXmss.Xmss.Verification.thWithHash
-  rw [leanXmss.Xmss.thInput_hashDomainFields, h]
+  unfold Concrete.tweakableHash leanXmss.Generic.Verification.tweakableHashWithHash
+      leanXmss.Generic.Verification.thWithHash
+  rw [leanXmss.Generic.thInput_hashDomainFields, h]
   rfl
 
 theorem chain_input (parameter : PublicParameter) (key : LeafIndex) (chain : ChainIndex)
     (step : ChainStep) (value : Digest) :
-    leanXmss.Xmss.tweakableHashInput parameter (.chain key step)
-        (leanXmss.Xmss.Verification.chainPayload chain value) =
+    leanXmss.Generic.tweakableHashInput parameter (.chain key step)
+        (leanXmss.Generic.Verification.chainPayload chain value) =
       tweakableHashInput parameter (.chain key chain step) (paddedBytes value) := by
-  simp only [leanXmss.Xmss.tweakableHashInput, tweakableHashInput, leanXmss.Xmss.tweakBytes, tweakBytes,
-    leanXmss.Xmss.hashDomainFields, hashDomainFields, leanXmss.Xmss.Verification.chainPayload, domainSuffix,
+  simp only [leanXmss.Generic.tweakableHashInput, tweakableHashInput, leanXmss.Generic.tweakBytes, tweakBytes,
+    leanXmss.Generic.hashDomainFields, hashDomainFields, leanXmss.Generic.Verification.chainPayload, domainSuffix,
     List.append_assoc]
   rfl
 
 theorem leaf_input (parameter : PublicParameter) (key : LeafIndex) (payload : HashInput) :
-    leanXmss.Xmss.tweakableHashInput parameter (.leaf key) payload =
+    leanXmss.Generic.tweakableHashInput parameter (.leaf key) payload =
       tweakableHashInput parameter (.leaf key) payload := by
-  simp only [leanXmss.Xmss.tweakableHashInput, tweakableHashInput, leanXmss.Xmss.tweakBytes, tweakBytes,
-    leanXmss.Xmss.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil]
+  simp only [leanXmss.Generic.tweakableHashInput, tweakableHashInput, leanXmss.Generic.tweakBytes, tweakBytes,
+    leanXmss.Generic.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil]
   rfl
 
 theorem node_input (parameter : PublicParameter) (level : MerkleLevel) (node : MerkleNode)
     (payload : HashInput) :
-    leanXmss.Xmss.tweakableHashInput parameter (.node (level.val + 1) node.val) payload =
+    leanXmss.Generic.tweakableHashInput parameter (.node (level.val + 1) node.val) payload =
       tweakableHashInput parameter (.merkle level node) payload := by
-  simp only [leanXmss.Xmss.tweakableHashInput, tweakableHashInput, leanXmss.Xmss.tweakBytes, tweakBytes,
-    leanXmss.Xmss.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil]
+  simp only [leanXmss.Generic.tweakableHashInput, tweakableHashInput, leanXmss.Generic.tweakBytes, tweakBytes,
+    leanXmss.Generic.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil]
   rfl
 
 theorem message_input (parameter : PublicParameter) (key : LeafIndex) (message : Message)
     (randomness : Randomness) :
-    leanXmss.Xmss.tweakableHashInput parameter (.message key)
+    leanXmss.Generic.tweakableHashInput parameter (.message key)
         (leanXmss.HashSig.littleEndianBytes 32 message ++ leanXmss.HashSig.padDigest randomness) =
       tweakableHashInput parameter (.encoding key) (Concrete.encodingPayload message randomness) := by
-  simp only [leanXmss.Xmss.tweakableHashInput, tweakableHashInput, leanXmss.Xmss.tweakBytes, tweakBytes,
-    leanXmss.Xmss.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil,
+  simp only [leanXmss.Generic.tweakableHashInput, tweakableHashInput, leanXmss.Generic.tweakBytes, tweakBytes,
+    leanXmss.Generic.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil,
     Concrete.encodingPayload]
   rfl
 
@@ -81,13 +81,13 @@ theorem message_input (parameter : PublicParameter) (key : LeafIndex) (message :
 
 theorem chainWalk_eq (parameter : PublicParameter) (key : LeafIndex) (chain : ChainIndex)
     (start steps : Nat) (value : Digest) :
-    (leanXmss.Xmss.Verification.chainWalkWithHash parameter key chain start steps value :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+    (leanXmss.Generic.Verification.chainWalkWithHash parameter key chain start steps value :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.chainWalk parameter key chain start steps value : OracleComp HashSpec Digest) := by
   induction steps with
   | zero => rfl
   | succ steps ih =>
-      rw [leanXmss.Xmss.Verification.chainWalk_eq_succ, Concrete.chainWalk, ih]
+      rw [leanXmss.Generic.Verification.chainWalk_eq_succ, Concrete.chainWalk, ih]
       apply bind_congr
       intro previous
       by_cases h : start + steps < chainLength - 1
@@ -99,22 +99,22 @@ theorem chainWalk_eq (parameter : PublicParameter) (key : LeafIndex) (chain : Ch
 
 theorem leafHash_eq (parameter : PublicParameter) (key : LeafIndex)
     (endpoints : ChainIndex → Digest) :
-    (leanXmss.Xmss.Verification.leafHashWithHash parameter key endpoints :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+    (leanXmss.Generic.Verification.leafHashWithHash parameter key endpoints :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.leafHash parameter key endpoints : OracleComp HashSpec Digest) :=
   hash_eq (leaf_input parameter key _)
 
 theorem messageDigest_eq (parameter : PublicParameter) (key : LeafIndex) (message : Message)
     (randomness : Randomness) :
-    (leanXmss.Xmss.Verification.messageDigestWithHash parameter key message
-        randomness : OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+    (leanXmss.Generic.Verification.messageDigestWithHash parameter key message
+        randomness : OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.encodingHash parameter key message randomness : OracleComp HashSpec Digest) :=
   hash_eq (message_input parameter key message randomness)
 
 theorem nodeHash_eq (parameter : PublicParameter) (level : MerkleLevel) (node : MerkleNode)
     (left right : Digest) :
-    (leanXmss.Xmss.Verification.tweakableHashWithHash parameter (.node (level.val + 1) node.val)
-        (leanXmss.HashSig.OverPermutation.nodePayload left right) : OracleComp leanXmss.Xmss.HashSpec
+    (leanXmss.Generic.Verification.tweakableHashWithHash parameter (.node (level.val + 1) node.val)
+        (leanXmss.HashSig.OverPermutation.nodePayload left right) : OracleComp leanXmss.Generic.HashSpec
             leanXmss.HashSig.Digest) =
       (Concrete.nodeHash parameter level node left right : OracleComp HashSpec Digest) :=
   hash_eq (node_input parameter level node _)
@@ -122,16 +122,16 @@ theorem nodeHash_eq (parameter : PublicParameter) (level : MerkleLevel) (node : 
 /-! ## The codeword -/
 
 theorem encoding_eq (digest : Digest) :
-    (leanXmss.HashSig.digestDigits digest : leanXmss.Xmss.Encoding) = TargetSum.digestEncoding digest := rfl
+    (leanXmss.HashSig.digestDigits digest : leanXmss.Generic.Encoding) = TargetSum.digestEncoding digest := rfl
 
 theorem valid_iff (digest : Digest) :
-    leanXmss.Xmss.Codeword.Valid digest ↔ TargetSum.Valid (TargetSum.digestEncoding digest) := by
-  unfold leanXmss.Xmss.Codeword.Valid TargetSum.Valid leanXmss.HashSig.digitSum TargetSum.sum
+    leanXmss.Generic.Codeword.Valid digest ↔ TargetSum.Valid (TargetSum.digestEncoding digest) := by
+  unfold leanXmss.Generic.Codeword.Valid TargetSum.Valid leanXmss.HashSig.digitSum TargetSum.sum
   exact Iff.rfl
 
 theorem decode_eq (digest : Digest) :
-    leanXmss.Xmss.Codeword.decode digest = TargetSum.decodeDigest digest := by
-  unfold leanXmss.Xmss.Codeword.decode TargetSum.decodeDigest
+    leanXmss.Generic.Codeword.decode digest = TargetSum.decodeDigest digest := by
+  unfold leanXmss.Generic.Codeword.decode TargetSum.decodeDigest
   by_cases h : TargetSum.Valid (TargetSum.digestEncoding digest)
   · rw [ite_eq_left ((valid_iff digest).2 h), ite_eq_left h, encoding_eq]
   · rw [ite_eq_right (mt (valid_iff digest).1 h), ite_eq_right h]
@@ -147,18 +147,18 @@ theorem sequenceFin_eq {m : Type → Type} [Monad m] {α : Type} {n : Nat} (c : 
 
 theorem treeFold_eq (parameter : PublicParameter) (key : LeafIndex) (signature : Signature)
     (leaf : Digest) (levels : Nat) (hlevels : levels ≤ treeHeight) :
-    (leanXmss.Xmss.Verification.treeFoldWithHash parameter key signature.authPath levels leaf :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+    (leanXmss.Generic.Verification.treeFoldWithHash parameter key signature.authPath levels leaf :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.authenticationRoot parameter key signature levels leaf : OracleComp HashSpec Digest) := by
   induction levels with
   | zero => rfl
   | succ levels ih =>
       have h : levels < treeHeight := by omega
-      rw [leanXmss.Xmss.Verification.treeFold_eq_succ, Concrete.authenticationRoot, ih (by omega)]
+      rw [leanXmss.Generic.Verification.treeFold_eq_succ, Concrete.authenticationRoot, ih (by omega)]
       apply bind_congr
       intro current
       simp only [Concrete.authenticationNodeHash, Concrete.signaturePath, dite_eq_left h,
-        dite_eq_left (show levels < leanXmss.Xmss.logLifetime from h)]
+        dite_eq_left (show levels < leanXmss.Generic.logLifetime from h)]
       by_cases hb : key.val.testBit levels
       · simp only [hb, ite_true]
         exact nodeHash_eq parameter ⟨levels, h⟩ (Concrete.nodeIndex key levels) _ _
@@ -166,11 +166,11 @@ theorem treeFold_eq (parameter : PublicParameter) (key : LeafIndex) (signature :
         exact nodeHash_eq parameter ⟨levels, h⟩ (Concrete.nodeIndex key levels) _ _
 
 /-- A model signature at a leaf index as the real scheme's. -/
-def toRealSig (index : LeafIndex) (signature : Signature) : leanXmss.Xmss.Signature :=
+def toRealSig (index : LeafIndex) (signature : Signature) : leanXmss.Generic.Signature :=
   ⟨index, signature.randomness, signature.chainValue, signature.authPath⟩
 
 /-- A real signature as the model's, its leaf index dropped. -/
-def toModelSig (signature : leanXmss.Xmss.Signature) : Signature where
+def toModelSig (signature : leanXmss.Generic.Signature) : Signature where
   randomness := signature.randomizer
   chainValue := signature.chainValues
   authPath := signature.authenticationPath
@@ -185,24 +185,24 @@ def toModelPk (publicKey : leanXmss.HashSig.PublicKey) : PublicKey := ⟨publicK
 @[simp] theorem toModelSig_toRealSig (index : LeafIndex) (signature : Signature) :
     toModelSig (toRealSig index signature) = signature := rfl
 
-@[simp] theorem toRealSig_toModelSig (signature : leanXmss.Xmss.Signature) :
+@[simp] theorem toRealSig_toModelSig (signature : leanXmss.Generic.Signature) :
     toRealSig signature.leafIndex (toModelSig signature) = signature := rfl
 
 theorem recoverChain_eq (parameter : PublicParameter) (key : LeafIndex) (chain : ChainIndex)
     (digit : Digit) (value : Digest) :
-    (leanXmss.Xmss.Verification.recoverChainWithHash parameter key chain digit
+    (leanXmss.Generic.Verification.recoverChainWithHash parameter key chain digit
         value :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) =
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) =
       (Concrete.recoverChain parameter key chain digit value : OracleComp HashSpec Digest) :=
   chainWalk_eq parameter key chain _ _ value
 
 theorem verify_eq (publicKey : PublicKey) (index : LeafIndex) (message : Message)
     (signature : Signature) :
-    (leanXmss.Xmss.Verification.verifyWithHash (toRealPk publicKey) message (toRealSig index signature) :
-        OracleComp leanXmss.Xmss.HashSpec Bool) =
+    (leanXmss.Generic.Verification.verifyWithHash (toRealPk publicKey) message (toRealSig index signature) :
+        OracleComp leanXmss.Generic.HashSpec Bool) =
       (Concrete.verify publicKey index message signature : OracleComp HashSpec Bool) := by
-  unfold leanXmss.Xmss.Verification.verifyWithHash Concrete.verify Concrete.verifyAfterLeaf
-    leanXmss.Xmss.Verification.otsLeafWithHash
+  unfold leanXmss.Generic.Verification.verifyWithHash Concrete.verify Concrete.verifyAfterLeaf
+    leanXmss.Generic.Verification.otsLeafWithHash
   simp only [toRealSig, toRealPk, bind_assoc]
   rw [messageDigest_eq]
   apply bind_congr
@@ -217,19 +217,19 @@ theorem verify_eq (publicKey : PublicKey) (index : LeafIndex) (message : Message
       intro endpoints
       apply bind_congr
       intro leaf
-      rw [treeFold_eq publicKey.parameter index signature leaf leanXmss.Xmss.logLifetime le_rfl]
+      rw [treeFold_eq publicKey.parameter index signature leaf leanXmss.Generic.logLifetime le_rfl]
       rfl
 
-theorem verify_eq' (publicKey : PublicKey) (message : Message) (signature : leanXmss.Xmss.Signature) :
-    (leanXmss.Xmss.Verification.verifyWithHash (toRealPk publicKey) message signature :
-        OracleComp leanXmss.Xmss.HashSpec Bool) =
+theorem verify_eq' (publicKey : PublicKey) (message : Message) (signature : leanXmss.Generic.Signature) :
+    (leanXmss.Generic.Verification.verifyWithHash (toRealPk publicKey) message signature :
+        OracleComp leanXmss.Generic.HashSpec Bool) =
       (Concrete.verify publicKey signature.leafIndex message (toModelSig signature) :
         OracleComp HashSpec Bool) := by
   conv_lhs => rw [← toRealSig_toModelSig signature]
   exact verify_eq publicKey signature.leafIndex message (toModelSig signature)
 
-theorem verify_real (publicKey : leanXmss.HashSig.PublicKey) (message : Message) (signature : leanXmss.Xmss.Signature) :
-    (leanXmss.Xmss.Verification.verifyWithHash publicKey message signature : OracleComp leanXmss.Xmss.HashSpec Bool) =
+theorem verify_real (publicKey : leanXmss.HashSig.PublicKey) (message : Message) (signature : leanXmss.Generic.Signature) :
+    (leanXmss.Generic.Verification.verifyWithHash publicKey message signature : OracleComp leanXmss.Generic.HashSpec Bool) =
       (Concrete.verify (toModelPk publicKey) signature.leafIndex message (toModelSig signature) :
         OracleComp HashSpec Bool) :=
   verify_eq' (toModelPk publicKey) message signature

@@ -29,25 +29,25 @@ structure Derivations where
   rnd : RandomizerOutputs
 
 def paramInput (seed : MasterSeed) : HashInput :=
-  leanXmss.Xmss.thInput 0 (leanXmss.Xmss.keygenDomainFields .parameter)
-    (leanXmss.Xmss.KeyGenerationAndSigning.parameterPayload seed)
+  leanXmss.Generic.thInput 0 (leanXmss.Generic.keygenDomainFields .parameter)
+    (leanXmss.Generic.KeyGenerationAndSigning.parameterPayload seed)
 
 /-- What follows the seed in the parameter's payload: the first and the last leaf index. -/
 def paramSuffix : HashInput :=
-  bytesLE 4 (BitVec.ofNat 32 0) ++ bytesLE 4 (BitVec.ofNat 32 (leanXmss.Xmss.lifetime - 1))
+  bytesLE 4 (BitVec.ofNat 32 0) ++ bytesLE 4 (BitVec.ofNat 32 (leanXmss.Generic.lifetime - 1))
 
 def otsInput (parameter : PublicParameter) (seed : MasterSeed) (pos : OtsPos) : HashInput :=
-  leanXmss.Xmss.keygenHashInput parameter (.oneTimeChain pos.1 pos.2) seed
+  leanXmss.Generic.keygenHashInput parameter (.oneTimeChain pos.1 pos.2) seed
 
 def rndInput (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) : HashInput :=
-  leanXmss.Xmss.randomizerHashInput parameter request.leafIndex seed request.message
+  leanXmss.Generic.randomizerHashInput parameter request.leafIndex seed request.message
 
 /-! ## Input layout -/
 
 theorem paramInput_eq (seed : MasterSeed) :
     paramInput seed =
       paddedBytes 0 ++ fieldBytes (tweakFields 5 0 0 0) ++ (bytesLE 32 seed ++ paramSuffix) := by
-  simp only [paramInput, leanXmss.Xmss.thInput, leanXmss.Xmss.KeyGenerationAndSigning.parameterPayload, paramSuffix,
+  simp only [paramInput, leanXmss.Generic.thInput, leanXmss.Generic.KeyGenerationAndSigning.parameterPayload, paramSuffix,
     List.append_assoc]
   rfl
 
@@ -60,7 +60,7 @@ theorem rndInput_eq (parameter : PublicParameter) (seed : MasterSeed) (request :
     rndInput parameter seed request =
       paddedBytes parameter ++ fieldBytes (tweakFields 7 0 0 request.leafIndex.val) ++
         (bytesLE 32 seed ++ bytesLE 32 request.message) := by
-  simp only [rndInput, leanXmss.Xmss.randomizerHashInput, List.append_assoc]
+  simp only [rndInput, leanXmss.Generic.randomizerHashInput, List.append_assoc]
   rfl
 
 theorem tweakableHashInput_eq (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput) :

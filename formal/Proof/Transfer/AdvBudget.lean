@@ -20,7 +20,7 @@ answered by Keccak-256 over `π` (`SufCma.schemeHashOverPermutation`):
 * `SufCma.SchemeWithHash.overPermutation`: a hash-query scheme with its queries so answered, a
   scheme of the statement's game, whose game is the hash-query one
   (`SufCma.forgeryGame_overPermutation`);
-* `leanXmss.Xmss.RandomPermutationModel.scheme_eq`: the statement's leanXMSS is `schemeWithHashFromSeed`
+* `leanXmss.Generic.RandomPermutationModel.scheme_eq`: the statement's leanXMSS is `schemeWithHashFromSeed`
   (`schemeWithHash` with the seed as the key) so answered, each
   algorithm by its simulation lemma (`simulateQ_verifyWithHash`, …).
 -/

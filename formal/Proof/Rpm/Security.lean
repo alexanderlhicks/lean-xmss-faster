@@ -16,7 +16,7 @@ open ENNReal
 
 namespace leanXmss.Rpm
 
-open Model Transfer Xmss
+open Model Transfer Generic
 
 /-- **Security of `Spec.scheme`** from the proofs' bound on `sufCmaScheme` for at most `N ≥ 2^32`
 signing requests, at most `(q + slack) · 2^-bits` below `2^bits` calls, with `slack ≤ 120`. -/

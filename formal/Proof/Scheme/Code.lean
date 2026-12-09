@@ -18,7 +18,7 @@ the kernel evaluates the coefficient as a digit of a power.
 open Finset
 
 
-namespace leanXmss.Xmss.Codeword
+namespace leanXmss.Generic.Codeword
 
 open leanXmss.HashSig
 
@@ -184,4 +184,4 @@ theorem eq_of_encoding_eq {d d' : Digest}
     (h : (digestDigits d : Encoding) = digestDigits d') : d = d' := by
   rw [← pack_encoding d, ← pack_encoding d', h]
 
-end leanXmss.Xmss.Codeword
+end leanXmss.Generic.Codeword

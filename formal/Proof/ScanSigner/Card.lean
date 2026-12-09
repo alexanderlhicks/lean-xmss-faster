@@ -9,7 +9,7 @@ section
 /-!
 # The number of codewords
 
-`validDigests` is in bijection with the digit words of sum `T`, which `leanXmss.Xmss.Code` counts.
+`validDigests` is in bijection with the digit words of sum `T`, which `leanXmss.Generic.Code` counts.
 -/
 
 set_option maxRecDepth 100000
@@ -34,11 +34,11 @@ theorem validDigests_card_eq :
 /-- The two libraries' digit words of sum `T` are the same set. -/
 theorem card_valid_eq_codeCount :
     (Finset.univ.filter Valid : Finset Encoding).card =
-      leanXmss.Xmss.Codeword.codeCount leanXmss.Xmss.targetSum := by
-  have hv : ∀ x : Encoding, Valid x ↔ leanXmss.HashSig.digitSum x = leanXmss.Xmss.targetSum := fun _ => by
+      leanXmss.Generic.Codeword.codeCount leanXmss.Generic.targetSum := by
+  have hv : ∀ x : Encoding, Valid x ↔ leanXmss.HashSig.digitSum x = leanXmss.Generic.targetSum := fun _ => by
     unfold Valid sum leanXmss.HashSig.digitSum
     exact Iff.rfl
-  unfold leanXmss.Xmss.Codeword.codeCount
+  unfold leanXmss.Generic.Codeword.codeCount
   exact Finset.card_bij (fun x _ => x)
     (fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hv x).mp (Finset.mem_filter.mp hx).2⟩)
     (fun _ _ _ _ h => h)
@@ -47,7 +47,7 @@ theorem card_valid_eq_codeCount :
 
 theorem validDigests_card :
     validDigests.card = 171599407929672932648141304823101934536 := by
-  rw [validDigests_card_eq, card_valid_eq_codeCount, leanXmss.Xmss.Codeword.codeCount_target]
+  rw [validDigests_card_eq, card_valid_eq_codeCount, leanXmss.Generic.Codeword.codeCount_target]
 
 theorem two_pow_127_le_validDigests_card : 2 ^ 127 ≤ validDigests.card := by
   rw [validDigests_card]; norm_num

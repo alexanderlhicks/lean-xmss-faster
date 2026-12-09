@@ -16,7 +16,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
 
@@ -59,7 +59,7 @@ def levelsOf (P : PublicParameter) (s : MasterSeed) : List (List Bytes) :=
     (List.range (2 ^ H / 2 ^ z)).map fun j ↦ encDigest (treeAt σ P s z (0 / 2 ^ z + j))
 
 /-- The spec's secret key of the proofs' secret key. -/
-def encSecretKey (sk : Xmss.SecretKey) : SecretKey :=
+def encSecretKey (sk : Generic.SecretKey) : SecretKey :=
   let s := schemeSeedOf (m := Id) (idπ σ) sk.keySeed
   ⟨le 32 s.toNat, encDigest sk.parameter, encDigest (treeAt σ sk.parameter s H 0),
     (levelsOf σ sk.parameter s).drop CACHED⟩

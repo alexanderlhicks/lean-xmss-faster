@@ -28,16 +28,16 @@ def keygenQueries : Nat := 2 + 2 ^ 32 * (72 + 216 + 1) + 2 ^ 32 - 1
 theorem keygenQueries_eq : keygenQueries = 2 ^ 32 * 290 + 1 := by decide
 
 /-- The real key generation from the scheme's seed `S`, after the seed hash. -/
-def realKeygen (seed : MasterSeed) : OracleComp HashSpec (leanXmss.HashSig.PublicKey × leanXmss.Xmss.SchemeSeedKey) :=
+def realKeygen (seed : MasterSeed) : OracleComp HashSpec (leanXmss.HashSig.PublicKey × leanXmss.Generic.SchemeSeedKey) :=
   (do
-    let parameter ← leanXmss.Xmss.Verification.thWithHash 0 (leanXmss.Xmss.keygenDomainFields .parameter)
-      (leanXmss.Xmss.KeyGenerationAndSigning.parameterPayload seed)
-    let root ← leanXmss.Xmss.KeyGenerationAndSigning.treeNodeWithHash parameter seed leanXmss.Xmss.logLifetime 0
-    return (⟨root, parameter⟩, ⟨seed, parameter⟩) : OracleComp leanXmss.Xmss.HashSpec _)
+    let parameter ← leanXmss.Generic.Verification.thWithHash 0 (leanXmss.Generic.keygenDomainFields .parameter)
+      (leanXmss.Generic.KeyGenerationAndSigning.parameterPayload seed)
+    let root ← leanXmss.Generic.KeyGenerationAndSigning.treeNodeWithHash parameter seed leanXmss.Generic.logLifetime 0
+    return (⟨root, parameter⟩, ⟨seed, parameter⟩) : OracleComp leanXmss.Generic.HashSpec _)
 
 theorem keygenFromSeed_eq (keySeed : MasterSeed) :
-    leanXmss.Xmss.KeyGenerationAndSigning.keygenFromSeedWithHash keySeed =
-      (leanXmss.Xmss.schemeSeed keySeed : OracleComp leanXmss.Xmss.HashSpec MasterSeed) >>= realKeygen := rfl
+    leanXmss.Generic.KeyGenerationAndSigning.keygenFromSeedWithHash keySeed =
+      (leanXmss.Generic.schemeSeed keySeed : OracleComp leanXmss.Generic.HashSpec MasterSeed) >>= realKeygen := rfl
 
 /-! ## Counts -/
 
@@ -47,25 +47,25 @@ theorem queryCount_oracleHash (x : HashInput) :
   rw [← bind_pure (liftM (HashSpec.query x) : OracleComp HashSpec HashOutput)]
   exact .query x _ 0 fun a => .pure a
 
-theorem queryCount_realHash (parameter : PublicParameter) (domain : leanXmss.Xmss.HashDomain)
+theorem queryCount_realHash (parameter : PublicParameter) (domain : leanXmss.Generic.HashDomain)
     (payload : HashInput) :
-    QueryCount (leanXmss.Xmss.Verification.tweakableHashWithHash parameter domain payload :
-      OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) 1 := by
-  unfold leanXmss.Xmss.Verification.tweakableHashWithHash leanXmss.Xmss.Verification.thWithHash
-  have h := (queryCount_oracleHash (leanXmss.Xmss.tweakableHashInput parameter domain payload)).bind
+    QueryCount (leanXmss.Generic.Verification.tweakableHashWithHash parameter domain payload :
+      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) 1 := by
+  unfold leanXmss.Generic.Verification.tweakableHashWithHash leanXmss.Generic.Verification.thWithHash
+  have h := (queryCount_oracleHash (leanXmss.Generic.tweakableHashInput parameter domain payload)).bind
     (f := fun output => (pure (leanXmss.HashSig.truncateHash output) : OracleComp HashSpec leanXmss.HashSig.Digest))
     fun _ => QueryCount.pure _
   exact h
 
 theorem queryCount_realChainWalk (parameter : PublicParameter)
-    (key : leanXmss.Xmss.LeafIndex) (chain : ChainIndex) (start steps : Nat)
+    (key : leanXmss.Generic.LeafIndex) (chain : ChainIndex) (start steps : Nat)
     (hsteps : start + steps ≤ chainLength - 1) (value : Digest) :
-    QueryCount (leanXmss.Xmss.Verification.chainWalkWithHash parameter key chain start steps value :
-      OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) steps := by
+    QueryCount (leanXmss.Generic.Verification.chainWalkWithHash parameter key chain start steps value :
+      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) steps := by
   induction steps with
   | zero => exact .pure _
   | succ steps ih =>
-      rw [leanXmss.Xmss.Verification.chainWalk_eq_succ]
+      rw [leanXmss.Generic.Verification.chainWalk_eq_succ]
       refine (ih (by omega)).bind fun previous => ?_
       rw [dite_eq_left (show start + steps < leanXmss.HashSig.chainLength - 1 by
         simp only [chainLength, winternitzBits, leanXmss.HashSig.chainLength, leanXmss.HashSig.winternitzBits] at hsteps ⊢
@@ -73,13 +73,13 @@ theorem queryCount_realChainWalk (parameter : PublicParameter)
       exact queryCount_realHash _ _ _
 
 theorem queryCount_otsSecrets (parameter : PublicParameter)
-    (key : leanXmss.Xmss.LeafIndex) (seed : MasterSeed) :
-    QueryCount (leanXmss.Xmss.KeyGenerationAndSigning.otsSecretsWithHash parameter key seed :
-      OracleComp leanXmss.Xmss.HashSpec (leanXmss.Xmss.ChainIndex → leanXmss.HashSig.Digest)) 72 := by
-  unfold leanXmss.Xmss.KeyGenerationAndSigning.otsSecretsWithHash
+    (key : leanXmss.Generic.LeafIndex) (seed : MasterSeed) :
+    QueryCount (leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash parameter key seed :
+      OracleComp leanXmss.Generic.HashSpec (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) 72 := by
+  unfold leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash
   rw [sequenceFin_eq]
   exact QueryCount.sequenceFin (k := numChains) (n := 1) fun chain =>
-    (queryCount_oracleHash (leanXmss.Xmss.keygenHashInput parameter (.oneTimeChain key chain)
+    (queryCount_oracleHash (leanXmss.Generic.keygenHashInput parameter (.oneTimeChain key chain)
         seed)).bind
       (f := fun output => (pure (leanXmss.HashSig.truncateHash output) :
           OracleComp HashSpec leanXmss.HashSig.Digest)) fun _ => QueryCount.pure _
@@ -89,13 +89,13 @@ def nodeQueries (level : Nat) : Nat := 2 ^ level * (72 + 216 + 1) + 2 ^ level - 
 
 theorem queryCount_realTreeNode (parameter : PublicParameter) (seed : MasterSeed)
     (level node : Nat) :
-    QueryCount (leanXmss.Xmss.KeyGenerationAndSigning.treeNodeWithHash parameter seed level node :
-      OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest) (nodeQueries level) := by
+    QueryCount (leanXmss.Generic.KeyGenerationAndSigning.treeNodeWithHash parameter seed level node :
+      OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest) (nodeQueries level) := by
   induction level generalizing node with
   | zero =>
-      rw [leanXmss.Xmss.KeyGenerationAndSigning.treeNode_eq_zero]
-      unfold leanXmss.Xmss.KeyGenerationAndSigning.oneTimePublicKeyWithHash
-          leanXmss.Xmss.Verification.leafHashWithHash
+      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_zero]
+      unfold leanXmss.Generic.KeyGenerationAndSigning.oneTimePublicKeyWithHash
+          leanXmss.Generic.Verification.leafHashWithHash
       simp only [sequenceFin_eq, bind_assoc]
       rw [show nodeQueries 0 = 72 + (numChains * 3 + 1) by decide]
       refine (queryCount_otsSecrets parameter _ seed).bind fun secrets => ?_
@@ -103,7 +103,7 @@ theorem queryCount_realTreeNode (parameter : PublicParameter) (seed : MasterSeed
         (leanXmss.HashSig.chainLength - 1) (by decide) (secrets chain)).bind fun endpoints => ?_
       exact queryCount_realHash _ _ _
   | succ level ih =>
-      rw [leanXmss.Xmss.KeyGenerationAndSigning.treeNode_eq_succ]
+      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_succ]
       have hcount : nodeQueries (level + 1) = nodeQueries level + (nodeQueries level + 1) := by
         simp only [nodeQueries, pow_succ]
         have : 1 ≤ 2 ^ level := Nat.one_le_two_pow
@@ -113,17 +113,17 @@ theorem queryCount_realTreeNode (parameter : PublicParameter) (seed : MasterSeed
 
 theorem queryCount_realKeygen (seed : MasterSeed) :
     QueryCount (realKeygen seed) (keygenQueries - 1) := by
-  unfold realKeygen leanXmss.Xmss.Verification.thWithHash
-  rw [bind_assoc, show keygenQueries - 1 = 1 + (0 + (nodeQueries leanXmss.Xmss.logLifetime + 0)) by decide]
+  unfold realKeygen leanXmss.Generic.Verification.thWithHash
+  rw [bind_assoc, show keygenQueries - 1 = 1 + (0 + (nodeQueries leanXmss.Generic.logLifetime + 0)) by decide]
   refine (queryCount_oracleHash _).bind fun output => (QueryCount.pure _).bind fun parameter => ?_
   exact (queryCount_realTreeNode _ _ _ _).bind fun _ => .pure _
 
 /-! ## Erasing the derivations -/
 
 theorem otsSecrets_resolves (seed : MasterSeed) (d : Derivations) (index : LeafIndex) :
-    Resolves (progCache seed d) (leanXmss.Xmss.KeyGenerationAndSigning.otsSecretsWithHash d.parameter index seed :
-      OracleComp leanXmss.Xmss.HashSpec (leanXmss.Xmss.ChainIndex → leanXmss.HashSig.Digest)) (d.secret index) := by
-  unfold leanXmss.Xmss.KeyGenerationAndSigning.otsSecretsWithHash
+    Resolves (progCache seed d) (leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash d.parameter index seed :
+      OracleComp leanXmss.Generic.HashSpec (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) (d.secret index) := by
+  unfold leanXmss.Generic.KeyGenerationAndSigning.otsSecretsWithHash
   rw [sequenceFin_eq]
   refine Resolves.sequenceFin (v := fun chain => truncateHash (d.ots (index, chain))) fun chain => ?_
   have h := progCache_ots seed d (index, chain)
@@ -132,27 +132,27 @@ theorem otsSecrets_resolves (seed : MasterSeed) (d : Derivations) (index : LeafI
   exact .query _ _ h _ _ (.pure _)
 
 theorem leafKey_eq (j : Nat) :
-    (⟨j % leanXmss.Xmss.lifetime, Nat.mod_lt _ (by decide)⟩ : leanXmss.Xmss.LeafIndex) = Concrete.merkleNodeOfNat j :=
+    (⟨j % leanXmss.Generic.lifetime, Nat.mod_lt _ (by decide)⟩ : leanXmss.Generic.LeafIndex) = Concrete.merkleNodeOfNat j :=
   rfl
 
 /-- A real node is the model's with its derivations erased. -/
 theorem erases_treeNode (seed : MasterSeed) (d : Derivations) (level : Nat) (hlevel : level ≤ 32)
     (j : Nat) (hj : j < 2 ^ (32 - level)) :
-    Erases (progCache seed d) (leanXmss.Xmss.KeyGenerationAndSigning.treeNodeWithHash d.parameter seed level j :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest)
+    Erases (progCache seed d) (leanXmss.Generic.KeyGenerationAndSigning.treeNodeWithHash d.parameter seed level j :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest)
       (Concrete.treeNode d.parameter d.secret level (Concrete.merkleNodeOfNat j)) := by
   induction level generalizing j with
   | zero =>
-      rw [leanXmss.Xmss.KeyGenerationAndSigning.treeNode_eq_zero, Concrete.treeNode_zero_eq,
+      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_zero, Concrete.treeNode_zero_eq,
           leafKey_eq j]
-      unfold leanXmss.Xmss.KeyGenerationAndSigning.oneTimePublicKeyWithHash Concrete.leafAt
+      unfold leanXmss.Generic.KeyGenerationAndSigning.oneTimePublicKeyWithHash Concrete.leafAt
           Concrete.oneTimePublicKey
       rw [bind_assoc]
       apply (erases_pure_of_resolves (otsSecrets_resolves seed d _)).bind_known
       simp only [sequenceFin_eq, chainWalk_eq, leafHash_eq]
       exact .refl _ _
   | succ level ih =>
-      rw [leanXmss.Xmss.KeyGenerationAndSigning.treeNode_eq_succ, Concrete.treeNode_succ_eq]
+      rw [leanXmss.Generic.KeyGenerationAndSigning.treeNode_eq_succ, Concrete.treeNode_succ_eq]
       simp only [dite_eq_left (show level < treeHeight by simp only [treeHeight]; omega)]
       have hj2 : 2 * j + 1 < 2 ^ (32 - level) := by
         rw [show 32 - level = 32 - (level + 1) + 1 by omega, pow_succ]
@@ -188,16 +188,16 @@ variable {seed : MasterSeed} {d : Derivations}
 
 theorem realNode (h : Prepared seed d result cache) (level : Nat) (hlevel : level ≤ 32) (j : Nat)
     (hj : j < 2 ^ (32 - level)) :
-    Resolves cache (leanXmss.Xmss.KeyGenerationAndSigning.treeNodeWithHash d.parameter seed level j :
-        OracleComp leanXmss.Xmss.HashSpec leanXmss.HashSig.Digest)
+    Resolves cache (leanXmss.Generic.KeyGenerationAndSigning.treeNodeWithHash d.parameter seed level j :
+        OracleComp leanXmss.Generic.HashSpec leanXmss.HashSig.Digest)
       ((modelSecretKey d result).treeValue ⟨level, by simp [treeHeight]; omega⟩ (Concrete.merkleNodeOfNat j)) :=
   (erases_treeNode seed d level hlevel j hj).resolves h.prog_le (h.tree level hlevel j hj)
 
 /-- The real key generation from `S` resolves to the model's public key. -/
 theorem realKeygen (h : Prepared seed d result cache) :
     Resolves cache (Bridge.realKeygen seed)
-      ((⟨result.1, d.parameter⟩ : leanXmss.HashSig.PublicKey), (⟨seed, d.parameter⟩ : leanXmss.Xmss.SchemeSeedKey)) := by
-  unfold Bridge.realKeygen leanXmss.Xmss.Verification.thWithHash
+      ((⟨result.1, d.parameter⟩ : leanXmss.HashSig.PublicKey), (⟨seed, d.parameter⟩ : leanXmss.Generic.SchemeSeedKey)) := by
+  unfold Bridge.realKeygen leanXmss.Generic.Verification.thWithHash
   rw [bind_assoc]
   have hparam : cache (paramInput seed) = some d.param := h.prog_le (progCache_param seed d)
   change Resolves cache (liftM (HashSpec.query (paramInput seed)) >>= _) _

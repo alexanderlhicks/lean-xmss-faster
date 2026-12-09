@@ -8,7 +8,7 @@ public import Proof.Transfer.WithHash
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -269,6 +269,6 @@ noncomputable abbrev schemeWithHashFromSeed :
 
 end RandomPermutationModel
 
-end leanXmss.Xmss
+end leanXmss.Generic
 
 end

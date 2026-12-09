@@ -16,7 +16,7 @@ the step-by-step equations of the chains, the path fold and the tree.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -100,4 +100,4 @@ end KeyGenerationAndSigning
 
 end
 
-end leanXmss.Xmss
+end leanXmss.Generic

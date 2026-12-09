@@ -15,7 +15,7 @@ and may not reuse one: the scheme is stateful.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -28,7 +28,7 @@ structure Adversary where
   main : PublicKey → OracleComp (OracleWorld + SigningOracleSpec) Forgery
 
 /-- Record each signing request and its answer. -/
-def signingOracle (sk : leanXmss.Xmss.SchemeSeedKey) :
+def signingOracle (sk : leanXmss.Generic.SchemeSeedKey) :
     QueryImpl SigningOracleSpec (WriterT (QueryLog SigningOracleSpec) (OracleComp OracleWorld)) :=
   QueryImpl.withLogging fun request =>
     liftM (KeyGenerationAndSigning.signWithHash sk request.leafIndex request.message : OracleComp
@@ -77,4 +77,4 @@ end Security
 
 end
 
-end leanXmss.Xmss
+end leanXmss.Generic

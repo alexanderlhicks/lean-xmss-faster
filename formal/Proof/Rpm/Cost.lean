@@ -20,14 +20,14 @@ are `Proof/Costs/`'s.
 open OracleComp OracleSpec
 open leanXmss.HashSig leanXmss.HashSig.OverPermutation
 
-namespace leanXmss.Xmss.Cost
+namespace leanXmss.Generic.Cost
 
 open leanXmss.Model leanXmss.Transfer
 
 -- Elaborating a combinator's bound at a literal size otherwise unfolds the combinator.
 attribute [local irreducible] sequenceFin walkChain foldPath buildTree
 
-open leanXmss.Xmss
+open leanXmss.Generic
 
 /-- The permutation calls of a tweakable hash, at most: `⌊(48 + 2304) / 136⌋ + 1`. -/
 def thCost : ℕ := 18
@@ -67,7 +67,7 @@ theorem schemeSeedOf_cost (s : MasterSeed) :
 
 namespace Verification
 
-open leanXmss.Xmss.Verification
+open leanXmss.Generic.Verification
 
 theorem chainWalk_cost (parameter : PublicParameter) (key : LeafIndex) (chainIndex : ChainIndex)
     (start steps : ℕ) (v : Digest) :
@@ -137,7 +137,7 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-open leanXmss.Xmss.Verification leanXmss.Xmss.KeyGenerationAndSigning
+open leanXmss.Generic.Verification leanXmss.Generic.KeyGenerationAndSigning
 
 /-- The calls of a one-time key's secrets. -/
 def otsSecretsCost : ℕ := chainCount * thCost
@@ -250,7 +250,7 @@ end KeyGenerationAndSigning
 
 open KeyGenerationAndSigning Verification
 
-/-- The proofs' key generation (`leanXmss.Xmss.RandomPermutationModel.sufCmaScheme`). -/
+/-- The proofs' key generation (`leanXmss.Generic.RandomPermutationModel.sufCmaScheme`). -/
 theorem sufCmaScheme_generateKeys_cost (seed : MasterSeed) :
     QueryCostAtMost (RandomPermutationModel.sufCmaScheme.generateKeys seed) permutationCallCost
       keygenCost :=
@@ -268,4 +268,4 @@ theorem sufCmaScheme_verify_cost (publicKey : PublicKey) (forgery : Forgery) :
       permutationCallCost verifyCost :=
   verify_cost _ _ _
 
-end leanXmss.Xmss.Cost
+end leanXmss.Generic.Cost

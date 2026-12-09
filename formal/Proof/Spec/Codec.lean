@@ -19,7 +19,7 @@ open OracleComp OracleSpec
 
 namespace leanXmss.Spec
 
-open Model HashSig HashSig.OverPermutation Xmss Xmss.Verification Xmss.KeyGenerationAndSigning
+open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 /-! ## Encoders and decoders -/
 
@@ -45,12 +45,12 @@ def encMessage (m : Message) : Bytes := le 32 m.toNat
 def decIndex (e : Fin (2 ^ H)) : LeafIndex := ⟨e.val, e.isLt⟩
 
 /-- A signature as its 1,894 bytes: the leaf index, the randomizer, the chain values, the path. -/
-def encSignature (s : Xmss.Signature) : Bytes :=
+def encSignature (s : Generic.Signature) : Bytes :=
   le 4 s.leafIndex.val ++ encDigest s.randomizer ++ (List.ofFn s.chainValues).flatMap encDigest ++
     (List.ofFn s.authenticationPath).flatMap encDigest
 
 /-- Bytes as a signature: the inverse of `encSignature` on the 1,894-byte strings. -/
-def decSignature (b : Bytes) : Xmss.Signature where
+def decSignature (b : Bytes) : Generic.Signature where
   leafIndex := ⟨ofLe (b.take 4) % 2 ^ 32, Nat.mod_lt _ (by decide)⟩
   randomizer := decDigest ((b.drop 4).take N)
   chainValues i := decDigest ((chunks ((b.drop (4 + N)).take (V * N)) N).getD i.val [])
@@ -115,8 +115,8 @@ theorem le_keccakHash (σ : Equiv.Perm KeccakState) (input : HashInput) :
 theorem runFixed_th_enc (σ : Equiv.Perm KeccakState) (P : PublicParameter) (fields : TweakFields)
     (payload : HashInput) :
     runFixed σ (th (encDigest P) (addressBytes fields) payload) =
-      encDigest (Xmss.th (m := Id) (idπ σ) P fields payload) := by
-  simp only [th, runFixed_map, Xmss.th, thInput, hasherInput, id_bind, id_pure, pad_encDigest]
+      encDigest (Generic.th (m := Id) (idπ σ) P fields payload) := by
+  simp only [th, runFixed_map, Generic.th, thInput, hasherInput, id_bind, id_pure, pad_encDigest]
   rw [← le_keccakHash, take_le (by decide : N ≤ 32)]
   simp only [encDigest, truncateHash, BitVec.extractLsb'_toNat, Nat.shiftRight_zero]
   rw [show (2 : ℕ) ^ digestBits = 256 ^ N by decide, le_mod]

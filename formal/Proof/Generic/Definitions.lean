@@ -6,7 +6,7 @@ public import Proof.Generic.HashSignatures
 # leanXMSS, the proofs' form
 
 The leanXMSS scheme (key generation, signing, verification, hashing with Keccak-256 over a
-permutation `π`) with structured keys and signatures (namespace `leanXmss.Xmss`), on the types and
+permutation `π`) with structured keys and signatures (namespace `leanXmss.Generic`), on the types and
 combinators of `Proof/Generic/HashSignatures.lean`, and the internal SUF-CMA game of
 `Proof/Transfer/SufCma.lean` instantiated with it (`RandomPermutationModel.sufCmaScheme`). Over a
 fixed permutation it computes what `Scheme/Spec.lean` computes, byte for byte: the same hash inputs
@@ -40,7 +40,7 @@ one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
   such that `Th(P, A_msg(e), M || pad(R0 + c))` is a codeword, `R0 + c` modulo `2^144`.
 -/
 
-namespace leanXmss.Xmss
+namespace leanXmss.Generic
 
 open leanXmss.HashSig
 
@@ -376,6 +376,6 @@ noncomputable def sufCmaScheme :
 
 end RandomPermutationModel
 
-end leanXmss.Xmss
+end leanXmss.Generic
 
 end
