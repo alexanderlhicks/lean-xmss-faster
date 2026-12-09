@@ -1,8 +1,8 @@
 """leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its search
-after 2^32 attempts). `keygen_range` (a key over a range of leaf indices, the subtrees outside it replaced by
-surrogate nodes) is the reference signer's pruned key (leanVM's crates/lean_xmss), outside the specification:
-the specification's key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs and
+after 2^32 attempts). `keygen_range` makes a pruned key, over a range of leaf indices, the subtrees outside it
+replaced by surrogate nodes; it is outside the specification, whose key, over every leaf index, hashes 2^32
+one-time keys. `python3 evm/xmss.py` signs and
 verifies one message with a key over 2^10 leaf indices, in a few minutes."""
 
 N = 18                  # bytes of a hash value, of the public parameter and of the randomizer
@@ -10,7 +10,7 @@ PAD = 32                # an 18-byte value in a hash input is zero-padded to 32 
 V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
 H = 32                  # the height of the tree: 2^32 one-time keys
 CACHED = 10             # the secret key keeps the levels of the tree from 10 up; the signer rebuilds the rest
-MSG_LEN = 32            # bytes of a message
+MSG_LEN = 36            # bytes of a message
 SIG = 4 + N + V * N + H * N     # leaf index, randomizer, chain values, path: 1,894 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"

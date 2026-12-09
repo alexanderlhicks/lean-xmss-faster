@@ -42,7 +42,7 @@ def H : ℕ := 32
 below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
-def MSG_LEN : ℕ := 32
+def MSG_LEN : ℕ := 36
 /-- The bytes of a signature: the leaf index, the randomizer, the chain values and the path, 1,894. -/
 def SIG : ℕ := 4 + N + V * N + H * N
 /-- The signer's search stops after this many randomizers. -/

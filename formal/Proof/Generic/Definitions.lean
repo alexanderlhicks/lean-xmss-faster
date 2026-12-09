@@ -203,7 +203,7 @@ def leafHash (parameter : PublicParameter) (key : LeafIndex) (endpoints : ChainI
 def messageDigest (parameter : PublicParameter) (key : LeafIndex) (message : Message)
     (randomizer : Randomizer) : m Digest :=
   tweakableHash π parameter (.message key)
-    (littleEndianBytes 32 message ++ padDigest randomizer)
+    (littleEndianBytes 36 message ++ padDigest randomizer)
 
 /-- `Ots.leaf`: the leaf a claimed one-time signature recovers, or nothing if its
 digest is not a codeword. -/
@@ -282,7 +282,7 @@ def otsSign (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
     (message : Message) : m (Option (Randomizer × (ChainIndex → Digest))) := do
   -- `R0`, the randomizer base (type `7`)
   let randomizerBase ← th π parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message)
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
   otsSignFrom π parameter key seed message randomizerBase randomizerAttemptLimit 0
 
 /-- Node `nodeIndex` at level `level` of the tree, from the one-time keys below it: node `j` of

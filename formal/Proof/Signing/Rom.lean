@@ -12,7 +12,7 @@ The scheme with Keccak-256 a query of the hash oracle (`khH`): over `π` it is t
 (`simulate_keygen`, `simulate_signTries`, `simulate_verify`). With the lazily sampled random oracle
 (`roRun`):
 
-* key generation and the randomizer `R0` hash no digest input, an input of 112 bytes whose byte 39
+* key generation and the randomizer `R0` hash no digest input, an input of 116 bytes whose byte 39
   (the address type) is `MESSAGE` (`IsDigestInput`): their inputs have other lengths or other
   address types (`allQ_keygenWith`, `allQ_th`);
 * so when the search starts, none of its inputs is cached: they are digest inputs, distinct for
@@ -112,8 +112,8 @@ end RoRun
 
 /-! ### Digest inputs -/
 
-/-- A digest input: 112 bytes, of address type `MESSAGE`. -/
-def IsDigestInput (x : Bytes) : Prop := x.length = 112 ∧ x[39]? = some 12
+/-- A digest input: 116 bytes, of address type `MESSAGE`. -/
+def IsDigestInput (x : Bytes) : Prop := x.length = 116 ∧ x[39]? = some 12
 
 /-- A cache without a digest input. -/
 def KeysIn (c : Cache) : Prop := ∀ x, c x ≠ none → ¬ IsDigestInput x

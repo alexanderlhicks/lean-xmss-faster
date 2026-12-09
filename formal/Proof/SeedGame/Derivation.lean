@@ -59,7 +59,7 @@ theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (pos : Ots
 theorem rndInput_eq (parameter : PublicParameter) (seed : MasterSeed) (request : SignRequest) :
     rndInput parameter seed request =
       paddedBytes parameter ++ fieldBytes (tweakFields 7 0 0 request.leafIndex.val) ++
-        (bytesLE 32 seed ++ bytesLE 32 request.message) := by
+        (bytesLE 32 seed ++ bytesLE 36 request.message) := by
   simp only [rndInput, leanXmss.Generic.randomizerHashInput, List.append_assoc]
   rfl
 
@@ -142,7 +142,7 @@ theorem rndInput_injective (parameter : PublicParameter) (seed : MasterSeed) :
   rw [rndInput_eq, rndInput_eq] at h
   obtain ⟨-, hf, hpayload⟩ := prefix_inj h
   have hlo := lo_of_fields hf (leaf_lt left.leafIndex) (leaf_lt right.leafIndex)
-  have hm := bytesLE_injective 32 (List.append_inj hpayload (by simp)).2
+  have hm := bytesLE_injective 36 (List.append_inj hpayload (by simp)).2
   cases left
   cases right
   simp only [SignRequest.mk.injEq]

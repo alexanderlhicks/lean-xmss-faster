@@ -111,7 +111,7 @@ theorem runFixed_randomizerBase (P : PublicParameter) (s : MasterSeed) (key : Le
     (msg : Message) :
     ofLe (runFixed σ (th (encDigest P) (adrs RANDOMIZER 0 key.val) (le 32 s.toNat ++ encMessage msg))) =
       (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
-        (littleEndianBytes 32 s ++ littleEndianBytes 32 msg)).toNat := by
+        (littleEndianBytes 32 s ++ littleEndianBytes 36 msg)).toNat := by
   rw [adrs_eq RANDOMIZER 0 0 key.val (by decide) (by decide), ← le32_eq, encMessage_eq,
     runFixed_th_enc, encDigest, ofLe_le, Nat.mod_eq_of_lt]
   · rfl
@@ -121,7 +121,7 @@ theorem runFixed_randomizerBase (P : PublicParameter) (s : MasterSeed) (key : Le
 theorem otsSign_id (P : PublicParameter) (key : LeafIndex) (s : MasterSeed) (msg : Message) :
     otsSign (m := Id) (idπ σ) P key s msg =
       (firstCodeword σ P key msg (Generic.th (m := Id) (idπ σ) P (tweakFields 7 0 0 key)
-        (littleEndianBytes 32 s ++ littleEndianBytes 32 msg)) randomizerAttemptLimit 0).map fun rd ↦
+        (littleEndianBytes 32 s ++ littleEndianBytes 36 msg)) randomizerAttemptLimit 0).map fun rd ↦
           (rd.1, openChains σ P key s (digestDigits rd.2)) := by
   simp only [otsSign, id_bind]
   exact otsSignFrom_id σ _ _ _ _ _ _ _

@@ -29,7 +29,7 @@ ADRS = 16         # bytes of an address
 H = 32            # the height of the tree: 2^H one-time keys, one per leaf index
 CACHED = 10       # the key keeps the levels of the tree from CACHED up; a signature rebuilds those below
 CHAINS, CHAIN_LENGTH, TARGET_SUM = 72, 4, 147   # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
-MESSAGE = 32      # bytes of a message
+MESSAGE = 36      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed and of the tag hashed before it ("leanXMSS")
 # the digits are the first 144 bits of the digest, all of its N bytes
@@ -127,9 +127,9 @@ VERIFY_CALLS = 1 + VERIFY_STEPS + 1 + H                        # 103 hash calls
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes32 root, bytes32 P, bytes32 m, bytes sig): selector, root, P, m, offset, length; then the signature,
-# padded to 32 bytes
-CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32
+# verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig): selector, root, P, the message as two words,
+# offset, length; then the signature, padded to 32 bytes
+CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
 CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
 
 

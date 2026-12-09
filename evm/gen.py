@@ -6,27 +6,29 @@
 
 The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 18 bytes, zero-padded to 32 in
 every hash input; one tree of height 32 over WOTS+C one-time keys of 72 chains of length 4 whose digits sum to 147;
-messages of 32 bytes, signatures of 1,894 bytes. Every key and signature here is made and checked by xmss.py, run
+messages of 36 bytes, signatures of 1,894 bytes. Every key and signature here is made and checked by xmss.py, run
 with pycryptodome's Keccak-256 in place of its pure-Python sponge. The keys are pruned (xmss.keygen_range: the
 reference signer's key over a range of leaf indices, the subtrees outside replaced by surrogate nodes): a verifier
 does not depend on the range, and the specification's key, over every leaf index, hashes 2^32 one-time keys.
 
-src/LeanXmss.sol is the verifier, `verify(bytes32 root, bytes32 P, bytes32 m, bytes sig)`, in inline assembly, the
-parameters as literals and the loops unrolled (`verifier_source` explains its memory and its code). The public key
-root || P is two words, each value at the start of its word, whose 14 low bytes must be zero; the message is one
-word: a key and a message have one encoding. The signature must be where the ABI encoder puts it, the offset word
-0x80 (it starts at byte 0xa4 of the calldata). A bad signature, one of another length included, gives false; bad
-calldata (low bytes of the key that are not zero, another offset, an encoding the ABI decoder refuses) reverts.
+src/LeanXmss.sol is the verifier, `verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig)`, in inline
+assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its code). The
+public key root || P is two words, each value at the start of its word, whose 14 low bytes must be zero; the message
+is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of its word, whose 28 low bytes must be
+zero: a key and a message have one encoding. The signature must be where the ABI encoder puts it, the offset word
+0xa0 (it starts at byte 0xc4 of the calldata). A bad signature, one of another length included, gives false; bad
+calldata (low bytes of the key or of m1 that are not zero, another offset, an encoding the ABI decoder refuses)
+reverts.
 
-    calldata: selector (4) | root (32) | P (32) | m (32) | 0x80 (32) | 1,894 (32) | signature, zero-padded (1,920)
+    calldata: selector (4) | root (32) | P (32) | m0 (32) | m1 (32) | 0xa0 (32) | 1,894 (32) | signature, zero-padded (1,920)
     signature: leaf index e (4, little-endian) | R (18) | 72 chain values (18 each) | 32 siblings (18 each, bottom first)
 
 test/LeanXmss.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each (one key over
 the leaf indices 0 to 1023, the other over the last 1,024, below 2^32), logs the gas of one verification, and checks
 that tampered calls are rejected: a bit of every byte of the signature, every bit of its leaf index, every bit of
-the key and of the message (a bit of the low bytes of the key reverts), other lengths, another offset, a call cut
-short; signatures whose digest has digits of sum one below and one above the target, which only the sum check
-rejects; and the valid signature against a key whose root differs in one bit, a bit in each of its bytes (a
+the key and of the message (a bit of the low bytes of the key or of m1 reverts), other lengths, another offset, a
+call cut short; signatures whose digest has digits of sum one below and one above the target, which only the sum
+check rejects; and the valid signature against a key whose root differs in one bit, a bit in each of its bytes (a
 signature does not depend on the root: only the comparison with the root rejects it). It also checks the
 verifier's sum of the digits against a plain sum, on edge patterns.
 
@@ -71,9 +73,10 @@ assert (N, V, W, T, H, xmss.MSG_LEN, SIG) == (scheme.N, scheme.CHAINS, scheme.CH
                                                scheme.H, scheme.MESSAGE, scheme.SIZE)
 DB = W.bit_length() - 1             # bits of a digit
 PER = 8 // DB                       # digits per byte
-assert W == 1 << DB and V * DB == 8 * N and PAD == 32 and xmss.MSG_LEN == 32
+assert W == 1 << DB and V * DB == 8 * N and PAD == 32 and 32 < xmss.MSG_LEN <= 64
+TAIL = xmss.MSG_LEN - 32           # 4: the bytes of the message in m1
 
-SIG_AT = scheme.CALLDATA_HEAD       # 0xa4: the signature in the calldata, where the ABI encoder puts it
+SIG_AT = scheme.CALLDATA_HEAD       # 0xc4: the signature in the calldata, where the ABI encoder puts it
 MASK = ((1 << 8 * N) - 1) << (256 - 8 * N)          # the 18 bytes of a value at the start of its word
 
 
@@ -160,8 +163,9 @@ def verifier_source():
 
     Memory: every hash input is pad(P) | ADRS | payload, so P (the word of the calldata, its low bytes zero) stays
     at 0x00, the 16-byte address at 0x20 and the payload from 0x30, in words: a chain step hashes P, its address,
-    the value at 0x30 and the chain index at 0x50 (16 bytes, the index in the first), 0x60 bytes; a node or the
-    digest two words, at 0x30 and 0x50, 0x70 bytes; a one-time key its 72 chain ends, at 0x30 + 32 i, 0x930 bytes.
+    the value at 0x30 and the chain index at 0x50 (16 bytes, the index in the first), 0x60 bytes; a node two words,
+    at 0x30 and 0x50, 0x70 bytes; a one-time key its 72 chain ends, at 0x30 + 32 i, 0x930 bytes; the digest the
+    36-byte message, m0 at 0x30 and m1 at 0x50, and R after it, at 0x54, 0x74 bytes.
 
     A value of 18 bytes is padded with 14 zero bytes. A hash is masked to its 18 bytes and stored as a word; a value
     of the calldata (R, a chain value, a sibling) is copied, 18 bytes, to a place whose padding is already zero:
@@ -172,7 +176,10 @@ def verifier_source():
     level of a node, or 0) at bits 200 to 223, the type plus 32 times the step at bits 192 to 199. `le`, le4(e) at
     the top of a word, is the first word of the signature masked to its 4 bytes.
 
-    The digest: P, the address (MESSAGE, e), m at 0x30, R at 0x50. Its digits are the first 144 bits of the
+    The digest: P, the address (MESSAGE, e), m0 at 0x30, m1 at 0x50, R at 0x54. The padding of R is the 28 low
+    bytes of m1 after it, zero, and 4 bytes not written before. (R at 0x54 to 0x65 is left after the digest; a chain
+    step reads up to 0x5f, which `mstore(0x40, 0)` clears, and the end of chain 1, a masked word at 0x50, writes
+    over the rest before the one-time key and the path read it.) Its digits are the first 144 bits of the
     Keccak-256 output, 4 per byte, little-endian in the byte; their sum is taken in lanes over the whole code
     (`digit_sum`), which the test checks against a plain sum.
 
@@ -194,14 +201,17 @@ def verifier_source():
     one-time key, which are no longer needed, so that `mload(TABLES + 64 r + k)` reads it, its low bytes zero: the 3
     bytes after each word, which k up to 3 reads, are padding of an end, zero.
 
-    The 14 low bytes of root and P must be zero, else the call reverts: the computed root, masked, is compared
-    with the whole word root, and P is hashed as it is, its low bytes as its padding."""
+    The 14 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: the computed
+    root, masked, is compared with the whole word root, P is hashed as it is, its low bytes as its padding, and m1
+    as it is, its low bytes as the padding of R."""
     MSG, CHAIN, LEAF, NODE = xmss.MESSAGE, xmss.CHAIN, xmss.LEAF, xmss.NODE
-    VALUE, SECOND, STEP, PAIR = 0x30, 0x50, 0x60, 0x70      # the payload's words; the bytes of a step, of a node or digest
+    VALUE, SECOND, STEP, PAIR = 0x30, 0x50, 0x60, 0x70      # the payload's words; the bytes of a step, of a node
+    RAND, DIGEST = SECOND + TAIL, SECOND + TAIL + PAD       # R in the digest's input; the bytes of the digest
     END = lambda i: VALUE + 32 * i                          # the end of chain i in the one-time key's input
     LEAF_LEN = END(V)
     TABLES = END(2) + N                                     # le4(e >> r) at TABLES + 64 r, r < 8
     assert END(2) >= PAIR and LEAF_LEN == PAD + 16 + PAD * V and W == 4 and PER == 4
+    assert DIGEST == PAD + 16 + xmss.MSG_LEN + PAD and RAND + N <= PAIR    # R in the word at 0x50, its padding after
     for r in range(8):                                      # the 3 bytes after each table are padding of an end
         assert all(N <= (TABLES + 64 * r + 32 + t - VALUE) % 32 for t in range(3)) and TABLES + 64 * r + 35 <= LEAF_LEN
     assert max(CHAIN + 32 * (W - 2), LEAF, NODE, MSG) < 256 and H == 32 and V <= 256
@@ -279,25 +289,27 @@ def verifier_source():
 // Generated by evm/gen.py. leanXMSS: {scheme.BITS} bits (hash values of {N} bytes), a tree of height {H}; WOTS+C {V} chains of length {W}, target sum {T}.
 pragma solidity ^0.8.24;
 
-/// Verifies a {SIG}-byte signature of the 32-byte message `m`. `root` and `P` are the halves of the public key,
-/// {N} bytes each, at the start of their words: the {32 - N} bytes after them must be zero, or the call reverts. The
-/// signature must be at the place the ABI encoder gives it, the offset word 0x80, or the call reverts.
+/// Verifies a {SIG}-byte signature of the {xmss.MSG_LEN}-byte message m0 || m1[0:{TAIL}]. `root` and `P` are the halves of
+/// the public key, {N} bytes each, at the start of their words: the {32 - N} bytes after them must be zero, or the
+/// call reverts; so must the {32 - TAIL} bytes of `m1` after the message. The signature must be at the place the ABI
+/// encoder gives it, the offset word {SIG_AT - 4 - 32:#x}, or the call reverts.
 contract LeanXmss {{
-    function verify(bytes32 root, bytes32 P, bytes32 m, bytes calldata sig) external pure returns (bool) {{
+    function verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool) {{
         assembly {{
             // Memory: P at 0x00, the address at 0x20, the payload from 0x30 in words of 32 bytes (see evm/gen.py).
             // The block uses memory from 0 without allocating, free-memory pointer included, and always ends in
             // `return`: not to be inlined.
-            if or(shl({8 * N}, root), shl({8 * N}, P)) {{ revert(0, 0) }}
+            if or(or(shl({8 * N}, root), shl({8 * N}, P)), shl({8 * TAIL}, m1)) {{ revert(0, 0) }}
             if iszero(eq(sig.offset, {SIG_AT:#x})) {{ revert(0, 0) }}
             if iszero(eq(sig.length, {SIG})) {fail}
             let le := and(calldataload({SIG_AT:#x}), {0xffffffff << 224:#x})
-            // the digest: P | ADRS(MESSAGE, e) | m | R
+            // the digest: P | ADRS(MESSAGE, e) | m0 | m1[0:{TAIL}] | R
             mstore(0x00, P)
             mstore(0x20, {address(MSG)})
-            mstore({VALUE:#x}, m)
-            calldatacopy({SECOND:#x}, {at_r:#x}, {N})
-            let d := keccak256(0, {PAIR:#x})
+            mstore({VALUE:#x}, m0)
+            mstore({SECOND:#x}, m1)
+            calldatacopy({RAND:#x}, {at_r:#x}, {N})
+            let d := keccak256(0, {DIGEST:#x})
             {{
                 {fold}
                 if iszero(eq({total}, {T})) {fail}
@@ -342,11 +354,11 @@ RUN = """    function run(bytes memory cd) internal view returns (bool ok, uint2
 
 def test_source(vectors, rejected):
     """The test of the verifier. `vectors` (accepted) and `rejected`: (label, pk, m, signature), pk being root || P
-    and m 32 bytes."""
+    and m 36 bytes."""
     at_len = SIG_AT - 32                        # the length word of the signature in the calldata
 
-    def words(pk, m):                           # root, P, m: each at the start of its word
-        return ", ".join("0x" + x.ljust(32, bytes(1)).hex() for x in (pk[:N], pk[N:], m))
+    def words(pk, m):                           # root, P, m0, m1: each at the start of its word
+        return ", ".join("0x" + x.ljust(32, bytes(1)).hex() for x in (pk[:N], pk[N:], m[:32], m[32:]))
     cases = ""
     for label, pk, m, sig in vectors:
         cases += f"""
@@ -402,13 +414,13 @@ contract LeanXmssTest {{
     /// else it returns false.
     function flipped(bytes memory cd, uint256 at, uint256 bit, bool revert_) internal view {{
         cd[at] ^= bytes1(uint8(1 << bit));
-        if (revert_) reverts(cd, "a call with a low byte of the key set does not revert");
+        if (revert_) reverts(cd, "a call with a low byte of the key or of m1 set does not revert");
         else refused(cd, "a tampered call is accepted");
         cd[at] ^= bytes1(uint8(1 << bit));
     }}
 
-    function check(string memory label, bytes32 root, bytes32 P, bytes32 m, bytes memory sig) internal {{
-        bytes memory cd = abi.encodeCall(v.verify, (root, P, m, sig));
+    function check(string memory label, bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes memory sig) internal {{
+        bytes memory cd = abi.encodeCall(v.verify, (root, P, m0, m1, sig));
         (bool ok,) = run(cd);                      // warms the account
         require(ok, "a valid signature is rejected");
         uint256 used;
@@ -420,14 +432,18 @@ contract LeanXmssTest {{
         emit log_named_uint(string.concat(label, ": calldata bytes"), cd.length);
         emit log_named_uint(string.concat(label, ": calldata zero bytes"), zeros);
         emit log_named_uint(string.concat(label, ": execution gas (call, warm)"), used);
-        // the calldata: selector, root at 4, P at 36, m at 68, offset at 100, length at {at_len}, the signature at {SIG_AT}
-        // every bit of root, P and m: of the {N} bytes of root and P, and of m, false; of the {32 - N} low bytes of
-        // root and P, a revert
-        for (uint256 i = 0; i < 768; i++) flipped(cd, 4 + i / 8, i % 8, i < 512 && (i / 8) % 32 >= {N});
-        reverts(abi.encodeCall(v.verify, (root | bytes32(uint256(type(uint{8 * (32 - N)}).max)), P, m, sig)),
+        // the calldata: selector, root at 4, P at 36, m0 at 68, m1 at 100, offset at 132, length at {at_len}, the
+        // signature at {SIG_AT}
+        // every bit of root, P, m0 and m1: of the {N} bytes of root and P, of m0 and of the {TAIL} bytes of m1, false;
+        // of the {32 - N} low bytes of root and P and the {32 - TAIL} of m1, a revert
+        for (uint256 i = 0; i < 1024; i++)
+            flipped(cd, 4 + i / 8, i % 8, (i < 512 && (i / 8) % 32 >= {N}) || (i >= 768 && (i / 8) % 32 >= {TAIL}));
+        reverts(abi.encodeCall(v.verify, (root | bytes32(uint256(type(uint{8 * (32 - N)}).max)), P, m0, m1, sig)),
             "a root with its low bytes set does not revert");
-        reverts(abi.encodeCall(v.verify, (root, P | bytes32(uint256(type(uint{8 * (32 - N)}).max)), m, sig)),
+        reverts(abi.encodeCall(v.verify, (root, P | bytes32(uint256(type(uint{8 * (32 - N)}).max)), m0, m1, sig)),
             "a P with its low bytes set does not revert");
+        reverts(abi.encodeCall(v.verify, (root, P, m0, m1 | bytes32(uint256(type(uint{8 * (32 - TAIL)}).max)), sig)),
+            "an m1 with its low bytes set does not revert");
         for (uint256 i = 0; i < sig.length; i++) flipped(cd, {SIG_AT} + i, i % 8, false);     // a bit of every byte
         for (uint256 i = 0; i < 32; i++) flipped(cd, {SIG_AT} + i / 8, i % 8, false);        // every bit of the leaf index
         (ok,) = run(cd);
@@ -457,14 +473,14 @@ contract LeanXmssTest {{
         (ok,) = run(cd);
         require(ok);
         // the signature at another offset, a word after its place: valid ABI, but not the verifier's
-        reverts(abi.encodePacked(v.verify.selector, root, P, m, uint256(0xa0), uint256(0), len, sig),
+        reverts(abi.encodePacked(v.verify.selector, root, P, m0, m1, uint256({SIG_AT - 4:#x}), uint256(0), len, sig),
             "a signature at another offset does not revert");
         // and re-encoded: one byte more, one byte less
-        refused(abi.encodeCall(v.verify, (root, P, m, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
+        refused(abi.encodeCall(v.verify, (root, P, m0, m1, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
         assembly {{
             mstore(sig, sub(mload(sig), 1))
         }}
-        refused(abi.encodeCall(v.verify, (root, P, m, sig)), "a shorter signature is accepted");
+        refused(abi.encodeCall(v.verify, (root, P, m0, m1, sig)), "a shorter signature is accepted");
     }}
 {cases}
     /// The sum of the digits as the verifier takes it (evm/gen.py: digit_sum).
@@ -510,8 +526,8 @@ contract LeanXmssTest {{
 
 
 def message(tag, j):
-    """32 bytes of a hash: message `j` (bytes) of the series `tag`."""
-    return K(tag + j)
+    """Message `j` (bytes) of the series `tag`: the 36 first bytes of two hashes."""
+    return (K(tag + j) + K(tag + j + b"+"))[:xmss.MSG_LEN]
 
 
 # The two keys of the vectors: their seeds, their ranges of leaf indices and the leaf indices they sign at.
@@ -607,17 +623,18 @@ RUN
 
 
 def sample_calls(job):
-    """The calls verify(root, P, m, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
+    """The calls verify(root, P, m0, m1, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
     over first..last, ABI-encoded."""
     seed, first, last, indices = job
     pk, sk = xmss.keygen_range(seed, first, last)
-    selector, out = K(b"verify(bytes32,bytes32,bytes32,bytes)")[:4], b""
+    selector, out = K(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b""
     word = lambda x: x.ljust(32, bytes(1))
     for e in indices:
         m = message(b"gas", e.to_bytes(4, "big"))
         sig = xmss.sign(sk, e, m)
         assert xmss.verify(pk, m, sig)
-        out += (selector + word(pk[:N]) + word(pk[N:]) + m + (4 * 32).to_bytes(32, "big") + len(sig).to_bytes(32, "big")
+        out += (selector + word(pk[:N]) + word(pk[N:]) + m[:32] + word(m[32:]) + (SIG_AT - 36).to_bytes(32, "big")
+                + len(sig).to_bytes(32, "big")
                 + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
     return out
 

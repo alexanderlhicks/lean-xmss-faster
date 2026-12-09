@@ -34,7 +34,8 @@ abbrev MasterSeed := BitVec 256
 abbrev Digest := BitVec digestBits
 /-- The hash `H`'s output, `256` bits, before truncation to a digest. -/
 abbrev HashOutput := BitVec 256
-abbrev Message := BitVec 256
+/-- A message, `288` bits (`36` bytes). -/
+abbrev Message := BitVec 288
 /-- The public parameter `P`, `144` bits, prefixed (padded) to every addressed hash call. -/
 abbrev PublicParameter := BitVec digestBits
 abbrev Randomizer := Digest

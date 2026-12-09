@@ -8,6 +8,7 @@ cd evm && forge test                 # runs them (needs Foundry)
 python3 evm/gen.py --measure         # the gas of the verifier: gas.json
 ```
 
-`verify(bytes32 root, bytes32 P, bytes32 m, bytes sig)`: the public key root ‖ P as two words (each value at the start
-of its word, the 14 bytes after it zero), the 32-byte message as a word, the 1,894-byte signature at the place the ABI
+`verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig)`: the public key root ‖ P as two words (each value
+at the start of its word, the 14 bytes after it zero), the 36-byte message as two words (its bytes 0 to 31 in `m0`,
+its bytes 32 to 35 at the start of `m1`, the 28 bytes after them zero), the 1,894-byte signature at the place the ABI
 encoder gives it. A bad signature gives false; bad calldata reverts. [gas.json](gas.json) records the gas of a warm call.

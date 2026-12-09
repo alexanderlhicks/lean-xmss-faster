@@ -40,7 +40,7 @@ def keygenHashInput (parameter : PublicParameter) (domain : KeygenDomain)
 def randomizerHashInput (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
     (message : Message) : HashInput :=
   thInput parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message)
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 
@@ -57,7 +57,7 @@ abbrev deriveKey (parameter : PublicParameter) (domain : KeygenDomain) (seed : M
 abbrev deriveRandomizer (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed)
     (message : Message) : m Randomizer :=
   Verification.thWithHash parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message)
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
 
 theorem thInput_hashDomainFields (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :

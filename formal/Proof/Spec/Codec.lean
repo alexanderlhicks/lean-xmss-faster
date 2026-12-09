@@ -35,11 +35,11 @@ def encPublicKey (pk : PublicKey) : Bytes := encDigest pk.root ++ encDigest pk.p
 /-- A 32-byte seed as the proofs' seed. -/
 def decSeed (s : Vector UInt8 32) : MasterSeed := ofBytes 32 s.toList
 
-/-- A 32-byte message as the proofs' message. -/
-def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytes 32 m.toList
+/-- A 36-byte message as the proofs' message. -/
+def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytes 36 m.toList
 
-/-- The proofs' message as its 32 bytes. -/
-def encMessage (m : Message) : Bytes := le 32 m.toNat
+/-- The proofs' message as its 36 bytes. -/
+def encMessage (m : Message) : Bytes := le 36 m.toNat
 
 /-- A leaf index as the proofs' leaf index. -/
 def decIndex (e : Fin (2 ^ H)) : LeafIndex := ⟨e.val, e.isLt⟩
@@ -70,8 +70,8 @@ theorem encDigest_decDigest {l : Bytes} (h : l.length = N) : encDigest (decDiges
 
 theorem decDigest_encDigest (d : Digest) : decDigest (encDigest d) = d := ofBytes_le 18 d
 
-theorem encMessage_eq (m : Message) : encMessage m = littleEndianBytes 32 m :=
-  (littleEndianBytes_eq 32 m).symm
+theorem encMessage_eq (m : Message) : encMessage m = littleEndianBytes 36 m :=
+  (littleEndianBytes_eq 36 m).symm
 
 theorem encMessage_decMessage (m : Vector UInt8 MSG_LEN) : encMessage (decMessage m) = m.toList :=
   le_ofBytes (by rw [Vector.length_toList]; rfl)

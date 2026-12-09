@@ -24,7 +24,7 @@ namespace Concrete
 
 abbrev digestBytes (value : Digest) : HashInput := paddedBytes value
 
-abbrev messageBytes (message : Message) : HashInput := bytesLE 32 message
+abbrev messageBytes (message : Message) : HashInput := bytesLE 36 message
 
 abbrev randomnessBytes (randomness : Randomness) : HashInput := paddedBytes randomness
 

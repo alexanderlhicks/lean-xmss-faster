@@ -24,7 +24,7 @@ def digestBits : Nat := 144
 def hashOutputBits : Nat := 256
 /-- The bits of a hash output above its digest, which the scheme never reads. -/
 def residualBits : Nat := 112
-def messageBits : Nat := 256
+def messageBits : Nat := 288
 def publicParameterBits : Nat := 144
 def randomnessBits : Nat := 144
 /-- Encoding attempts per signature, `A_max`. -/
@@ -199,10 +199,10 @@ def hashCacheOfLog (log : QueryLog HashSpec) : QueryCache HashSpec :=
 
 namespace Concrete
 
-/-- `m || pad(rho)`: with `pad(P) || A`, 112 bytes, one block of Keccak-256, so a trial is one Keccak-f
+/-- `m || pad(rho)`: with `pad(P) || A`, 116 bytes, one block of Keccak-256, so a trial is one Keccak-f
 permutation. -/
 def encodingPayload (message : Message) (randomness : Randomness) : HashInput :=
-  bytesLE 32 message ++ paddedBytes randomness
+  bytesLE 36 message ++ paddedBytes randomness
 
 /-- `pad(pk_0) || ... || pad(pk_{v-1})`. -/
 def leafPayload (endpoints : ChainIndex → Digest) : HashInput :=

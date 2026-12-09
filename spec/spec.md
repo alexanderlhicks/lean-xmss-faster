@@ -8,7 +8,7 @@ TBD
 |-------------|-----------------------------------------------------------------------|
 | Public key  | 36 bytes (an 18-byte root, then an 18-byte public parameter)          |
 | Private key | 32 bytes (a random seed), plus a cache of the tree                    |
-| Message     | 32 bytes (all messages have this length)                              |
+| Message     | 36 bytes (all messages have this length)                              |
 | Signature   | 1,894 bytes (leaf index, randomizer, 72 chain values, 32 path nodes)  |
 
 ## Functions

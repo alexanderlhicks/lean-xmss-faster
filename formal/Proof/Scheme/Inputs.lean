@@ -205,7 +205,7 @@ theorem digestBytes_injective : Function.Injective digestBytes :=
   paddedBytes_injective
 
 theorem messageBytes_injective : Function.Injective messageBytes :=
-  bytesLE_injective 32
+  bytesLE_injective 36
 
 theorem randomnessBytes_injective : Function.Injective randomnessBytes :=
   paddedBytes_injective
@@ -239,7 +239,7 @@ theorem encodingPayload_injective :
       messageBytes leftMessage ++ randomnessBytes leftRandomness =
         messageBytes rightMessage ++ randomnessBytes rightRandomness := heq
   obtain ⟨hmessage, hrandomness⟩ := List.append_inj hpairs
-    ((length_bytesLE 32 leftMessage).trans (length_bytesLE 32 rightMessage).symm)
+    ((length_bytesLE 36 leftMessage).trans (length_bytesLE 36 rightMessage).symm)
   exact Prod.ext (messageBytes_injective hmessage) (randomnessBytes_injective hrandomness)
 
 theorem leafPayload_injective : Function.Injective leafPayload := by

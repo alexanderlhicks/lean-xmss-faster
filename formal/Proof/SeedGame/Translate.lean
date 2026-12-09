@@ -70,7 +70,7 @@ theorem node_input (parameter : PublicParameter) (level : MerkleLevel) (node : M
 theorem message_input (parameter : PublicParameter) (key : LeafIndex) (message : Message)
     (randomness : Randomness) :
     leanXmss.Generic.tweakableHashInput parameter (.message key)
-        (leanXmss.HashSig.littleEndianBytes 32 message ++ leanXmss.HashSig.padDigest randomness) =
+        (leanXmss.HashSig.littleEndianBytes 36 message ++ leanXmss.HashSig.padDigest randomness) =
       tweakableHashInput parameter (.encoding key) (Concrete.encodingPayload message randomness) := by
   simp only [leanXmss.Generic.tweakableHashInput, tweakableHashInput, leanXmss.Generic.tweakBytes, tweakBytes,
     leanXmss.Generic.hashDomainFields, hashDomainFields, domainSuffix, List.append_nil,

@@ -124,9 +124,9 @@ example {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞} (h : AdvantageAtMost s
         (leanXmss.Rpm.advantageAtMost_xmssScheme h) (by rw [Fintype.card_fin]; exact hN) hbound))
     (fun σ pk m s ↦ leanXmss.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack
 
-/-- A hash of 112 bytes (the randomizer's or the message digest's input) makes one call of `π`,
+/-- A hash of 116 bytes (the randomizer's or the message digest's input) makes one call of `π`,
 and one of 2352 bytes (a leaf's input) 18. -/
-example (a b : HashInput) (ha : a.length = 112) (hb : b.length = 2352) :
+example (a b : HashInput) (ha : a.length = 116) (hb : b.length = 2352) :
     QueryCostAtMost (OverPermutation.keccakHash queryPermutation a) permutationCallCost 1 ∧
       QueryCostAtMost (OverPermutation.keccakHash queryPermutation b) permutationCallCost 18 :=
   ⟨keccakHash_cost_le a (k := 0) (by omega), keccakHash_cost_le b (k := 17) (by omega)⟩

@@ -70,7 +70,7 @@ def leafHashWithHash (parameter : PublicParameter) (key : LeafIndex)
 def messageDigestWithHash (parameter : PublicParameter) (key : LeafIndex) (message : Message)
     (randomness : Randomizer) : m Digest :=
   tweakableHashWithHash parameter (.message key)
-    (littleEndianBytes 32 message ++ padDigest randomness)
+    (littleEndianBytes 36 message ++ padDigest randomness)
 
 /-- `Ots.leaf` (`wots_leaf`): the leaf a claimed one-time signature recovers, or nothing if its
 digest is not a codeword. -/
@@ -146,7 +146,7 @@ def otsSignWithHash (parameter : PublicParameter) (key : LeafIndex) (seed : Mast
     (message : Message) : m (Option (Randomizer × (ChainIndex → Digest))) := do
   -- `R0`, the randomizer base (`TWEAK_RANDOMIZER = 7`)
   let base ← thWithHash parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message)
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message)
   otsSignFromWithHash parameter key seed message base randomizerAttemptLimit 0
 
 /-- `S || LE_32(0) || LE_32(2^32 - 1)`: what the public parameter hashes (`public_param`), the

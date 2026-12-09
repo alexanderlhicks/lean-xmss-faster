@@ -6,7 +6,7 @@ import Proof.Generic.Definitions
 
 Every hash of the proofs' scheme (`Proof/Generic/Definitions.lean`), over Keccak-f[1600], on
 `P = 00 01 … 11`, the key's seed `S_0 = 80 81 … 9f`, the leaf index `e = 0x89abcdef` and the
-message `m = a0 a1 … bf`: the seed `S`, the public parameter, a chain's start, a chain step, a leaf,
+message `m = a0 a1 … c3`: the seed `S`, the public parameter, a chain's start, a chain step, a leaf,
 a node, the randomizer `R0` and the message digest, with their inputs `pad(P) ‖ A ‖ payload`.
 The address `A` is `lo (4) ‖ hi (3) ‖ type + 32 step (1) ‖ 0^8`, little-endian, written
 `A(type, hi, lo, step)`; an 18-byte value in an input is zero-padded to 32 bytes. The expected values
@@ -33,8 +33,8 @@ def parameter : PublicParameter := ofBytes _ (ramp 18)
 /-- `S_0`, bytes `80 81 … 9f`. -/
 def keySeed : MasterSeed := ofBytes _ ((ramp 32).map (· + 0x80))
 
-/-- `m`, bytes `a0 a1 … bf`. -/
-def message : Message := ofBytes _ ((ramp 32).map (· + 0xa0))
+/-- `m`, bytes `a0 a1 … c3`. -/
+def message : Message := ofBytes _ ((ramp 36).map (· + 0xa0))
 
 /-- `e`, the leaf index `0x89abcdef`: its address field is `ef cd ab 89`. -/
 def key : LeafIndex := ⟨0x89abcdef, by decide⟩
@@ -131,50 +131,50 @@ Node `j = 5` of level `z = 3`, from `left = 20 21 … 31` and `right = 40 41 …
     (OverPermutation.nodePayload left right))) =
   hex "f287d9993fedbfdb965ab120ca738174745e"
 
-/-! ## The randomizer `R0`: `pad(P) ‖ A(7, 0, e) ‖ S ‖ m`, 112 bytes -/
+/-! ## The randomizer `R0`: `pad(P) ‖ A(7, 0, e) ‖ S ‖ m`, 116 bytes -/
 
 #guard thInput parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message) =
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message) =
   paddedParameter ++ hex "efcdab89000000070000000000000000" ++ littleEndianBytes 32 seed ++
-    (ramp 32).map (· + 0xa0)
+    (ramp 36).map (· + 0xa0)
 
 #guard bytes (Id.run (th keccakF parameter (tweakFields 7 0 0 key)
-    (littleEndianBytes 32 seed ++ littleEndianBytes 32 message))) =
-  hex "907d06648d3f6e259174476e25ae98cd779b"
+    (littleEndianBytes 32 seed ++ littleEndianBytes 36 message))) =
+  hex "8bc93a4c1c2662fdac7def446b83373a2c93"
 
-/-! ## The message digest: `pad(P) ‖ A(12, 0, e) ‖ m ‖ pad(R)`, 112 bytes -/
+/-! ## The message digest: `pad(P) ‖ A(12, 0, e) ‖ m ‖ pad(R)`, 116 bytes -/
 
 #guard thInput parameter (hashDomainFields (.message key))
-    (littleEndianBytes 32 message ++ padDigest right) =
-  paddedParameter ++ hex "efcdab890000000c0000000000000000" ++ (ramp 32).map (· + 0xa0) ++
+    (littleEndianBytes 36 message ++ padDigest right) =
+  paddedParameter ++ hex "efcdab890000000c0000000000000000" ++ (ramp 36).map (· + 0xa0) ++
     (ramp 18).map (· + 0x40) ++ List.replicate 14 0
 
 /-- The digest at `R = 40 41 … 51`. -/
 def digest : Digest := Id.run (Verification.messageDigest keccakF parameter key message right)
 
-#guard bytes digest = hex "66318611423344e7ff3850493de8c57e6ebd"
+#guard bytes digest = hex "d40e0f6826f36977492d017d03ed76a52b3e"
 
--- The 72 digits, two bits each, little-endian. Their sum is 105, not the target 147: `R` does not
+-- The 72 digits, two bits each, little-endian. Their sum is 108, not the target 147: `R` does not
 -- make the digest a codeword.
 def digits (d : Digest) : List ℕ := List.ofFn fun i : ChainIndex ↦ (digestDigits d i).val
 
 #guard digits digest =
-  [2, 1, 2, 1, 1, 0, 3, 0, 2, 1, 0, 2, 1, 0, 1, 0, 2, 0, 0, 1, 3, 0, 3, 0, 0, 1, 0, 1, 3, 1, 2, 3,
-   3, 3, 3, 3, 0, 2, 3, 0, 0, 0, 1, 1, 1, 2, 0, 1, 1, 3, 3, 0, 0, 2, 2, 3, 1, 1, 0, 3, 2, 3, 3, 1,
-   2, 3, 2, 1, 1, 3, 3, 2]
+  [0, 1, 1, 3, 2, 3, 0, 0, 3, 3, 0, 0, 0, 2, 2, 1, 2, 1, 2, 0, 3, 0, 3, 3, 1, 2, 2, 1, 3, 1, 3, 1,
+   1, 2, 0, 1, 1, 3, 2, 0, 1, 0, 0, 0, 1, 3, 3, 1, 3, 0, 0, 0, 1, 3, 2, 3, 2, 1, 3, 1, 1, 1, 2, 2,
+   3, 2, 2, 0, 2, 3, 3, 0]
 
-#guard (digits digest).sum = 105 ∧ (Codeword.decode digest).isNone
+#guard (digits digest).sum = 108 ∧ (Codeword.decode digest).isNone
 
--- The signer's randomizer: `R0 + c` for the least `c`, here `49286`, whose digest is a codeword.
-def randomizer : Randomizer := ofBytes _ (hex "907d06648d3f6e259174476e25ae98cd779b") + 49286
+-- The signer's randomizer: `R0 + c` for the least `c`, here `96338`, whose digest is a codeword.
+def randomizer : Randomizer := ofBytes _ (hex "8bc93a4c1c2662fdac7def446b83373a2c93") + 96338
 
-#guard bytes randomizer = hex "163e07648d3f6e259174476e25ae98cd779b"
+#guard bytes randomizer = hex "dd413c4c1c2662fdac7def446b83373a2c93"
 
 /-- The codeword. -/
 def codeword : Digest :=
   Id.run (Verification.messageDigest keccakF parameter key message randomizer)
 
-#guard bytes codeword = hex "f6deafcbfdc1baf0afbbaa27b6ac26ffea9a"
+#guard bytes codeword = hex "f9bfb973f624a6683cfd79ae8f3dfdfbbeaf"
 
 #guard (digits codeword).sum = 147 ∧ (Codeword.decode codeword).isSome
 
