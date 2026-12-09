@@ -122,7 +122,7 @@ def sign_expected():
 
 def search_within(bits):
     """The fewest attempts k with exp(-p k) <= 2^-bits, so (1 - p)^k <= 2^-bits: the search takes more than k attempts
-    with probability at most 2^-bits. formal/Statements/SigningCost.lean proves this k (it bounds (1 - p)^k by
+    with probability at most 2^-bits. formal/Statements/Costs.lean proves this k (it bounds (1 - p)^k by
     exp(-p k)); the least k with (1 - p)^k <= 2^-144 is 50 smaller. Floating point: k is far from a boundary."""
     return math.ceil(bits * math.log(2) / float(CODEWORD))
 

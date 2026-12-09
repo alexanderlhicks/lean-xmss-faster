@@ -1,20 +1,30 @@
 module
 
-public import Proof.Signing.Rom
+public import Proof.Signing.Adaptive
 public import Proof.Spec.Costs
+public import Proof.Transfer.Truncate
 
 @[expose] public section
 
 /-!
-# The signer's attempts over the random permutation
+# The signer at an adversary's leaf index and message, over the random permutation
 
-Key generation and one signature, with the flag of a failure or of more than `X` attempts as the
-public key, make a scheme with the two hashes queries (`slowScheme`): its game against the adversary
-that does nothing is won exactly when the signer of the specification fails or is slow
-(`prEvent_tries_eq_game`). With the two random oracles the flag is raised with probability at most
-`rho ^ X` whatever the adversary does (`romBoundAdv_slowScheme`), so over the random permutation
-with at most `rho ^ X + Q² / 2^509`, `Q` the calls of key generation and one signature
-(`tries_le`).
+The scheme of the adaptive signer (`adaptiveScheme`) over `π` (`adaptiveOver`) is the
+specification on the keys of key generation: its key generation is the specification's, with the
+secret key in the public key, its signer the specification's, and its verifier the flag of a failed
+or slow signature (`adaptiveOver_generateKeys`, `adaptiveOver_sign`, `adaptiveOver_verify`). Its
+honest parties make at most `keygenCalls`, `signCalls` and `signCalls` calls of `π` on every path.
+The random-oracle bound `(q + 1) · rho ^ X` (`romBoundAdv_adaptive`) moves to `π` with the sponges'
+term `Q² / 2^509`, for adversaries of at most `2^32` signing requests (`advantageAtMost_adaptive`).
+
+The signing-cost game of the statement is won at most as often as the SUF-CMA game of that scheme
+against the adversary that ignores the secret key (`prEvent_signingCostGame_le`): a signature of
+more than `signFixed + X` calls is one of more than `X` attempts (`slow_of_tries`). A winning
+transcript requests no leaf index twice, so it has at most `2^32` requests: the adversary cut to
+`2^32` requests wins as often (`prEvent_forgeryGame_le_truncate`). So signing at an adversary's leaf
+index and message takes at most `signFixed + X` calls except with probability
+`(q + 1) · rho ^ X + (keygenCalls + q + 2^32 · signCalls + signCalls)² / 2^509`
+(`signsWithin_adaptive`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -63,121 +73,217 @@ theorem runs_keygenSign (seed : Bytes) (hseed : seed.length = 32) (e : ℕ) (m :
       unfold signCalls
       omega
 
-/-! ### The scheme of the flag -/
+/-! ### The scheme over `π` -/
 
-open scoped Classical in
-/-- The flag of a failed signature or of one of more than `X` attempts. -/
-noncomputable def slowFlag (X : ℕ) (r : Option Bytes × ℕ) : Bool := decide (r.1 = none ∨ X < r.2)
+/-- `adaptiveScheme` over `π`. -/
+noncomputable abbrev adaptiveOver (X : ℕ) :=
+  (adaptiveScheme X).overPermutation keccakReading xofReadingOf.len xofReadingOf.rd
 
-theorem slowFlag_eq_true (X : ℕ) (r : Option Bytes × ℕ) :
-    slowFlag X r = true ↔ (r.1 = none ∨ X < r.2) := by
-  simp [slowFlag]
+theorem Shaped.wellFormed {sk : SecretKey} (h : Shaped sk) : sk.WellFormed :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.elim (fun h ↦ h ▸ Nat.zero_le _) le_of_eq⟩
 
-/-- Key generation and one signature of `m` at `e`, the flag as the public key. -/
-noncomputable def slowScheme (X e : ℕ) (m : Bytes) :
-    SchemeWithTwoHashes HashOutput XofOutput XofRead (Vector UInt8 32) Bool Unit Unit Unit Unit where
-  sample := $ᵗ Vector UInt8 32
-  keygen seed := (fun r ↦ (slowFlag X r, ())) <$>
-    (keygen khH shH seed.toList >>= fun keys ↦ signTries khH shH keys.2 e m)
-  sign _ _ := pure ()
-  verify pk _ := pure pk
-  win _ _ := true
+/-- Key generation over `π` from a 32-byte seed gives a shaped secret key. -/
+theorem shaped_of_mem_support_spec_keygen {S : Bytes} (hS : S.length = 32)
+    {keys : Bytes × SecretKey} (h : keys ∈ support (Spec.keygen S)) : Shaped keys.2 := by
+  rw [← simulate_keygen] at h
+  exact shaped_of_mem_support_keygenWith (n := 2 ^ H) (h := H) (c := CACHED) hS
+    (support_simulateQ_subset _ _ h)
 
-/-- `slowScheme` over `π`. -/
-noncomputable abbrev slowOver (X e : ℕ) (m : Bytes) :=
-  (slowScheme X e m).overPermutation keccakReading xofReadingOf.len xofReadingOf.rd
+theorem adaptiveOver_generateKeys (X : ℕ) (seed : Vector UInt8 32) :
+    (adaptiveOver X).generateKeys seed =
+      (fun keys ↦ (keys, keys.2)) <$> Spec.keygen seed.toList := by
+  change simulateQ overPi ((adaptiveScheme X).keygen seed) = _
+  rw [adaptiveScheme_keygen, simulateQ_map, simulate_keygen]
 
-theorem simulate_slow_keygen (X e : ℕ) (m : Bytes) (seed : Vector UInt8 32) :
-    (slowOver X e m).generateKeys seed =
-      (fun r ↦ (slowFlag X r, ())) <$>
-        (Spec.keygen seed.toList >>= fun keys ↦ Spec.signTries keys.2 e m) := by
-  change simulateQ overPi ((fun r ↦ (slowFlag X r, ())) <$>
-    (keygen khH shH seed.toList >>= fun keys ↦ signTries khH shH keys.2 e m)) = _
-  simp only [simulateQ_map, simulateQ_bind, simulate_keygen, simulate_signTries]
+theorem adaptiveOver_sign (X : ℕ) {sk : SecretKey} (h : Shaped sk) (r : Line) :
+    (adaptiveOver X).sign sk r = Prod.fst <$> Spec.signTries sk r.1 r.2.toList := by
+  change simulateQ overPi ((adaptiveScheme X).sign sk r) = _
+  rw [adaptiveScheme_sign X h, simulateQ_map, simulate_signTries]
 
-/-- The game against the adversary that does nothing is the flag of the signer of the
-specification. -/
-theorem forgeryGame_slowScheme (X e : ℕ) (m : Bytes) :
-    SufCma.forgeryGame (slowOver X e m) (fun _ ↦ pure ()) =
-      (fun r ↦ slowFlag X r) <$> (do
-        let seed ← liftM ($ᵗ Vector UInt8 32 : ProbComp (Vector UInt8 32))
-        let (_, sk) ← Spec.keygen seed.toList
-        Spec.signTries sk e m) := by
-  unfold SufCma.forgeryGame
-  simp only [simulate_slow_keygen]
-  simp [slowScheme, SchemeWithTwoHashes.overPermutation, map_bind]
+theorem adaptiveOver_verify (X : ℕ) {pk : Bytes × SecretKey} (h : Shaped pk.2) (f : Line) :
+    (adaptiveOver X).verify pk f = slowFlag X <$> Spec.signTries pk.2 f.1 f.2.toList := by
+  change simulateQ overPi ((adaptiveScheme X).verify pk f) = _
+  rw [adaptiveScheme_verify X h, simulateQ_map, simulate_signTries]
 
-theorem prEvent_tries_eq_game (X : ℕ) (index : Fin (2 ^ H)) (message : Vector UInt8 MSG_LEN) :
-    Pr{let out ← runWithRandomPermutation (do
-        let seed ← liftM scheme.sampleSeed
-        let (_, secretKey) ← scheme.generateKeys seed
-        Spec.signTries secretKey index message.toList)}[out.1 = none ∨ X < out.2] =
-      Pr{let b ← runWithRandomPermutation (SufCma.forgeryGame (slowOver X index message.toList)
-        (fun _ ↦ pure ()))}[b = true] := by
-  rw [forgeryGame_slowScheme, runWithRandomPermutation_map, prEvent_map]
-  simp only [slowFlag_eq_true]
+/-! ### The costs of its honest parties -/
+
+theorem adaptiveOver_keygen_cost (X : ℕ) (seed : Vector UInt8 32) :
+    QueryCostAtMost ((adaptiveOver X).generateKeys seed) permutationCallCost keygenCalls := by
+  rw [adaptiveOver_generateKeys]
+  exact isWeightBound_map _ (queryCostAtMost_of_runs _
+    ((runs_keygen seed.toList (by simp)).mono fun _ _ h ↦ h.2.le))
+
+theorem signTries_cost {sk : SecretKey} (h : Shaped sk) (e : ℕ) (m : Bytes) :
+    QueryCostAtMost (Spec.signTries sk e m) permutationCallCost signCalls :=
+  queryCostAtMost_of_runs _ ((runs_signTries sk h.wellFormed e m).mono fun _ _ h ↦
+    h.2.1.trans (Nat.add_le_add_left h.1 _))
+
+theorem adaptiveOver_sign_cost (X : ℕ) (sk : SecretKey) (r : Line) :
+    QueryCostAtMost ((adaptiveOver X).sign sk r) permutationCallCost signCalls := by
+  by_cases h : Shaped sk
+  · rw [adaptiveOver_sign X h]
+    exact isWeightBound_map _ (signTries_cost h _ _)
+  · change QueryCostAtMost (simulateQ overPi ((adaptiveScheme X).sign sk r)) _ _
+    simp only [adaptiveScheme, h, ite_false, simulateQ_pure]
+    exact isWeightBound_pure _ _ _
+
+theorem adaptiveOver_verify_cost (X : ℕ) (pk : Bytes × SecretKey) (f : Line) :
+    QueryCostAtMost ((adaptiveOver X).verify pk f) permutationCallCost signCalls := by
+  by_cases h : Shaped pk.2
+  · rw [adaptiveOver_verify X h]
+    exact isWeightBound_map _ (signTries_cost h _ _)
+  · change QueryCostAtMost (simulateQ overPi ((adaptiveScheme X).verify pk f)) _ _
+    simp only [adaptiveScheme, h, ite_false, simulateQ_pure]
+    exact isWeightBound_pure _ _ _
+
+/-- **The adaptive signer over `π`**: against an adversary of at most `q` calls of `π` and `π⁻¹`
+and `2^32` signing requests, `(q + 1) · rho ^ X` and the sponges' term for the game's calls. -/
+theorem advantageAtMost_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) :
+    SufCma.AdvantageAtMost (adaptiveOver X) (2 ^ H) fun q ↦
+      ((q : ℝ≥0∞) + 1) * rho ^ X +
+        ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 :=
+  advantageAtMost_of_romBoundAdv keccakReading xofReadingOf (adaptiveScheme X)
+    (romBoundAdv_adaptive hX _) (adaptiveOver_keygen_cost X) (adaptiveOver_sign_cost X)
+    (adaptiveOver_verify_cost X)
+
+/-! ### The signing-cost game -/
+
+/-- The signing oracles of the statement, with a transcript `L` so far: the signing phase, its
+transcript after `L`. -/
+theorem run_signingOracles {α : Type} (sk : SecretKey)
+    (oa : OracleComp (RandomPermutationOracles + (Line →ₒ Option Bytes)) α) (L : SignLog) :
+    (simulateQ (signingOracles scheme sk) oa).run L =
+      (fun z ↦ (z.1, L ++ z.2)) <$> phase (fun r ↦ scheme.sign sk r.1 r.2) oa := by
+  induction oa using OracleComp.inductionOn generalizing L with
+  | pure a => simp [phase_pure]
+  | query_bind t k ih =>
+    rcases t with t | r
+    · rw [phase_query_bind_inl, simulateQ_query_bind, StateT.run_bind, map_bind]
+      simp [signingOracles, ih]
+    · rw [phase_query_bind_inr, simulateQ_query_bind, StateT.run_bind, map_bind]
+      simp [signingOracles, ih]
+
+theorem signingCostGame_eq {Seed PK SK Index M Sig : Type} [DecidableEq Index]
+    (S : SignatureScheme Seed PK SK Index M Sig)
+    (adversary : PK →
+      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M)) :
+    signingCostGame S adversary =
+      liftM S.sampleSeed >>= fun seed ↦ S.generateKeys seed >>= fun keys ↦
+        (simulateQ (signingOracles S keys.2) (adversary keys.1)).run [] >>= fun z ↦
+          withQueryCost permutationCallCost (S.sign keys.2 z.1.1 z.1.2) >>= fun r ↦
+            pure (decide (NoIndexReused (z.2 ++ [⟨z.1, r.1⟩])), r.1, r.2) :=
   rfl
 
-/-! ### With the random oracles -/
+theorem scheme_sampleSeed : scheme.sampleSeed = ($ᵗ Vector UInt8 32 : ProbComp _) := by
+  simp only [scheme]
 
-theorem run_hashW {α : Type} (Y : OracleComp Hashes α) (c : Cache) :
-    (simulateQ (RoSpec HashOutput XofOutput).romImpl (simulateQ (hashW xofPrefix) Y)).run c =
-      roRun Y c := rfl
+theorem scheme_generateKeys (seed : Vector UInt8 32) :
+    scheme.generateKeys seed = Spec.keygen seed.toList := by
+  simp only [scheme]
 
-set_option exponentiation.threshold 20000 in
-theorem prEvent_romGame_slowScheme_le (X : ℕ) {e : ℕ} (he : e < 2 ^ H) {m : Bytes}
-    (hm : m.length = MSG_LEN) (hX : X ≤ ATTEMPTS)
-    (main : Bool → OracleComp (World HashOutput XofOutput + (Unit →ₒ Unit)) Unit) :
-    Pr{let b ← (simulateQ (RoSpec HashOutput XofOutput).romImpl
-      (romGame xofPrefix (slowScheme X e m) main)).run' ∅}[b = true] ≤ rho ^ X := by
-  unfold romGame
-  rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind, simulateQ_romImpl_liftM_run, bind_map_left,
-    map_bind]
-  refine prEvent_bind_le_of_forall_le _ _ _ fun seed ↦ ?_
-  rw [simulateQ_bind, StateT.run_bind, run_hashW, map_bind]
-  refine (prEvent_bind_le_prEvent_of_forall_eq_zero _ _ (fun o ↦ o.1.1 = true) _ fun o ho ↦ ?_).trans ?_
-  · refine prEvent_eq_zero_of_forall_mem_support _ _ fun b hb hb' ↦ ho ?_
-    have hmem := support_simulateQ_run'_subset (RoSpec HashOutput XofOutput).romImpl _ o.2
-      (by rw [StateT.run'_eq]; exact hb)
-    rcases o with ⟨⟨pk, sk⟩, c⟩
-    simp only [slowScheme, mem_support_bind_iff, support_pure, Set.mem_singleton_iff,
-      Bool.true_and] at hmem
-    obtain ⟨_, -, v, hv, rfl⟩ := hmem
-    simp at hv
-    subst hv
-    exact hb'
-  · simp only [slowScheme, roRun_map, prEvent_map, slowFlag_eq_true]
-    exact keygenSign_rom _ he hm hX
+theorem scheme_sign (sk : SecretKey) (e : Fin (2 ^ H)) (m : Vector UInt8 MSG_LEN) :
+    scheme.sign sk e m = Prod.fst <$> Spec.signTries sk e m.toList := by
+  simp only [scheme, signTries_fst]
 
-/-- With the random oracles, whatever the adversary does, the flag is raised with probability at
-most `rho ^ X`. -/
-theorem romBoundAdv_slowScheme (X : ℕ) {e : ℕ} (he : e < 2 ^ H) {m : Bytes}
-    (hm : m.length = MSG_LEN) (hX : X ≤ ATTEMPTS) :
-    RomBoundAdv xofReadingOf.cut (slowScheme X e m) (fun _ ↦ rho ^ X) 0 := by
-  intro q main _ _
-  rw [prob_romExperiment]
-  exact prEvent_romGame_slowScheme_le X he hm hX main
+theorem noIndexReused_append_singleton (L : SignLog) (f : Line) (a b : Option Bytes) :
+    NoIndexReused (L ++ [⟨f, a⟩]) ↔ NoIndexReused (L ++ [⟨f, b⟩]) := by
+  simp [NoIndexReused]
 
-/-- **The signer's attempts over the random permutation**: after key generation from a uniform seed,
-the signer fails or makes more than `X` attempts with probability at most `rho ^ X + Q² / 2^509`,
-`Q` the calls of key generation and one signature. -/
-theorem tries_le (X : ℕ) (hX : X ≤ ATTEMPTS) (index : Fin (2 ^ H))
-    (message : Vector UInt8 MSG_LEN) :
-    Pr{let out ← runWithRandomPermutation (do
-        let seed ← liftM scheme.sampleSeed
-        let (_, secretKey) ← scheme.generateKeys seed
-        Spec.signTries secretKey index message.toList)}[out.1 = none ∨ X < out.2] ≤
-      rho ^ X + (((keygenCalls + signCalls : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 509 := by
-  rw [prEvent_tries_eq_game]
-  have hK : ∀ seed, QueryCostAtMost ((slowOver X index message.toList).generateKeys
-      seed) permutationCallCost (keygenCalls + signCalls) := by
-    intro seed
-    rw [simulate_slow_keygen]
-    exact isWeightBound_map _ (queryCostAtMost_of_runs _ (runs_keygenSign _ (by simp) _ _))
-  have h := advantageAtMost_of_romBoundAdv keccakReading xofReadingOf (slowScheme X index message.toList)
-    (romBoundAdv_slowScheme X index.isLt (by simp) hX) hK
-    (s := 0) (fun _ _ ↦ isWeightBound_pure _ _ _) (V := 0) (fun _ _ ↦ isWeightBound_pure _ _ _)
-    0 (fun _ ↦ pure ()) (fun _ ↦ isWeightBound_pure _ _ _) (fun _ ↦ isWeightBound_pure _ _ _)
-  simpa using h
+/-- The last signature: of more than `signFixed + X` calls, or none, only if the verifier of
+`adaptiveScheme` accepts. -/
+theorem prEvent_lastSign_le (X : ℕ) (σ : Equiv.Perm KeccakState) {pk : Bytes × SecretKey}
+    (hsh : Shaped pk.2) (L : SignLog) (f : Line) :
+    Pr{let out ← simulateQ (permutationImpl σ)
+        (withQueryCost permutationCallCost (scheme.sign pk.2 f.1 f.2) >>= fun r ↦
+          pure (decide (NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2))}[
+        out.1 = true ∧ (out.2.1 = none ∨ signFixed + X < out.2.2)] ≤
+      Pr{let b ← simulateQ (permutationImpl σ) ((adaptiveOver X).verify pk f >>= fun v ↦
+        pure ((adaptiveScheme X).win L f && v))}[b = true] := by
+  set W := withQueryCost permutationCallCost (Spec.signTries pk.2 f.1 f.2.toList)
+  have hL : (withQueryCost permutationCallCost (scheme.sign pk.2 f.1 f.2) >>= fun r ↦
+      pure (decide (NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2)) =
+      (fun r ↦ (decide (NoIndexReused (L ++ [⟨f, r.1.1⟩])), r.1.1, r.2)) <$> W := by
+    rw [scheme_sign, withQueryCost_map, bind_map_left, ← bind_pure_comp]
+  have hR : ((adaptiveOver X).verify pk f >>= fun v ↦ pure ((adaptiveScheme X).win L f && v)) =
+      (fun r ↦ (adaptiveScheme X).win L f && slowFlag X r.1) <$> W := by
+    rw [adaptiveOver_verify X hsh, ← fst_map_withQueryCost permutationCallCost
+      (Spec.signTries pk.2 f.1 f.2.toList), Functor.map_map, bind_map_left, ← bind_pure_comp]
+  rw [hL, hR, simulateQ_map, simulateQ_map, prEvent_map, prEvent_map]
+  refine prEvent_mono_of_support _ _ _ fun r hr hev ↦ ?_
+  simp only [decide_eq_true_eq] at hev
+  have hslow := slow_of_tries hsh.wellFormed f.1 f.2.toList X r (support_simulateQ_subset _ _ hr)
+    hev.2
+  simp only [adaptiveScheme, Bool.and_eq_true, decide_eq_true_eq, slowFlag_eq_true]
+  exact ⟨(noIndexReused_append_singleton L f _ _).mp hev.1, hslow⟩
+
+/-- **The signing-cost game against the game of `adaptiveScheme`**: the signer fails or makes more
+than `signFixed + X` calls at the adversary's unused leaf index at most as often as the adversary,
+ignoring the secret key, wins the game of `adaptiveOver X`. -/
+theorem prEvent_signingCostGame_le (X : ℕ)
+    (A : Bytes → OracleComp (RandomPermutationOracles + (Line →ₒ Option Bytes)) Line) :
+    Pr{let out ← runWithRandomPermutation (signingCostGame scheme A)}[
+        out.1 = true ∧ (out.2.1 = none ∨ signFixed + X < out.2.2)] ≤
+      Pr{let b ← runWithRandomPermutation (forgeryGame (adaptiveOver X) fun pk ↦ A pk.1)}[
+        b = true] := by
+  refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
+  rw [signingCostGame_eq, forgeryGame_eq]
+  simp only [adaptiveOver_generateKeys, scheme_generateKeys, run_signingOracles, simulateQ_bind,
+    bind_map_left, List.nil_append]
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun seed ↦ ?_
+  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun keys hkeys ↦ ?_
+  have hsh : Shaped keys.2 :=
+    shaped_of_mem_support_spec_keygen (by simp) (support_simulateQ_subset _ _ hkeys)
+  have hsign : (adaptiveOver X).sign keys.2 = fun r ↦ scheme.sign keys.2 r.1 r.2 :=
+    funext fun r ↦ by rw [adaptiveOver_sign X hsh, scheme_sign]
+  rw [hsign]
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z ↦ ?_
+  have h := prEvent_lastSign_le X σ hsh z.2 z.1
+  simp only [simulateQ_bind] at h
+  exact h
+
+/-- **At most `2^32` signing requests**: a winning transcript requests no leaf index twice, so the
+adversary cut to `2^32` requests wins as often. -/
+theorem prEvent_forgeryGame_le_truncate (X : ℕ)
+    (A : Bytes × SecretKey → OracleComp (RandomPermutationOracles + (Line →ₒ Option Bytes)) Line) :
+    Pr{let b ← runWithRandomPermutation (forgeryGame (adaptiveOver X) A)}[b = true] ≤
+      Pr{let b ← runWithRandomPermutation (forgeryGame (adaptiveOver X) fun pk ↦
+        truncate signingRequestCost (A pk) (2 ^ H))}[b = true] := by
+  refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
+  rw [forgeryGame_eq, forgeryGame_eq, simulateQ_bind, simulateQ_bind]
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun seed ↦ ?_
+  rw [simulateQ_bind, simulateQ_bind]
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun keys ↦ ?_
+  have key := prEvent_phase_le_truncate_signing σ ((adaptiveOver X).sign keys.2) (2 ^ H)
+    (fun z ↦ (adaptiveOver X).verify keys.1 z.1 >>= fun v ↦
+      pure ((adaptiveOver X).winningCondition z.2 z.1 && v)) (fun b ↦ b = true) ?_ (A keys.1) []
+  · simpa using key
+  · intro x L hL
+    refine prEvent_eq_zero_of_forall_mem_support _ _ fun b hb ↦ ?_
+    simp only [simulateQ_bind, simulateQ_pure, support_bind, support_pure, Set.mem_iUnion,
+      Set.mem_singleton_iff] at hb
+    obtain ⟨v, -, rfl⟩ := hb
+    intro hw
+    rw [Bool.and_eq_true] at hw
+    have hw1 : NoIndexReused (L ++ [⟨x, none⟩]) := of_decide_eq_true hw.1
+    have := hw1.length_le_card
+    simp only [List.length_map, List.length_append, List.length_singleton, Fintype.card_fin] at this
+    omega
+
+theorem ownCalls_eq : (ownCalls : RandomPermutationOracles.Domain ⊕ Line → ℕ) =
+    adversaryPermutationCost := by
+  funext t
+  rcases t with t | r <;> rfl
+
+/-- **Signing at a leaf index and a message an adversary chooses**: within `signFixed + X` calls,
+except with probability `(q + 1) · rho ^ X` and the sponges' term for the game of at most `2^32`
+signatures. -/
+theorem signsWithin_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) :
+    SignsWithin scheme (signFixed + X) fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X +
+      ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
+  intro q A hA
+  refine (prEvent_signingCostGame_le X A).trans ((prEvent_forgeryGame_le_truncate X _).trans ?_)
+  refine advantageAtMost_adaptive hX q _ (fun pk ↦ ?_) (fun pk ↦ truncate_cost _ _ _)
+  rw [← ownCalls_eq]
+  exact (hA pk.1).truncate _ _
 
 end leanXmss.Spec.Gen

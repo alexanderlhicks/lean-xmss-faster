@@ -21,11 +21,12 @@ The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` p
   verification: an adversary whose calls of the permutation, with those of the verification of its forgery, are
   at most `q` forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The
   same bound holds in every mode that charges more.
-- `costs` (`Statements/Costs.lean`): key generation calls the permutation at most 1,017,907,249,152 times
-  (`237 · 2^32`), one signature at most 4,295,210,141 times (the search run to its limit of `2^32`
-  attempts), one verification at most 112 times.
-- `signingFast` (`Statements/SigningCost.lean`): for a leaf index and a message fixed in advance, one signature
-  after key generation is returned within 13,214,386 permutation calls, except with probability `2^-144`.
+- `fixedCosts` (`Statements/Costs.lean`): key generation calls the permutation at most 1,017,907,249,152 times
+  (`237 · 2^32`), one verification at most 112 times.
+- `signingCost` (`Statements/Costs.lean`): for a leaf index and a message that an adversary chooses after seeing
+  the public key, making `q` calls of the permutation and asking for signatures at other leaf indices (never
+  twice at one), the signer returns a signature within 13,214,386 permutation calls, except with probability
+  `(q + 1) · 2^-144`.
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message that an adversary
   chooses after `q` calls of the permutation, the signer returns a signature and the verifier accepts it, except
   with probability `(q + 2^41)² / 2^508`.

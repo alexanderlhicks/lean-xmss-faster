@@ -161,9 +161,9 @@ example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
       isWeightBound_pure _ _ 0).mono ?_
   simp [hashPermutationCost, xofReadingOf, XofRead.bytes, xofBytes, ha, hb]
 
-/-- The honest parties of `Scheme/Spec.lean`: key generation, a signature and a verification make at
-most `237 · 2^32`, `2^32 + 242,845` and 112 calls of `π`. -/
-example : CostsAtMost leanXmss.Spec.scheme 1_017_907_249_152 4_295_210_141 112 :=
+/-- The honest parties of `Scheme/Spec.lean`: key generation and a verification make at most
+`237 · 2^32` and 112 calls of `π`. -/
+example : CostsAtMost leanXmss.Spec.scheme 1_017_907_249_152 112 :=
   leanXmss.Spec.costsAtMost
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on

@@ -56,7 +56,7 @@ check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") 
 parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CACHED=S.CACHED,
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
 figures = {
-    "BITS": S.BITS, "KEYGEN": S.keygen(), "SIGN_WORST": S.sign_worst(), "VERIFY": S.VERIFY,
+    "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(144),
     "PARAMETERS": "".join(f"example : leanXmss.Spec.{f} = {v} := rfl\n" for f, v in parameters.items()),
 }

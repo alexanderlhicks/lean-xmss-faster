@@ -1,7 +1,7 @@
 module
 
 public import Scheme.Spec
-public import Model.SigningCost
+public import Model.Costs
 import all Batteries.Data.List.Basic
 
 @[expose] public section

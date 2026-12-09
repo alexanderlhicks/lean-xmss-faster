@@ -4,7 +4,6 @@ public import Model.Correctness
 public import Model.Costs
 public import Model.RandomPermutationModel
 public import Model.SignatureScheme
-public import Model.SigningCost
 public import Model.SufCma
 public import Proof.Base.CacheAgree
 public import Proof.Base.CacheSupport
@@ -218,6 +217,7 @@ public import Proof.SeedGame.Seed
 public import Proof.SeedGame.Shape
 public import Proof.SeedGame.Signer
 public import Proof.SeedGame.Translate
+public import Proof.Signing.Adaptive
 public import Proof.Signing.Codeword
 public import Proof.Signing.Generic
 public import Proof.Signing.Main
@@ -282,7 +282,6 @@ public import Scheme.Spec
 public import Statements.Correctness
 public import Statements.Costs
 public import Statements.Security
-public import Statements.SigningCost
 
 /-!
 The library: every module.

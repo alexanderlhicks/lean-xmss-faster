@@ -1,6 +1,6 @@
 module
 
-public import Model.SigningCost
+public import Model.Costs
 
 /-!
 # Strong unforgeability (SUF-CMA)
@@ -42,9 +42,6 @@ def QueryCounts.single (kind : QueryKind) (n : ℕ) : QueryCounts := Pi.single k
 
 variable {Seed PublicKey SecretKey Index Message Signature : Type}
 
-/-- The signing oracle: a request is an index and a message, answered by a signature or nothing. -/
-abbrev SigningOracle (Index Message Signature : Type) := (Index × Message) →ₒ Option Signature
-
 /-- The adversary's oracles in the game, with the transcript of the signing oracle and the counts as
 state. A coin or a call of `π` or `π⁻¹` is passed on, a call counted as `direct`. A signing request
 is counted as `sign` and answered by the signer at the requested index, whose calls of `π` are
@@ -71,11 +68,6 @@ noncomputable def countedOracles
         state.2 + QueryCounts.single .sign 1 + QueryCounts.single .signer calls)
       -- answer the adversary
       return answer
-
-/-- No two requests of the transcript are at one index. -/
-abbrev NoIndexReused [DecidableEq Index] (log : QueryLog (SigningOracle Index Message Signature)) :
-    Prop :=
-  (log.map fun entry ↦ entry.1.1).Nodup
 
 /-- The game: key generation, then the adversary with `countedOracles`, which returns a message and
 a signature, then their verification. It returns whether the adversary wins (the verifier accepts,

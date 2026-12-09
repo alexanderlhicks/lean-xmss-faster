@@ -18,13 +18,14 @@ sampled random oracles (`roRun`):
 * key generation and the randomizer `R0` hash no search input, an input of 104 or 122 bytes
   (`IsSearchInput`) to Keccak-256: a chain step hashes 58 bytes, a leaf `40 + 18 k`, a node at most
   76, `R0` 118 (`allQ_keygenWith`, `allQ_th`); SHAKE256 is the other oracle;
-* so when the search starts, none of its inputs is cached: they are the inputs
+* so when the signer starts from a cache without its search's inputs (after key generation, say),
+  none of them is cached when the search starts: they are the inputs
   `R ‖ P ‖ root ‖ FRAME ‖ M ‖ BE32 e` (`dIn`), of 104 or 122 bytes as the root has 0 or 18,
   distinct for distinct attempts (`dIn_inj`), and each attempt draws a fresh answer, which the
   search rejects with probability `rho` (`search_rom`): it makes more than `n` attempts with
   probability at most `rho ^ n`;
-* key generation then one signature is slow or fails with probability at most `rho ^ X`
-  (`keygenSign_rom`).
+* from a cache without the inputs of its search, the signer is slow or fails with probability at
+  most `rho ^ X` (`signTriesWith_rom`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -384,36 +385,40 @@ theorem allQ_keygenWith (n h c : ℕ) (S : Bytes) :
     · rw [hr]
       exact Or.inl rfl
 
-/-- A computation that hashes no search input keeps a cache without one. -/
-theorem keysIn_roRun {α : Type} {X : OracleComp Hashes α} (hX : NoSearch X) :
-    ∀ (c : Cache), KeysIn c → ∀ o ∈ support (roRun X c), KeysIn o.2 := by
+/-- A Keccak-256 input cached after a run was cached before it, or the run queries it. -/
+theorem cached_roRun {α : Type} {X : OracleComp Hashes α} {Q : Hashes.Domain → Prop}
+    (hX : AllQueriesSatisfy X Q) :
+    ∀ (c : Cache), ∀ o ∈ support (roRun X c), ∀ x, o.2 (.inl x) ≠ none →
+      c (.inl x) ≠ none ∨ Q (.inl x) := by
   induction X using OracleComp.inductionOn with
   | pure a =>
-    intro c hc o ho
+    intro c o ho x hx
     rw [roRun_pure, support_pure, Set.mem_singleton_iff] at ho
     subst ho
-    exact hc
+    exact Or.inl hx
   | query_bind t k ih =>
-    intro c hc o ho
+    intro c o ho x hx
     replace hX := (allQueriesSatisfy_query_bind_iff _ _ _).mp hX
     rw [roRun_bind, mem_support_bind_iff] at ho
     obtain ⟨z, hz, ho⟩ := ho
-    refine ih z.1 (hX.2 z.1) z.2 ?_ o ho
     rcases t with d | ⟨d, r⟩
     · rw [roRun_query_inl] at hz
       have hs := roStep_support _ c hz
-      intro x hx
       by_cases hxd : x = d
       · subst hxd
-        exact hX.1
-      · rw [hs.2.2 (.inl x) (by simpa using hxd)] at hx
-        exact hc x hx
+        exact Or.inr hX.1
+      · refine (ih z.1 (hX.2 z.1) z.2 o ho x hx).imp_left fun h ↦ ?_
+        rwa [hs.2.2 (.inl x) (by simpa using hxd)] at h
     · rw [roRun_query_inr, support_map] at hz
       obtain ⟨w, hw, rfl⟩ := hz
       have hs := roStep_support _ c hw
-      intro x hx
-      rw [hs.2.2 (.inl x) (by simp)] at hx
-      exact hc x hx
+      refine (ih _ (hX.2 _) _ o ho x hx).imp_left fun h ↦ ?_
+      rwa [hs.2.2 (.inl x) (by simp)] at h
+
+/-- A computation that hashes no search input keeps a cache without one. -/
+theorem keysIn_roRun {α : Type} {X : OracleComp Hashes α} (hX : NoSearch X) :
+    ∀ (c : Cache), KeysIn c → ∀ o ∈ support (roRun X c), KeysIn o.2 :=
+  fun c hc o ho x hx ↦ (cached_roRun hX c o ho x hx).elim (hc x) id
 
 /-! ### The search's inputs -/
 
@@ -520,18 +525,18 @@ theorem not_isSearchInput_prfInput {sk : SecretKey} (hP : sk.P.length = N)
   simp only [N, MSG_LEN]
   omega
 
-/-- The signer's steps after its search keep its result: none, or a signature, and the attempts. -/
+/-- **The signer from a cache without its search's inputs**: from a cache that holds no input
+`dIn` of its parameter, root, leaf index and message, the signer fails or makes more than `X`
+attempts with probability at most `rho ^ X`. -/
 theorem signTriesWith_rom (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
     (hroot : sk.root.length = 0 ∨ sk.root.length = N) {A c h B e : ℕ} (he : e < B)
     {m : Bytes} (hm : m.length = MSG_LEN) (hA : A ≤ 2 ^ (8 * N)) {X : ℕ} (hX : X ≤ A) (σ : Cache)
-    (hσ : KeysIn σ) :
+    (hσ : ∀ R0 j, σ (.inl (dIn sk.P sk.root e m R0 j)) = none) :
     Pr{let o ← roRun (signTriesWith khH shH A c h B sk e m) σ}[o.1.1 = none ∨ X < o.1.2] ≤
       rho ^ X := by
   unfold signTriesWith
   rw [ite_eq_right (by rw [hm]; simp; omega), roRun_bind]
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun z hz ↦ ?_
-  have hz' : KeysIn z.2 :=
-    keysIn_roRun (allQ_khH (not_isSearchInput_prfInput hP hprf e hm)) σ hσ z hz
   rw [roRun_bind]
   refine (prEvent_bind_le_prEvent_of_forall_eq_zero _ _
     (fun o ↦ o.1.1 = none ∨ X < o.1.2) _ fun o ho ↦ ?_).trans
@@ -546,24 +551,9 @@ theorem signTriesWith_rom (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf
       rw [h] at hev
       simpa using hev
   · by_contra hne
-    exact hz' _ hne (isSearchInput_dIn hP hroot e hm _ j)
-
-set_option exponentiation.threshold 20000 in
-/-- **Key generation and one signature, with the random oracles**: the signer fails or makes more
-than `X` attempts with probability at most `rho ^ X`. -/
-theorem keygenSign_rom (S : Bytes) {e : ℕ} (he : e < 2 ^ H) {m : Bytes} (hm : m.length = MSG_LEN)
-    {X : ℕ} (hX : X ≤ ATTEMPTS) :
-    Pr{let o ← roRun (keygen khH shH S >>= fun keys ↦ signTries khH shH keys.2 e m) ∅}[
-      o.1.1 = none ∨ X < o.1.2] ≤ rho ^ X := by
-  rw [roRun_bind]
-  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun z hz ↦ ?_
-  have hkg : NoSearch (keygen khH shH S) ∧ ∀ keys ∈ support (keygen khH shH S),
-      keys.2.P.length = N ∧ keys.2.prf.length = 32 ∧
-        (keys.2.root.length = 0 ∨ keys.2.root.length = N) :=
-    allQ_keygenWith (2 ^ H) H CACHED S
-  have h0 : KeysIn (∅ : Cache) := fun x hx ↦ by simp at hx
-  have hk : KeysIn z.2 := keysIn_roRun hkg.1 _ h0 z hz
-  obtain ⟨hP, hprf, hroot⟩ := hkg.2 z.1 (mem_support_of_roRun hz)
-  exact signTriesWith_rom z.1.2 hP hprf hroot he hm (by norm_num [ATTEMPTS, N]) hX z.2 hk
+    rcases cached_roRun (allQ_khH (not_isSearchInput_prfInput hP hprf e hm)) σ z hz _ hne with
+      h | h
+    · exact h (hσ _ j)
+    · exact h (isSearchInput_dIn hP hroot e hm _ j)
 
 end leanXmss.Spec.Gen

@@ -11,13 +11,13 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanXmss.security
 
-/-- info: 'leanXmss.costs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXmss.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXmss.costs
+#print axioms leanXmss.fixedCosts
 
-/-- info: 'leanXmss.signingFast' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXmss.signingCost' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXmss.signingFast
+#print axioms leanXmss.signingCost
 
 /-- info: 'leanXmss.correctness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

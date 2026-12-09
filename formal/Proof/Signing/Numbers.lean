@@ -10,8 +10,11 @@ public import Mathlib.Analysis.Complex.ExponentialBounds
 
 `X = 12,971,541` attempts: the search rejects each with probability `1 - p`, `p = codeWords / 2^144`,
 and `(1 - p)^X ≤ e^{-pX} ≤ 2^-144 / (1 + 1/200000)`, since `pX ≥ 144 · 0.6931471808 + 1/200000 >
-144 log 2 + 1/200000`; the rest of `2^-144` holds the transfer's `Q² / 2^509`. (The least `X` with
-`e^{-pX} ≤ 2^-144` is `12,971,541`; with `(1 - p)^X` itself, `12,971,491`.)
+144 log 2 + 1/200000`; the rest of `2^-144` holds the transfer's `Q² / 2^509` for `Q ≤ 2^145`
+(`rho_pow_add_le`). (The least `X` with `e^{-pX} ≤ 2^-144` is `12,971,541`; with `(1 - p)^X`
+itself, `12,971,491`.) Below `2^144` calls of the adversary, the game of at most `2^32` signatures
+makes at most `2^145` calls, so the adaptive bound `(q + 1) · rho ^ X + Q² / 2^509` is at most
+`(q + 1) · 2^-144` (`adaptive_bound_le`).
 -/
 
 open ENNReal
@@ -47,9 +50,9 @@ theorem real_bound :
     _ ≤ ((2 : ℝ) ^ 144)⁻¹ * (1 + 1 / 200000)⁻¹ := mul_le_mul_of_nonneg_left h5 (by positivity)
 
 set_option exponentiation.threshold 600 in
-/-- **The signing bound's numbers**: `rho ^ X` and the transfer's term for key generation and one
-signature together are at most `2^-144`. -/
-theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_017_907_249_152 + 4_295_210_141) :
+/-- **The signing bound's numbers**: `rho ^ X` and the transfer's term for at most `2^145` calls of
+`π` together are at most `2^-144`. -/
+theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 2 ^ 145) :
     rho ^ triesBound + ((Q : ℝ≥0∞) ^ 2) / 2 ^ 509 ≤ (2 : ℝ≥0∞)⁻¹ ^ 144 := by
   have hr : (1 - (codeWords : ℝ≥0∞) / 2 ^ 144) = ENNReal.ofReal (1 - (codeWords : ℝ) / 2 ^ 144) := by
     rw [ENNReal.ofReal_sub _ (by positivity), ENNReal.ofReal_one,
@@ -65,12 +68,12 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_017_907_249_152 + 4_295_210_141) 
   have htarget : (2 : ℝ≥0∞)⁻¹ ^ 144 = ENNReal.ofReal (((2 : ℝ) ^ 144)⁻¹) := by
     rw [ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_pow (by norm_num),
       ENNReal.ofReal_ofNat, ENNReal.inv_pow]
-  have hQr : (Q : ℝ) ≤ 1_017_907_249_152 + 4_295_210_141 := by exact_mod_cast hQ
+  have hQr : (Q : ℝ) ≤ 2 ^ 145 := by exact_mod_cast hQ
   have hsum : ((2 : ℝ) ^ 144)⁻¹ * (1 + 1 / 200000)⁻¹ + (Q : ℝ) ^ 2 / 2 ^ 509 ≤
       ((2 : ℝ) ^ 144)⁻¹ := by
-    have hsq : (Q : ℝ) ^ 2 ≤ (1_017_907_249_152 + 4_295_210_141) ^ 2 :=
+    have hsq : (Q : ℝ) ^ 2 ≤ (2 ^ 145) ^ 2 :=
       pow_le_pow_left₀ (by positivity) hQr 2
-    have : (Q : ℝ) ^ 2 / 2 ^ 509 ≤ (1_017_907_249_152 + 4_295_210_141) ^ 2 / 2 ^ 509 :=
+    have : (Q : ℝ) ^ 2 / 2 ^ 509 ≤ (2 ^ 145) ^ 2 / 2 ^ 509 :=
       div_le_div_of_nonneg_right hsq (by positivity)
     refine (add_le_add le_rfl this).trans ?_
     norm_num
@@ -78,5 +81,26 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 1_017_907_249_152 + 4_295_210_141) 
   refine (add_le_add hpow le_rfl).trans ?_
   rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
   exact ENNReal.ofReal_le_ofReal hsum
+
+/-- **The adaptive bound's numbers**: below `2^144` calls of the adversary, `(q + 1) · rho ^ X` and
+the transfer's term for key generation, `2^32` signatures and the last one are at most
+`(q + 1) · 2^-144`. -/
+theorem adaptive_bound_le {q : ℕ} (hq : q < 2 ^ 144) :
+    ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
+        ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
+      ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
+  have hQ : keygenCalls + (q + signCalls * 2 ^ H) + signCalls ≤ 2 ^ 145 := by
+    rw [keygenCalls_eq, signCalls_eq]
+    norm_num [H] at hq ⊢
+    omega
+  calc ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
+          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+      ≤ ((q : ℝ≥0∞) + 1) * rho ^ triesBound + ((q : ℝ≥0∞) + 1) *
+          (((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+        add_le_add le_rfl (le_mul_of_one_le_left zero_le le_add_self)
+    _ = ((q : ℝ≥0∞) + 1) * (rho ^ triesBound +
+          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+        (mul_add _ _ _).symm
+    _ ≤ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := mul_le_mul' le_rfl (rho_pow_add_le hQ)
 
 end leanXmss.Spec.Gen
