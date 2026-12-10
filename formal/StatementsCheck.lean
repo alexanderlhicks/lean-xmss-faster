@@ -34,6 +34,28 @@ info: leanXMSS.correctness : leanXMSS.Model.Correct leanXMSS.Spec.scheme fun q =
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.correctness
 
+/--
+info: @leanXMSS.randomPermutationModelEquiv : ∀ {α : Type}
+  (game : OracleComp leanXMSS.Model.RandomPermutationOracles α),
+  leanXMSS.Model.runWithRandomPermutation game =ᵈ do
+    let σ ← leanXMSS.Model.uniformPermutation
+    simulateQ (leanXMSS.Model.permutationImpl σ) game
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.randomPermutationModelEquiv
+
+/--
+info: @leanXMSS.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
+  (game : OracleComp leanXMSS.Model.RandomPermutationOracles α) (p : α → Prop),
+  Pr{let x ← leanXMSS.Model.runWithRandomPermutation game}[p x] =
+    Pr{let x ←
+          do
+            let σ ← leanXMSS.Model.uniformPermutation
+            simulateQ (leanXMSS.Model.permutationImpl σ) game}[p x]
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.randomPermutationModelEquiv_prEvent
+
 /-! ## The scheme of the theorems is the one of `Scheme/Spec.lean` -/
 
 /--

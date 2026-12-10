@@ -23,6 +23,14 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.correctness
 
+/-- info: 'leanXMSS.randomPermutationModelEquiv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.randomPermutationModelEquiv
+
+/-- info: 'leanXMSS.randomPermutationModelEquiv_prEvent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.randomPermutationModelEquiv_prEvent
+
 open Lean in
 run_cmd do
   let env ← getEnv
