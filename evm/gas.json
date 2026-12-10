@@ -18,7 +18,8 @@
   14446,
   14437,
   14422,
-  14407
+  14407,
+  14368
  ],
  "execution_gas_sample": {
   "signatures": 1024,
@@ -27,11 +28,12 @@
   "largest": 14509
  },
  "verifier_sha256": "17f40bd3e6a1de7dd94a027848bb2840a54b9ed23885a4f5473a023b486e1001",
- "test_sha256": "a7a1abc7697eeef6b8e2f102e47697f64a4603863a12b8771dd412cb987bf136",
+ "test_sha256": "62dacbf03c28c409f21ddee707c43521e305f7fbce7dffe30f70c2bfdb3af4e8",
  "calldata_zero_bytes_of_each_vector": [
   151,
   157,
   151,
-  151
+  151,
+  152
  ]
 }
