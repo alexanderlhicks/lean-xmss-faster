@@ -145,8 +145,9 @@ CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
 
 
 def execution_gas():
-    """The gas of one verification, called from a contract with the account warm: measured (evm/gas.json, which
-    `evm/gen.py --measure` writes), the largest over the test vectors and a sample of signatures."""
+    """The most gas one verification takes, for any input, called from a contract with the account warm (add 2,500
+    for a cold call): the bound `evm/gen.py --measure` computes from the gas model it fits and checks on the test
+    vectors, a sample of signatures and rejected calls (evm/gas.json)."""
     return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))["execution_gas"]
 
 
@@ -163,7 +164,8 @@ def main():
     print(f"signing: {float(sign_expected()):,.0f} expected ({SIGN_FIXED:,} besides the search), at most "
           f"{sign_worst():,} (2^32 + {sign_worst() - 2**32:,}), more than {sign_within(144):,} with probability at most "
           f"2^-144")
-    print(f"EVM: calldata {CALLDATA:,} bytes, execution {execution_gas():,} gas (the largest measured on a sample)")
+    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas for any input "
+          "(warm call; add 2,500 for a cold one)")
 
 
 if __name__ == "__main__":

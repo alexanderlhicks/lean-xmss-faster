@@ -35,12 +35,16 @@ root enters the digest, so the sum check rejects these too; a bit of a sibling o
 by the comparison with the root). It also checks the verifier's sum of the digits against a plain sum, on edge
 patterns.
 
-The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500): it
-depends on the signature only through its digits (the target sum fixes the number of chain steps, not the tests
-that find them), so `--measure` also runs it on GAS_SAMPLE signatures and keeps the largest, with the least and the
-mean (gas.json).
+The gas of the verifier is that of a call to it from a contract, the account warm (a cold account adds 2,500). A
+call whose digits sum to the target costs a base plus a cost for the digit of each chain (`gas_model`), whether it
+is accepted or rejected at the root: `--measure` runs the verifier on GAS_SAMPLE signatures, fits those costs
+exactly (integers, no residual on any call) and takes their largest sum over every V digits of sum T
+(`gas_bound`), the bound gas.json gives. Any other call stops earlier: at once for bad calldata or another length,
+and after the digest, before any chain, for another sum; so the bound holds for every input. `--measure` asserts
+that no call it runs exceeds it: the vectors, the sample, and rejected calls (`rejected_calls`).
 """
 
+from fractions import Fraction
 import hashlib
 import json
 import os
@@ -624,30 +628,74 @@ RUN
             emit log_named_uint("sample: execution gas (call, warm)", used);
         }
     }
+
+    function test_rejected() public {
+        bytes memory all = vm.readFileBinary("cache/gas_rejected.bin");
+        bytes memory cd = new bytes(SIZE);
+        for (uint256 at = 0; at < all.length; at += SIZE) {
+            assembly {
+                mcopy(add(cd, 32), add(add(all, 32), at), SIZE)
+            }
+            run(cd);                                   // warms the account
+            (bool ok, uint256 used) = run(cd);
+            require(!ok, "a bad signature is accepted");
+            emit log_named_uint("rejected: execution gas (call, warm)", used);
+        }
+    }
 }
 """
 
 
+def call(pk, m, sig):
+    """The call verify(root, P, m0, m1, sig), ABI-encoded."""
+    word = lambda x: x.ljust(32, bytes(1))
+    return (K(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4] + word(pk[:N]) + word(pk[N:]) + m[:32]
+            + word(m[32:]) + (SIG_AT - 36).to_bytes(32, "big") + len(sig).to_bytes(32, "big")
+            + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
+
+
 def sample_calls(job):
     """The calls verify(root, P, m0, m1, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
-    over first..last, ABI-encoded."""
+    over first..last, ABI-encoded, and the digits of each."""
     seed, first, last, indices = job
     pk, sk = xmss.keygen_range(seed, first, last)
-    selector, out = K(b"verify(bytes32,bytes32,bytes32,bytes32,bytes)")[:4], b""
-    word = lambda x: x.ljust(32, bytes(1))
+    out, digits = b"", []
     for e in indices:
         m = message(b"gas", e.to_bytes(4, "big"))
         sig = xmss.sign(sk, e, m)
         assert xmss.verify(pk, m, sig)
-        out += (selector + word(pk[:N]) + word(pk[N:]) + m[:32] + word(m[32:]) + (SIG_AT - 36).to_bytes(32, "big")
-                + len(sig).to_bytes(32, "big")
-                + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
-    return out
+        out += call(pk, m, sig)
+        digits.append(xmss.digits(pk[N:], pk[:N], e, m, sig[4:4 + N]))
+    return out, digits
+
+
+REJECTED_RANDOMIZERS = 2**16    # the randomizers searched for the least digit sum
+
+
+def rejected_calls(seed):
+    """Two calls the verifier rejects, of a valid signature at leaf index 500 of the key of seed `seed` over 0..1023:
+    with its randomizer replaced by the one of the first REJECTED_RANDOMIZERS from R0 whose digits sum least (the
+    verifier returns false after the digest; were the chains run first, a sum s would run 216 - s steps, a
+    codeword's 69), and with a bit of its first chain value flipped, which keeps its digits (the verifier runs to
+    the end and returns false at the root). The calls, the least sum, and the digits of the second call."""
+    e = 500
+    pk, sk = xmss.keygen_range(seed, 0, 1023)
+    S, P, prf, root = sk[:4]
+    m = message(b"rejected", bytes(1))
+    sig = xmss.sign(sk, e, m)
+    R0 = int.from_bytes(xmss.keccak256(prf + P + xmss.FRAME + m + xmss.be32(e))[:N], "big")
+    total = lambda R: sum(xmss.digits(P, root, e, m, R))
+    least = min((((R0 + c) % 2**(8 * N)).to_bytes(N, "big") for c in range(REJECTED_RANDOMIZERS)), key=total)
+    assert total(least) < T
+    bad = [sig[:4] + least + sig[4 + N:], sig[:4 + N] + bytes([sig[4 + N] ^ 1]) + sig[5 + N:]]
+    assert not any(xmss.verify(pk, m, x) for x in bad)
+    return b"".join(call(pk, m, x) for x in bad), total(least), xmss.digits(P, root, e, m, sig[4:4 + N])
 
 
 def measure_sample(forge, calldata):
-    """The gas of the verifier on GAS_SAMPLE signatures, of 8 keys, each over 128 leaf indices spread over the tree:
-    (least, mean, largest)."""
+    """The gas of the verifier on GAS_SAMPLE signatures, of 8 keys, each over 128 leaf indices spread over the tree,
+    and on the calls of `rejected_calls`: the gas and the digits of each signature, the gas of each rejected call,
+    and what `rejected_calls` gives besides the calls."""
     import multiprocessing
     per, chunk = GAS_SAMPLE // 8, 32
     jobs = []
@@ -656,22 +704,101 @@ def measure_sample(forge, calldata):
         last = first + per - 1
         jobs += [(bytes([32 + k]) * 32, first, last, range(at, at + chunk)) for at in range(first, last + 1, chunk)]
     with multiprocessing.Pool() as pool:
-        sample = b"".join(pool.map(sample_calls, jobs))
-    assert len(sample) == GAS_SAMPLE * calldata
+        rejected = pool.apply_async(rejected_calls, (bytes([40]) * 32,))
+        parts = pool.map(sample_calls, jobs)
+        bad, least_sum, at_root = rejected.get()
+    sample = b"".join(p[0] for p in parts)
+    digits = [x for p in parts for x in p[1]]
+    assert len(sample) == GAS_SAMPLE * calldata and len(digits) == GAS_SAMPLE and len(bad) == 2 * calldata
     os.makedirs(os.path.join(HERE, "cache"), exist_ok=True)
-    data, test = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "test", "GasSample.t.sol")
+    data, data_bad = os.path.join(HERE, "cache", "gas_sample.bin"), os.path.join(HERE, "cache", "gas_rejected.bin")
+    test = os.path.join(HERE, "test", "GasSample.t.sol")
     try:
         open(data, "wb").write(sample)
+        open(data_bad, "wb").write(bad)
         open(test, "w").write(SAMPLE_TEST.replace("RUN", RUN).replace("SIZE", str(calldata)))
         run = subprocess.run([forge, "test", "-vv", "--match-path", "test/GasSample.t.sol"], cwd=HERE, capture_output=True, text=True)
     finally:
-        for path in (data, test):
+        for path in (data, data_bad, test):
             if os.path.exists(path):
                 os.remove(path)
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-3000:]
     gas = [int(x) for x in re.findall(r"sample: execution gas \(call, warm\): (\d+)", run.stdout)]
-    assert len(gas) == GAS_SAMPLE, len(gas)
-    return min(gas), round(sum(gas) / len(gas)), max(gas)
+    gas_bad = [int(x) for x in re.findall(r"rejected: execution gas \(call, warm\): (\d+)", run.stdout)]
+    assert len(gas) == GAS_SAMPLE and len(gas_bad) == 2, (len(gas), len(gas_bad))
+    return gas, digits, gas_bad, least_sum, at_root
+
+
+def features(x):
+    """The terms of the gas model of a call whose digits are x: 1, then for each chain i and each digit k from 1 to
+    W - 1, whether chain i's digit is k, but for the last chain's digit 1."""
+    return [1] + [int(x[i] == k) for i in range(V) for k in range(1, W) if (i, k) != (V - 1, 1)]
+
+
+def gas_model(digits, gas):
+    """The gas of a call whose digits sum to T, fitted exactly on calls of digits `digits` and gas `gas`: base, plus
+    cost[i][d] for each chain i of digit d.
+
+    Every input reaching the chains runs the same code but for the chains: the digest, the sum check, the one-time
+    key and the path hash inputs of fixed lengths, compute addresses and places with the same operations whatever
+    the leaf index, write memory already grown, and the comparison with the root ends the call, so its gas depends
+    on the digits alone. Chain i runs a code of its own, which reads only its digit and leaves the stack and the
+    size of memory as it found them but for its end, which every digit writes: its gas depends on its digit alone.
+    (The chains differ: chain 0 leaves out the write of its index, 0, already in the address, and the compiler
+    lays out the last one's branches otherwise.) The digits sum to T, so cost[i][0] and cost[V - 1][1] are taken 0
+    (base and the others absorb them). The model is solved in exact rationals on independent calls, must give
+    integers and must give the gas of every call exactly; returns (base, cost)."""
+    n = len(features(digits[0]))
+    basis = {}                                  # pivot column: a row with 1 there and 0 in the other pivots' columns
+    for x, g in zip(digits, gas):
+        assert sum(x) == T
+        row = [Fraction(f) for f in features(x)] + [Fraction(g)]
+        for p, b in basis.items():
+            row = [a - row[p] * c for a, c in zip(row, b)]
+        p = next((j for j in range(n) if row[j]), None)
+        if p is not None:
+            row = [a / row[p] for a in row]
+            for q in basis:
+                basis[q] = [a - basis[q][p] * c for a, c in zip(basis[q], row)]
+            basis[p] = row
+    assert len(basis) == n, f"the calls fix {len(basis)} of the {n} terms of the gas model"
+    solution = [basis[j][n] for j in range(n)]
+    assert all(s.denominator == 1 for s in solution), solution
+    base, rest = int(solution[0]), iter(int(s) for s in solution[1:])
+    cost = [[0] + [0 if (i, k) == (V - 1, 1) else next(rest) for k in range(1, W)] for i in range(V)]
+    for x, g in zip(digits, gas):
+        assert predicted(base, cost, x) == g, (x, g, predicted(base, cost, x))
+    return base, cost
+
+
+def predicted(base, cost, x):
+    """The gas of a call of digits x by the model."""
+    return base + sum(cost[i][d] for i, d in enumerate(x))
+
+
+def gas_bound(base, cost):
+    """The largest gas of the model over every V digits of W positions that sum to T, and digits that take it: for
+    each sum of the digits of the chains so far, the most they can cost."""
+    best = {0: (0, [])}                         # a sum of the digits so far: the most they cost, digits that do
+    for i in range(V):
+        step = {}
+        for s, (g, x) in best.items():
+            for d in range(W):
+                if s + d <= T and (s + d not in step or g + cost[i][d] > step[s + d][0]):
+                    step[s + d] = (g + cost[i][d], x + [d])
+        best = step
+    return base + best[T][0], best[T][1]
+
+
+def runs(cost):
+    """The costs of the chains, chains of equal costs in a row together: [first chain, last chain, costs]."""
+    out = []
+    for i, c in enumerate(cost):
+        if out and out[-1][2] == c:
+            out[-1][1] = i
+        else:
+            out.append([i, i, c])
+    return out
 
 
 def file_sha256(*path):
@@ -679,8 +806,9 @@ def file_sha256(*path):
 
 
 def measure():
-    """Runs the tests of the verifier and writes gas.json: the verifier's parameters and the gas of a call to it,
-    the largest over the test vectors and GAS_SAMPLE more signatures."""
+    """Runs the tests of the verifier and writes gas.json: the verifier's parameters, the gas model fitted on
+    GAS_SAMPLE signatures and the bound it gives for every input, the gas of the test vectors, of the sample and
+    of rejected calls, each of which must not exceed the bound."""
     forge = os.environ.get("FORGE", "forge")
     version = subprocess.run([forge, "--version"], capture_output=True, text=True, check=True).stdout.split("\n")[0].split()[-1]
     run = subprocess.run([forge, "test", "-vv", "--match-path", "test/LeanXmss.t.sol"], cwd=HERE, capture_output=True, text=True)
@@ -690,14 +818,26 @@ def measure():
            for key in ("signature bytes", "calldata bytes", "calldata zero bytes", "execution gas (call, warm)")}
     gas = log["execution gas (call, warm)"]             # one per accepted vector
     assert len(gas) >= 3 and set(log["signature bytes"]) == {SIG} and set(log["calldata bytes"]) == {scheme.CALLDATA}, log
-    least, mean, largest = measure_sample(forge, scheme.CALLDATA)
+    sample, digits, rejected, least_sum, at_root = measure_sample(forge, scheme.CALLDATA)
+    base, cost = gas_model(digits, sample)
+    bound, worst = gas_bound(base, cost)
+    assert max(gas + sample + rejected) <= bound, (max(gas + sample + rejected), bound)
+    assert rejected[1] == predicted(base, cost, at_root), (rejected[1], predicted(base, cost, at_root))
+    least, mean, largest = min(sample), round(sum(sample) / len(sample)), max(sample)
     out = dict(forge=version, solc=solc, verifier="LeanXmss", n=N, height=H, wots=[V, W, T],
                signature_bytes=SIG, calldata_bytes=scheme.CALLDATA, hash_calls=scheme.VERIFY_CALLS,
-               permutations=scheme.VERIFY, execution_gas=max(gas + [largest]), execution_gas_of_each_vector=gas,
+               permutations=scheme.VERIFY, execution_gas=bound,
+               execution_gas_model=dict(base=base, digit_costs=[dict(chains=[a, b], costs=c) for a, b, c in runs(cost)],
+                                        worst_digits="".join(map(str, worst))),
+               execution_gas_of_each_vector=gas,
                execution_gas_sample=dict(signatures=GAS_SAMPLE, least=least, mean=mean, largest=largest),
+               execution_gas_rejected=dict(randomizers=REJECTED_RANDOMIZERS, least_digit_sum=least_sum,
+                                           at_the_least_digit_sum=rejected[0], at_the_root=rejected[1]),
                verifier_sha256=file_sha256("src", "LeanXmss.sol"), test_sha256=file_sha256("test", "LeanXmss.t.sol"),
                calldata_zero_bytes_of_each_vector=log["calldata zero bytes"])
-    print(f"LeanXmss: {out['execution_gas']} gas, the largest measured (vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} signatures: {least} to {largest}, mean {mean}), {SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
+    print(f"LeanXmss: at most {bound} gas for any input (warm call; vectors {' '.join(map(str, gas))}; {GAS_SAMPLE} "
+          f"signatures: {least} to {largest}, mean {mean}; rejected at digit sum {least_sum}: {rejected[0]}, at the "
+          f"root: {rejected[1]}), {SIG} bytes, {scheme.VERIFY_CALLS} hash calls")
     open(os.path.join(HERE, "gas.json"), "w").write(json.dumps(out, indent=1) + "\n")
 
 
