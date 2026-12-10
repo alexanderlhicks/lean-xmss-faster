@@ -25,7 +25,8 @@ reverts.
     signature: leaf index e (4, little-endian) | R (18) | 72 chain values (18 each) | 32 siblings (18 each, bottom first)
 
 test/LeanXmss.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each (one key over
-the leaf indices 0 to 1023, the other over the last 1,024, below 2^32), logs the gas of one verification, and checks
+the leaf indices 0 to 1023, the other over the last 1,024, below 2^32), and one at the second randomizer whose digits
+sum to the target (the signer takes the first; a verifier accepts any), logs the gas of one verification, and checks
 that tampered calls are rejected: a bit of every byte of the signature, every bit of its leaf index, every bit of
 the key and of the message (a bit of the low bytes of the key or of m1 reverts), other lengths, another offset, a
 call cut short; signatures whose digest has digits of sum one below and one above the target, which only the sum
@@ -539,24 +540,37 @@ def sources():
             assert xmss.verify(pk, m, sig) and calls - before == scheme.VERIFY_CALLS
             vectors.append(("python_key%d_%d" % (key, j), pk, m, sig))
 
-    # Rejected: of the second key and its last message.
+    # Of the second key and its last message.
     S, P, prf = sk[:3]
     root = pk[:N]
     rejected = []
-    # Digits of a sum next to the target (one above is the direction of a forgery), which only the sum check
-    # rejects: the valid signature with another randomizer, whose digest has digits of that sum, and its chains
-    # opened at them; without the sum check they would verify.
     R0 = int.from_bytes(xmss.keccak256(prf + P + xmss.FRAME + m + xmss.be32(e))[:N], "big")
     starts = xmss.wots_secrets(P, S, e)
     at_path = 4 + N + V * N
-    for name, total in (("below", T - 1), ("above", T + 1)):
-        c = 0
+
+    def resigned(total, c):
+        """The valid signature with another randomizer, the first from R0 + c on (big-endian modulo 2^(8 N)) whose
+        digest has digits of sum `total`, and its chains opened at those digits."""
         while sum(x := xmss.digits(P, root, e, m, R := ((R0 + c) % 2**(8 * N)).to_bytes(N, "big"))) != total:
             c += 1
-        values = [xmss.chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
-        off_sum = sig[:4] + R + b"".join(values) + sig[at_path:]
+        return sig[:4] + R + b"".join(xmss.chain(P, e, i, starts[i], 0, x[i]) for i in range(V)) + sig[at_path:]
+
+    assert resigned(T, 0) == sig                # the signer's randomizer is the least from R0 that reaches the target
+    # Accepted: the signature at the next randomizer after the signer's whose digits sum to the target. The signer
+    # takes the least such randomizer, but the verifier checks only the sum: a verifier that demands the least
+    # rejects a valid signature.
+    second = resigned(T, (int.from_bytes(sig[4:4 + N], "big") - R0) % 2**(8 * N) + 1)
+    before = calls
+    assert second != sig and xmss.verify(pk, m, second) and calls - before == scheme.VERIFY_CALLS
+    vectors.append(("python_second_randomizer", pk, m, second))
+    # Rejected: digits of a sum next to the target (one above is the direction of a forgery), which only the sum
+    # check rejects: the valid signature with another randomizer, whose digest has digits of that sum, and its chains
+    # opened at them; without the sum check they would verify.
+    for name, total in (("below", T - 1), ("above", T + 1)):
+        off_sum = resigned(total, 0)
         assert len(off_sum) == SIG and not xmss.verify(pk, m, off_sum)
-        ends = [xmss.chain(P, e, i, values[i], x[i], W - 1) for i in range(V)]
+        x = xmss.digits(P, root, e, m, off_sum[4:4 + N])
+        ends = [xmss.chain(P, e, i, off_sum[4 + N + N * i:4 + N + N * (i + 1)], x[i], W - 1) for i in range(V)]
         path = [off_sum[at_path + N * z:at_path + N * (z + 1)] for z in range(H)]
         assert xmss.climb(P, xmss.th(P, xmss.adrs(xmss.WOTS_PK, e), b"".join(ends)), e, path) == root
         rejected.append(("python_sum_" + name, pk, m, off_sum))
