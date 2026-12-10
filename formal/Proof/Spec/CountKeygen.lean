@@ -13,7 +13,7 @@ the SHAKE256 call of `P` and the randomizer's secret, the `2^H` one-time public 
 parameter of `N` and a root of at most `N`.
 -/
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model Calls
 
@@ -62,4 +62,4 @@ theorem runs_keygen (S : Bytes) (hS : S.length = 32) :
 
 end Calls
 
-end leanXmss.Spec
+end leanXMSS.Spec

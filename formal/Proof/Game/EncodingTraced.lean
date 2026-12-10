@@ -21,7 +21,7 @@ forgetting both traces `detailedGameWithCache`
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 noncomputable def cappedEncodingTracedMappedAdversaryImpl
     (publicKey : PublicKey) (secretKey : SecretKey) :
@@ -131,7 +131,7 @@ theorem cappedDetailedGameWithEncodingTrace_cache_projection
           rfl
     _ = _ := cappedDetailedGameWithSigningTrace_cache_projection adversary
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

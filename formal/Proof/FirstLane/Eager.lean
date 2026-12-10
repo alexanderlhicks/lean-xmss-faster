@@ -20,7 +20,7 @@ trace's encoding actions or the reveal-probe monitor on its chain actions.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.FirstLaneOracleSimulation
+namespace leanXMSS.Security.FirstLaneOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -211,7 +211,7 @@ def ExperimentHit {α : Type _}
     (result : (Index → Digest) × (α × ActionTrace Index)) : Prop :=
   CombinedHit result.1 result.2.2
 
-end leanXmss.Security.FirstLaneOracleSimulation
+end leanXMSS.Security.FirstLaneOracleSimulation
 end
 
 end

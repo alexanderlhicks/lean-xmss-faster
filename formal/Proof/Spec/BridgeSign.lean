@@ -13,7 +13,7 @@ returns the encoding of what the proofs' signer returns, at every leaf index and
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -171,4 +171,4 @@ theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Mess
     rw [runFixed_wotsSecrets, runFixed_values, runFixed_path]
     simp only [id_pure, Option.map_some, encSignature, List.flatMap_def]
 
-end leanXmss.Spec
+end leanXMSS.Spec

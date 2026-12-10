@@ -34,7 +34,7 @@ runs the program, then emits the forgery's primary probes, in the eager experime
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 variable (table : GlobalChainValueIndex → Digest) (keyView : ProgrammedGlobalChainKeygenView)
   (edgeHigh : GlobalChainEdgeIndex → Residual)
@@ -2484,7 +2484,7 @@ noncomputable def globalFirstLaneExactPublicEagerExperiment
   FirstLaneOracleSimulation.eagerExperiment
     (globalFirstLaneExactTracedPublicProgram adversary)
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

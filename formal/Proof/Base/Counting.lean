@@ -15,7 +15,7 @@ section
 (`counted_bind`). `Proof/Base/QueryBound.lean` counts hash queries with it.
 -/
 
-namespace leanXmss.Security.QueryCounting
+namespace leanXMSS.Security.QueryCounting
 
 open _root_.OracleComp OracleSpec ENNReal
 
@@ -102,7 +102,7 @@ theorem expectedSimulatedQueryCount_eq_counted {σ : Type}
       congr 1
       split <;> simp
 
-end leanXmss.Security.QueryCounting
+end leanXMSS.Security.QueryCounting
 end
 
 end

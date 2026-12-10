@@ -16,7 +16,7 @@ trusted base of the theorems) against known answers:
 
 namespace Tests
 
-open leanXmss.Keccak leanXmss.Model
+open leanXMSS.Keccak leanXMSS.Model
 
 /-- The bytes `0, 1, …, n - 1`, modulo `256`. -/
 def ramp (n : ℕ) : List UInt8 := (List.range n).map Nat.toUInt8

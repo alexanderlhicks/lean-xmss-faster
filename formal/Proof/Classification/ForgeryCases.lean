@@ -19,7 +19,7 @@ collision, a leaf collision with the honest WOTS public key or a Merkle path col
 `freshLeafIndex_forgery_has_badEvent` name the case as one indexed `BadEvent`.
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def recoveredEndpoints (step : ChainIndex → Nat → Digest → Digest)
     (encoding : Encoding) (values : ChainIndex → Digest) : ChainIndex → Digest :=
@@ -239,7 +239,7 @@ theorem freshLeafIndex_forgery_has_badEvent
   · obtain ⟨level, hlevel⟩ := hmerkle
     exact ⟨.merkle level, hlevel⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

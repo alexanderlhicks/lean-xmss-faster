@@ -15,7 +15,7 @@ the cache resolves each of these computations to the value the model's secret ke
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -25,7 +25,7 @@ open Seeded DeterministicSigning
 derivation, as the real signer reads them. -/
 def Derivations.secret (d : Derivations) : LeafIndex → ChainIndex → Digest :=
   fun index chain =>
-    leanXmss.HashSig.secretOf chain.val (leanXmss.HashSig.xofPrefix .chains (xofAnswer (d.ots index)))
+    leanXMSS.HashSig.secretOf chain.val (leanXMSS.HashSig.xofPrefix .chains (xofAnswer (d.ots index)))
 
 /-- The model's key generation with the table's secrets. -/
 def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
@@ -33,7 +33,7 @@ def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
 
 /-- The model key a logged run of `honestRun` gives. -/
 noncomputable def modelSecretKey (d : Derivations) (result : Digest × QueryLog HashSpec) :
-    leanXmss.Security.SecretKey :=
+    leanXMSS.Security.SecretKey :=
   Concrete.precomputedSecretKey d.parameter result.1 d.secret (hashCacheOfLog result.2)
 
 def modelPublicKey (d : Derivations) (result : Digest × QueryLog HashSpec) : PublicKey :=
@@ -142,7 +142,7 @@ theorem replay_eq (h : Prepared seed d result cache) {α : Type} {c : OracleComp
 
 end Prepared
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

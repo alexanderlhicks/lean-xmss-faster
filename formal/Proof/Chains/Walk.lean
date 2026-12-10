@@ -19,7 +19,7 @@ key returns the table's value without sampling or changing the cache
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem simulate_keyChainWalk_run_eq_pure_of_table_matches
     (cache : QueryCache HashSpec) (secretKey : SecretKey)
@@ -73,7 +73,7 @@ theorem simulate_chainWalk_run_eq_pure_of_table_matches
   exact simulate_keyChainWalk_run_eq_pure_of_table_matches cache secretKey chain table hseeds
     hedges leafIndex steps hsteps
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

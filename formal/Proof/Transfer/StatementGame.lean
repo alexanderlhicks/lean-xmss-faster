@@ -21,7 +21,7 @@ are `(q + slack) · 2^-bits` when `a ≤ 2^k` and `c ≤ slack · 2^k` (`scaled_
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 open Model Transfer
 
@@ -167,6 +167,6 @@ theorem scaled_bound_le {a c k bits slack : ℕ} (ha : a ≤ 2 ^ k) (hc : c ≤ 
             = ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ bits * (2 ^ k * (2 : ℝ≥0∞)⁻¹ ^ k) := by ring
           _ = _ := by rw [hone, mul_one]
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

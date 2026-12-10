@@ -31,7 +31,7 @@ capped encoding monitor hit on the trace; `Proof/Classification/Loss.lean` uses 
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 open EncodingMonitor (ObservedAction)
 
@@ -1052,7 +1052,7 @@ theorem cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_moni
         hforgedValid hdigest
         (by simpa [hactions] using hactionNodup)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

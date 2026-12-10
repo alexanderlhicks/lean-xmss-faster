@@ -15,7 +15,7 @@ from the same leaf along the same path or collide at one level (`samePath_or_has
 `ForgeryCases`.
 -/
 
-namespace leanXmss.Security.Merkle
+namespace leanXMSS.Security.Merkle
 
 /-- Ascend `steps` levels, starting at `position`, using the supplied authentication path. -/
 def ascend {α β : Type} (nodeHash : Nat → α → β → α) (path : Nat → β) :
@@ -99,7 +99,7 @@ theorem sameXmssPath_or_hasCollision {α β : Type} (nodeHash : Nat → α → �
     · simpa using hne
     · simpa using heq
 
-end leanXmss.Security.Merkle
+end leanXMSS.Security.Merkle
 end
 
 end

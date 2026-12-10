@@ -26,7 +26,7 @@ distribution.
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 variable (table : GlobalChainValueIndex → Digest) (keyView : ProgrammedGlobalChainKeygenView)
   (edgeHigh : GlobalChainEdgeIndex → Residual)
@@ -606,7 +606,7 @@ theorem ProgrammedGlobalChainKeygenFullCacheStableRelation.toStable
     ProgrammedGlobalChainKeygenStableRelation left right :=
   ⟨hrel.1.1, hrel.2.1, hrel.2.2.1⟩
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

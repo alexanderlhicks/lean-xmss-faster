@@ -14,7 +14,7 @@ fixed permutation `σ` it returns its value `runFixed σ` with certainty.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model
 
@@ -90,4 +90,4 @@ theorem fixed_verify (pk m sig : Bytes) : Fixed σ impl (verify pk m sig) := by
   · exact .pure _
   · exact .bind (fixed_climb h _ _ _ _) fun _ ↦ .pure _
 
-end leanXmss.Spec
+end leanXMSS.Spec

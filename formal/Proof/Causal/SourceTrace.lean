@@ -19,7 +19,7 @@ trace unchanged and runs as `romImpl` on the cache (`sourceDirectTracedVerifierI
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def unloggedMappedAdversaryImpl
     (_publicKey : PublicKey) (secretKey : SecretKey) :
@@ -110,7 +110,7 @@ theorem sourceDirectTracedVerifierImpl_run_eq {α : Type _}
     (fun input state => sourceDirectTracedVerifierImpl_query_run_eq
       input state.1 state.2) computation (cache, trace)
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

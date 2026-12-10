@@ -19,7 +19,7 @@ verification bit (`GameOutcome`), and `GameOutcome.won` maps it to the game's re
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 structure GameOutcome where
   publicKey : PublicKey
@@ -78,7 +78,7 @@ theorem forgeAdvantage_eq_detailedGameWithCache
     prEvent_map]
 
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

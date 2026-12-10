@@ -21,7 +21,7 @@ follow the trace's causal reveals (`advanceObserved_preserves_stateAgrees`,
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 namespace RevealProbeOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
@@ -277,7 +277,7 @@ theorem advanceObserved_preserves_replayed_reveals
 
 end RevealProbeOracleSimulation
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

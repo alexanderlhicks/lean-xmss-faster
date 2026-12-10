@@ -17,7 +17,7 @@ its cache (`Concrete.precomputedSignBoundedAttempts_run_succ_eq`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 noncomputable def Concrete.precomputedSignBoundedAttemptsContinuation
     (attempts trial : Nat) (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
@@ -68,7 +68,7 @@ theorem Concrete.precomputedSignBoundedAttempts_run_succ_eq
   rcases result with ⟨result, resultCache⟩
   cases result <;> simp [Concrete.precomputedSignBoundedAttemptsContinuation]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

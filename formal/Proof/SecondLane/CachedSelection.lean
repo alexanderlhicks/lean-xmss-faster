@@ -14,13 +14,13 @@ The signer selects only inputs whose cached digest, if any, decodes
 game, whose signed leaf indices are distinct, a cached-selection collision is `Ghost.PreBad` (a
 first entry selected a cached input partnered in its initial cache) or `Ghost.PostBad` (a later
 query repeated a selected digest) (`cachedSelection_event_le`), both defined in
-`leanXmss.Security.Proof.OwnSecondLane`. `cappedDetailedGameAfterKeygenWithSigningTrace_eq_map` writes the traced
+`leanXMSS.Security.Proof.OwnSecondLane`. `cappedDetailedGameAfterKeygenWithSigningTrace_eq_map` writes the traced
 game through the ghost-count handler `Ghost.impl`.
 -/
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- Every signature selected an input whose initially cached digest, if any, is valid. -/
 def SigningCacheTrace.SelectedValid (secretKey : SecretKey) (trace : SigningCacheTrace) : Prop :=
@@ -154,7 +154,7 @@ theorem cappedDetailedGameAfterKeygenWithSigningTrace_eq_map (adversary : Advers
   rw [h]
   simp [verifyCont, map_bind, bind_map_left, Functor.map_map]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -19,7 +19,7 @@ proofs' reading of them (`xofHash_id`, `encDigest_secretOf`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -185,4 +185,4 @@ theorem le_keyPrf {l : Bytes} (hl : l.length = 50) :
     show (2 : ℕ) ^ digestBits = 256 ^ N by decide, le_mod, ← ofLe_drop,
     le_ofLe_of_length (by rw [List.length_drop, hl]; decide)]
 
-end leanXmss.Spec
+end leanXMSS.Spec

@@ -17,7 +17,7 @@ the whole game's: the adversary's own hash calls (`OwnHashBound`), and the verif
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A hash query of the game's world. -/
 def IsWorldHashQuery : OracleWorld.Domain → Prop := fun input => input matches .inr _
@@ -175,7 +175,7 @@ theorem isQueryBoundP_liftM_of_total {α : Type} (computation : HC α) (n : Nat)
 
 end VerifyBound
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

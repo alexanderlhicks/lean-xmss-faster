@@ -18,7 +18,7 @@ absent from an initial cache gets the digest of its target input, which that cac
 
 open OracleComp ENNReal
 
-namespace leanXmss.Security.Rom
+namespace leanXMSS.Security.Rom
 
 /-- A uniform 256-bit oracle output has any fixed 144-bit truncation with probability exactly `2^-144`. -/
 theorem uniform_truncate_probability (target : Digest) :
@@ -48,7 +48,7 @@ def AdaptiveFreshDigestCollisionWith (initialCache finalCache : QueryCache HashS
       Concrete.CacheView.digestAt finalCache input =
         Concrete.CacheView.digestAt finalCache (targetInput input)
 
-end leanXmss.Security.Rom
+end leanXMSS.Security.Rom
 end
 
 end

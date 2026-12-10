@@ -19,7 +19,7 @@ among them (`WinningOutcomeBadEventOccurs.forged_chain_coordinate_not_mem_return
 
 open OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 abbrev ChainValueIndex := ChainKey × Digit
 
@@ -126,7 +126,7 @@ theorem WinningOutcomeBadEventOccurs.forged_chain_coordinate_not_mem_returned
     hforgedDecode request signature signedEncoding hreturned hsignedDecode hleafIndex
   exact (not_lt_of_ge hdigit) hbackward
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

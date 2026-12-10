@@ -16,7 +16,7 @@ uniform `Fin n` table (`evalDist_sequenceFin_uniform`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 variable {D R : Type} [DecidableEq D]
 
@@ -107,7 +107,7 @@ theorem evalDist_sequenceFin_uniform [Fintype R] (n : Nat) :
         _ =ᵈ _ := SampleableType.map_uniformSample_evalDistEq_of_bijective
           (finHeadTailEquiv R n).bijective
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

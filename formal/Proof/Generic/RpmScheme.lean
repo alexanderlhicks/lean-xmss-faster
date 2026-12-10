@@ -16,7 +16,7 @@ on the latter is a bound on the former (`advantageAtMost_xmssScheme`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Rpm
+namespace leanXMSS.Rpm
 
 open Model Transfer Generic HashSig
 
@@ -40,6 +40,6 @@ theorem advantageAtMost_xmssScheme {N : ℕ} {bound : ℕ → ℝ≥0∞}
         SigningTranscript.NoLeafIndexReused, List.map_map, Function.comp_def])
     h
 
-end leanXmss.Rpm
+end leanXMSS.Rpm
 
 end

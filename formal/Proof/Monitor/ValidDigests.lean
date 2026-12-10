@@ -19,7 +19,7 @@ digest one over their number.
 
 open OracleComp ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 namespace TargetSum
 
@@ -61,7 +61,7 @@ theorem validDigests_card_pos : 0 < validDigests.card :=
 
 end TargetSum
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

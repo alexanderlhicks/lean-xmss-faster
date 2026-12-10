@@ -19,7 +19,7 @@ recovered from it (`verify_true_leaf_query_cached_in_largerCache`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 theorem tweakableHash_query_cached
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
@@ -140,9 +140,9 @@ theorem rootTree_leaf_query_cached
     treeSubtreeValid_rootNode (treeCovers_rootNode _) beforeCache
     afterCache cache digest htree hafter
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 /-- Replaying a WOTS public key after its leaf computation is stable in every larger cache. -/
 theorem leafAt_oneTimePublicKey_eq_in_largerCache
@@ -259,9 +259,9 @@ theorem rootTree_oneTimePublicKey_eq_in_largerCache
       afterCache largerCache digest htree hle
   exact (hstable cache hafter).symm.trans (hstable largerCache (hafter.trans hle))
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- Key generation fixes every honest WOTS public key in all later cache extensions. -/
 theorem Concrete.keygen_oneTimePublicKey_eq_of_cache_le
@@ -280,9 +280,9 @@ theorem Concrete.keygen_oneTimePublicKey_eq_of_cache_le
   exact Concrete.CacheReplay.rootTree_oneTimePublicKey_eq_in_largerCache
     parameter secret leafIndex root keyResult.2 largerCache hroot hle
 
-end leanXmss.Security
+end leanXMSS.Security
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- Every supported key generation caches the honest leaf input for every leaf index. -/
 theorem Concrete.keygen_cache_has_leafInput
@@ -328,9 +328,9 @@ theorem Concrete.keygen_cache_leafInput_eq_none_of_ne
       · exact hforged
       · exact hhonest
 
-end leanXmss.Security
+end leanXMSS.Security
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 /-- A supported successful verification caches its exact recovered leaf input in every later cache. -/
 theorem verify_true_leaf_query_cached_in_largerCache
@@ -346,7 +346,7 @@ theorem verify_true_leaf_query_cached_in_largerCache
         (Concrete.CacheView.encodingHash largerCache publicKey.parameter publicKey.root leafIndex
           (message, signature.randomness)) = some encoding ∧
       largerCache (Concrete.CacheView.leafInput publicKey.parameter leafIndex
-        (leanXmss.Security.recoveredEndpoints
+        (leanXMSS.Security.recoveredEndpoints
           (fun chain => Concrete.CacheView.chainStep largerCache publicKey.parameter leafIndex chain)
           encoding signature.chainValue)) = some output := by
   unfold Concrete.verify at hmem
@@ -400,7 +400,7 @@ theorem verify_true_leaf_query_cached_in_largerCache
       · rw [hendpointsEval]
         exact hleafLe hleafCached
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

@@ -16,7 +16,7 @@ often, and security with bounds on every path and a slack of at most `V` gives s
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 open Transfer
 
@@ -90,6 +90,6 @@ theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK 
       omega
     · exact (prEvent_eq_zero_of_forall_mem_support _ _ fun _ _ ↦ id).le
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

@@ -17,7 +17,7 @@ of a signing run (`evalDist_runSigning_memoize`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -76,7 +76,7 @@ theorem evalDist_runSigning_memoize {α : Type} (sign : Request → OracleComp H
   rw [StateT.run'_eq, StateT.run'_eq]
   exact (herases.evalDist_run prepared.2 le_rfl).map _
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

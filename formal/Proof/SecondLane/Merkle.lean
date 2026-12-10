@@ -22,7 +22,7 @@ generation cached no other input at that address.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.CappedMerkle
+namespace leanXMSS.Security.CappedMerkle
 
 theorem detailed_execution_verified_merkle_query_cached_as
     (adversary : Adversary)
@@ -562,7 +562,7 @@ theorem merkle_event_afterKeygen_orientation
     exact fresh_merkle_witness_afterKeygen_orientation adversary keyResult hkeygen execution
       hafter hevent.1 forgedEncoding hforgedDecode level hmerkle
 
-end leanXmss.Security.CappedMerkle
+end leanXMSS.Security.CappedMerkle
 end
 
 end

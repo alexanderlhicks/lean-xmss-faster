@@ -15,7 +15,7 @@ probability at most `Φ / 2^144`.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 open Partner
 
@@ -86,7 +86,7 @@ theorem sign_collision_le (leafIndex : LeafIndex) (message : Message) (cache : Q
             W cache secretKey.parameter secretKey.root leafIndex (m, ρ) else 0)
           (fun _ _ => zero_le) (Finset.mem_univ message)
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

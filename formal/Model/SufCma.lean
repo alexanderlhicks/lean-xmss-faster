@@ -18,7 +18,7 @@ that an adversary wins by its work in that mode.
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 /-- The kinds of work that the game counts. -/
 inductive QueryKind where
@@ -135,6 +135,6 @@ def StronglyUnforgeable [DecidableEq Index] [DecidableEq Message] [DecidableEq S
     HasQueryBound scheme mode adversary q →
       advantage scheme adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

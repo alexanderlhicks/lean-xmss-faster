@@ -22,7 +22,7 @@ of the run (`relTriple_enforcedHit_append`). `Proof/FirstLane/Bound.lean` and
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem relTriple_enforcedHit_append {Index : Type _} {α : Type _} {β : Type _}
     [Fintype Index] [DecidableEq Index]
@@ -225,7 +225,7 @@ theorem relTriple_simulateQ_bind_bounded_firstLane {ι : Type _} {Index : Type _
         intro _leftResult _rightResult hresult
         exact Or.inr (by simpa [List.append_assoc] using hresult)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

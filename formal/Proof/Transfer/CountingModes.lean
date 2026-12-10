@@ -23,7 +23,7 @@ adversary wins (`prEvent_countedGame_le_truncate`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model Transfer
 
@@ -280,9 +280,9 @@ theorem prEvent_countedGame_le_truncate (adversary : PK →
 
 end Games
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
@@ -298,6 +298,6 @@ theorem StronglyUnforgeable.mono_mode {scheme : SignatureScheme Seed PK SK Index
   exact (OracleComp.prEvent_eq_one_iff _ _).mpr fun r hr ↦
     (Finset.sum_le_sum_of_subset hsub).trans (hq' r hr)
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

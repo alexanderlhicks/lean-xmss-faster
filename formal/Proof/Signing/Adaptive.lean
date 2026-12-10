@@ -30,7 +30,7 @@ included) and however many signatures it asks for.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open Model Transfer HashSig Generic Calls
 
@@ -578,4 +578,4 @@ theorem romBoundAdv_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) (n : ℕ) :
   rw [simulateQ_bind, StateT.run_bind, run_hashW_cut, adaptiveScheme_keygen, map_bind]
   exact prEvent_keygen_le hX q main hq _ (by simp) _ fun x hx ↦ by simp at hx
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

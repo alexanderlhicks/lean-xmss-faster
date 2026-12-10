@@ -23,7 +23,7 @@ generation and verification unchanged.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 noncomputable def signRequestEquiv : SignRequest ≃ (LeafIndex × Message) where
   toFun request := (request.leafIndex, request.message)
@@ -47,7 +47,7 @@ variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 
 /-- The trials `base + trial, base + trial + 1, ...` against the precomputed key, stopping at the first
 admissible encoding. -/
-def tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.SecretKey)
+def tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.SecretKey)
     (leafIndex : LeafIndex) (message : Message) : Nat → Nat → m (Option Signature)
   | 0, _ => pure none
   | attempts + 1, trial => do
@@ -59,20 +59,20 @@ def tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.SecretKey)
 /-- The randomizer base a derivation's answer gives: the first 18 bytes of Keccak-256's answer, read
 big-endian. -/
 def randomizerBase (output : HashOutput) : Randomness :=
-  leanXmss.Generic.randomizerOf (Bridge.keccakAnswer output)
+  leanXMSS.Generic.randomizerOf (Bridge.keccakAnswer output)
 
 /-- The signer with its randomizer base read from a table of the derivations' answers. -/
-def tableSign (randomizers : RandomizerOutputs) (secretKey : leanXmss.Security.SecretKey)
+def tableSign (randomizers : RandomizerOutputs) (secretKey : leanXMSS.Security.SecretKey)
     (leafIndex : LeafIndex) (message : Message) : m (Option Signature) :=
   tableSignFrom (randomizerBase (randomizers ⟨leafIndex, message⟩))
     secretKey leafIndex message signingAttemptLimit 0
 
-noncomputable def tableScheme (randomizers : RandomizerOutputs) : Scheme leanXmss.Security.SecretKey where
+noncomputable def tableScheme (randomizers : RandomizerOutputs) : Scheme leanXMSS.Security.SecretKey where
   keygen := Concrete.scheme.keygen
   sign := fun sk leafIndex message => liftM (tableSign randomizers sk leafIndex message : OracleComp HashSpec _)
   verify := Concrete.scheme.verify
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

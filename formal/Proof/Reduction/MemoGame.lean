@@ -18,7 +18,7 @@ forwarded one (`transcriptReduction_win`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -54,7 +54,7 @@ theorem prob_sourceGame_le_memo (sign : SignRequest → OracleComp HashSpec (Opt
   intro result hresult hwin
   exact transcriptReduction_win publicKey adversary result (evaluateSource_support sign _ cache hresult) hwin
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

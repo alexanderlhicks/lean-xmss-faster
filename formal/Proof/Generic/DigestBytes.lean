@@ -14,14 +14,14 @@ public import Scheme.Shake
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 /-- A 32-byte Keccak-256 digest. -/
 abbrev DigestBytes := Vector UInt8 32
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
-namespace leanXmss.Keccak
+namespace leanXMSS.Keccak
 
 /-- The 32 bytes of a digest. -/
 def Digest256.toBytes (digest : Digest256) : Vector UInt8 32 :=
@@ -30,9 +30,9 @@ def Digest256.toBytes (digest : Digest256) : Vector UInt8 32 :=
     match l, hl with
     | [_, _, _, _], _ => rfl⟩
 
-end leanXmss.Keccak
+end leanXMSS.Keccak
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model Keccak
 
@@ -60,6 +60,6 @@ def digestBytesEquivBitVec : DigestBytes ≃ BitVec 256 :=
       finFunctionFinEquiv.trans <| (finCongr (show 256 ^ 32 = 2 ^ 256 by norm_num)).trans
         ⟨BitVec.ofFin, BitVec.toFin, fun _ ↦ rfl, fun _ ↦ rfl⟩
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end

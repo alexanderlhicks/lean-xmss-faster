@@ -20,7 +20,7 @@ game (`forgeAdvantage_le_clean`), each query stopped at the first that names eit
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -35,7 +35,7 @@ theorem run_progCache (seed : MasterSeed) (d : Derivations) :
     (fun x hx => progCache_tweakable hx) ∅
 
 /-- The table game with the programmed derivations dropped from the cache. -/
-noncomputable def cleanGame (adversary : leanXmss.Generic.Security.Adversary) : ProbComp Bool := do
+noncomputable def cleanGame (adversary : leanXMSS.Generic.Security.Adversary) : ProbComp Bool := do
   let d ← drawDerivations
   let p ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
   (simulateQ romImpl (Seeded.gameRest (tableScheme d.rnd) (toModelAdversary adversary)
@@ -51,7 +51,7 @@ theorem mem_support_progCache {seed : MasterSeed} {d : Derivations}
 
 /-- The real game from `S`: the table game over the clean cache with the programmed derivations of
 `S` laid on top. -/
-theorem evalDist_realFromSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
+theorem evalDist_realFromSeed (adversary : leanXMSS.Generic.Security.Adversary) (seed : MasterSeed) :
     ((simulateQ romImpl (realFromSeed adversary seed)).run' ∅) =ᵈ
       (do
         let d ← drawDerivations
@@ -106,7 +106,7 @@ theorem prEvent_bind_le_add_tsum {α β : Type} (mx : ProbComp α) (f g : α →
 
 /-- The clean game's expected seed-shaped queries after key generation, the table signer's and the
 verification's included. -/
-noncomputable def cleanSeedQueries (adversary : leanXmss.Generic.Security.Adversary) : ℝ≥0∞ :=
+noncomputable def cleanSeedQueries (adversary : leanXMSS.Generic.Security.Adversary) : ℝ≥0∞ :=
   ∑' d, Pr{let x ← drawDerivations}[x = d] *
     ∑' p, Pr{let x ← (simulateQ randomOracle (honestRun d).withQueryLog).run ∅}[x = p] *
       expectedSimulatedQueryCount romImpl (hashBad SeedShape)
@@ -115,8 +115,8 @@ noncomputable def cleanSeedQueries (adversary : leanXmss.Generic.Security.Advers
 
 /-- **Eliminating both secrets**: at most the clean game, and one `2^-256` guess per expected
 seed-shaped query of the clean game. -/
-theorem forgeAdvantage_le_clean (adversary : leanXmss.Generic.Security.Adversary) :
-    leanXmss.Generic.Security.forgeAdvantage adversary ≤
+theorem forgeAdvantage_le_clean (adversary : leanXMSS.Generic.Security.Adversary) :
+    leanXMSS.Generic.Security.forgeAdvantage adversary ≤
       Pr{let x ← cleanGame adversary}[x = true] +
         1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * cleanSeedQueries adversary := by
   set H := fun d : Derivations => (simulateQ randomOracle (honestRun d).withQueryLog).run ∅
@@ -126,7 +126,7 @@ theorem forgeAdvantage_le_clean (adversary : leanXmss.Generic.Security.Adversary
   have hreal : ((simulateQ romImpl (taggedGame adversary)).run' ∅) =ᵈ
       (sampleMasterSeed >>= fun seed => drawDerivations >>= fun d => H d >>= fun p =>
         (G d p).run' (overlay (progCache seed d) p.2)) := by
-    rw [taggedGame_eq, show leanXmss.HashSig.sampleMasterSeed = sampleMasterSeed from rfl,
+    rw [taggedGame_eq, show leanXMSS.HashSig.sampleMasterSeed = sampleMasterSeed from rfl,
       run'_lift_sample_bind]
     exact EvalDistEq.bind_right _ fun seed => evalDist_realFromSeed adversary seed
   have hres : ∀ seed : MasterSeed, (drawDerivations >>= fun d => H d >>= fun p =>
@@ -167,7 +167,7 @@ theorem forgeAdvantage_le_clean (adversary : leanXmss.Generic.Security.Adversary
       rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
       exact tsum_congr fun p => by ring
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

@@ -23,7 +23,7 @@ each case with the real random oracle, the probing ones until the monitor hits
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 inductive GlobalFilteredCausalHashPlan where
   | cached (output : HashOutput)
@@ -1213,7 +1213,7 @@ theorem programmedGlobal_leaf_cache_pair_of_reveals_match
   rw [hkeygenCache]
   exact hright
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

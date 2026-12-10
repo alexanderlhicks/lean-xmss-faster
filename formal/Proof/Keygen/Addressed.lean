@@ -18,7 +18,7 @@ so key generation's cache holds none of them (`Concrete.keygen_cache_none_unaddr
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def KeygenAddressedHashInput
     (parameter : PublicParameter) (input : HashInput) : Prop :=
@@ -59,7 +59,7 @@ theorem Concrete.keygen_cache_none_unaddressed
   · simp
   · exact hroot
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

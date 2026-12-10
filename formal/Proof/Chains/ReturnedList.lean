@@ -16,7 +16,7 @@ with every later digit on the same chain key (`chainSuffixValueIndices`); its me
 returned in its signing log (`AttackerActionTrace.sign_mem_toSigningLog`).
 -/
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 open OracleSpec
 
@@ -86,7 +86,7 @@ theorem AttackerActionTrace.sign_mem_toSigningLog
   refine ⟨⟨request, some signature⟩, ?_, rfl, rfl⟩
   exact List.mem_filterMap.mpr ⟨.sign request (some signature), hmem, rfl⟩
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

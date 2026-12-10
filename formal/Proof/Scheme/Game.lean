@@ -18,7 +18,7 @@ counts each hash call.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 namespace Concrete
 
@@ -76,7 +76,7 @@ noncomputable def forgeAdvantage {Key : Type} (scheme : Scheme Key) (adversary :
 noncomputable def countedRomImpl :=
   romImpl.withAddCost (fun | .inl _ => (0 : Nat) | .inr _ => 1)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

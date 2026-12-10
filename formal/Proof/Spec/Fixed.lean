@@ -17,7 +17,7 @@ combinators.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model
 
@@ -193,4 +193,4 @@ theorem runFixed_shake256With (data : List UInt8) (length : ℕ) :
   simp only [shake256With, runFixed_bind, runFixed_pure, runFixed_absorbWith, runFixed_squeezeWith]
   rfl
 
-end leanXmss.Spec
+end leanXMSS.Spec

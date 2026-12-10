@@ -8,7 +8,7 @@ section
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 def answer (cache : QueryCache HashSpec) (input : HashInput) : HashOutput :=
   (cache input).getD 0
@@ -97,11 +97,11 @@ theorem eval_recoverEndpoints (cache : QueryCache HashSpec)
     evalWithAnswerFn (answerFn cache)
       (Concrete.recoverEndpoints parameter leafIndex encoding signature :
         OracleComp HashSpec (ChainIndex → Digest)) =
-      leanXmss.Security.recoveredEndpoints
+      leanXMSS.Security.recoveredEndpoints
         (fun chain => CacheView.chainStep cache parameter leafIndex chain)
         encoding signature.chainValue := by
   funext chain
-  simp [Concrete.recoverEndpoints, leanXmss.Security.recoveredEndpoints]
+  simp [Concrete.recoverEndpoints, leanXMSS.Security.recoveredEndpoints]
 
 @[simp]
 theorem eval_leafHash (cache : QueryCache HashSpec)
@@ -419,7 +419,7 @@ theorem verifyFromCache_eq_of_mem_support
     (Concrete.verify publicKey leafIndex message signature : OracleComp HashSpec Bool)
     initialCache finalCache result hmem
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

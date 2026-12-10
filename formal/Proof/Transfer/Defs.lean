@@ -19,7 +19,7 @@ open scoped ENNReal
 
 set_option linter.unusedSectionVars false
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -316,4 +316,4 @@ theorem digestBytesEquivBitVec_apply (d : DigestBytes) :
 
 end SufCma
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

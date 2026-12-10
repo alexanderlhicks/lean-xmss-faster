@@ -15,7 +15,7 @@ signer with the number of attempts of its search.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model Calls
 
@@ -148,4 +148,4 @@ theorem runs_signTries (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) (m : Byt
 
 end Calls
 
-end leanXmss.Spec
+end leanXMSS.Spec

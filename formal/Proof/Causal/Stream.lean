@@ -23,7 +23,7 @@ show each causal step's trace replays its reveals (`ReplaysCausalReveals`).
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 variable (table : GlobalChainValueIndex → Digest) (keyView : ProgrammedGlobalChainKeygenView)
   (edgeHigh : GlobalChainEdgeIndex → Residual)
@@ -1232,7 +1232,7 @@ theorem relTriple_programmed_monitoredGlobalSigningQuery
     exact simulate_eagerTrace_globalFilteredCausalSigningQuery_merkleRetained
       right.1.2 right.1.1 request rightState.causal hretained result hresult
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

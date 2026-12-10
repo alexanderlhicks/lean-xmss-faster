@@ -24,7 +24,7 @@ oracle's answer is.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Correctness
+namespace leanXMSS.Correctness
 
 open Model Transfer Transfer.SufCma Spec Spec.Gen Calls HashSig Generic
 
@@ -388,4 +388,4 @@ theorem romBoundAdv_failScheme (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
     rw [hsize]
     exact hδ
 
-end leanXmss.Correctness
+end leanXMSS.Correctness

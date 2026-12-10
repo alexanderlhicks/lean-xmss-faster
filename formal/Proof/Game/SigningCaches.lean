@@ -21,7 +21,7 @@ to that of the forgery's input (`SigningCacheEntry.FreshForgedEncodingCollision`
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 structure SigningCacheEntry where
   request : SignRequest
@@ -202,7 +202,7 @@ theorem signingCacheTraceUpdate_cachesLe
         subst entry
         exact ⟨hle, le_rfl⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

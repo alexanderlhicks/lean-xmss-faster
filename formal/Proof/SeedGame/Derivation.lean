@@ -21,12 +21,12 @@ programmed cache; no input of the model's tweakable hash is one of them, by its 
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded
 
 /-- `SK.prf`, the randomizer's secret. -/
-abbrev PrfKey := leanXmss.HashSig.PrfKey
+abbrev PrfKey := leanXMSS.HashSig.PrfKey
 
 /-- Every derivation answer: the keys' (`P` and `SK.prf` its first 50 bytes), the chain starts of
 each one-time key, the randomizer base of each request. -/
@@ -37,50 +37,50 @@ structure Derivations where
 
 /-- The keys' derivation of `S`, tagged. -/
 def keysInput (seed : MasterSeed) : HashInput :=
-  xofTag ++ leanXmss.Generic.keysInput seed
+  xofTag ++ leanXMSS.Generic.keysInput seed
 
 /-- The chain starts' derivation of key `idx`, tagged. -/
 def otsInput (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) : HashInput :=
-  xofTag ++ leanXmss.Generic.secretsInput parameter key seed
+  xofTag ++ leanXMSS.Generic.secretsInput parameter key seed
 
 /-- The randomizer base's derivation of a request, tagged. -/
 def rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) : HashInput :=
-  keccakTag ++ leanXmss.Generic.randomizerInput prf parameter request.message request.leafIndex
+  keccakTag ++ leanXMSS.Generic.randomizerInput prf parameter request.message request.leafIndex
 
 /-! ## Input layout -/
 
 /-- A statement address as the model's fields. -/
-def toTweakFields (fields : leanXmss.Generic.AddressFields) : TweakFields :=
+def toTweakFields (fields : leanXMSS.Generic.AddressFields) : TweakFields :=
   ⟨fields.type, fields.keyPair, fields.word2, fields.word3⟩
 
-theorem addressBytes_eq (fields : leanXmss.Generic.AddressFields) :
-    leanXmss.Generic.addressBytes fields = fieldBytes (toTweakFields fields) := rfl
+theorem addressBytes_eq (fields : leanXMSS.Generic.AddressFields) :
+    leanXMSS.Generic.addressBytes fields = fieldBytes (toTweakFields fields) := rfl
 
-theorem length_addressBytes (fields : leanXmss.Generic.AddressFields) :
-    (leanXmss.Generic.addressBytes fields).length = 22 := by
+theorem length_addressBytes (fields : leanXMSS.Generic.AddressFields) :
+    (leanXMSS.Generic.addressBytes fields).length = 22 := by
   rw [addressBytes_eq, length_fieldBytes]
 
-theorem length_keysTag : leanXmss.Generic.keysTag.length = 18 := rfl
+theorem length_keysTag : leanXMSS.Generic.keysTag.length = 18 := rfl
 
 theorem keysInput_eq (seed : MasterSeed) :
-    keysInput seed = (xofTag ++ leanXmss.Generic.keysTag ++
-      leanXmss.Generic.addressBytes (leanXmss.Generic.addressFields 9 0 0 0)) ++ bytesLE 32 seed := by
-  simp only [keysInput, leanXmss.Generic.keysInput, List.append_assoc]
+    keysInput seed = (xofTag ++ leanXMSS.Generic.keysTag ++
+      leanXMSS.Generic.addressBytes (leanXMSS.Generic.addressFields 9 0 0 0)) ++ bytesLE 32 seed := by
+  simp only [keysInput, leanXMSS.Generic.keysInput, List.append_assoc]
   rfl
 
 theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
     otsInput parameter seed key = (xofTag ++ bytesLE 18 parameter ++
-      leanXmss.Generic.addressBytes (leanXmss.Generic.addressFields 5 key 0 0)) ++
+      leanXMSS.Generic.addressBytes (leanXMSS.Generic.addressFields 5 key 0 0)) ++
         bytesLE 32 seed := by
-  simp only [otsInput, leanXmss.Generic.secretsInput, leanXmss.Generic.thInput,
-    leanXmss.HashSig.hasherInput, List.append_assoc]
+  simp only [otsInput, leanXMSS.Generic.secretsInput, leanXMSS.Generic.thInput,
+    leanXMSS.HashSig.hasherInput, List.append_assoc]
   rfl
 
 theorem rndInput_eq (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
     rndInput parameter prf request = keccakTag ++ (bytesLE 32 prf ++ (bytesLE 18 parameter ++
-      leanXmss.Generic.frame ++ bytesLE 36 request.message) ++
+      leanXMSS.Generic.frame ++ bytesLE 36 request.message) ++
         bytesBE 4 (BitVec.ofNat 32 request.leafIndex.val)) := by
-  simp only [rndInput, leanXmss.Generic.randomizerInput, List.append_assoc]
+  simp only [rndInput, leanXMSS.Generic.randomizerInput, List.append_assoc]
   rfl
 
 theorem length_keysInput (seed : MasterSeed) : (keysInput seed).length = 73 := by
@@ -94,7 +94,7 @@ theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key :
   simp only [List.length_append, length_addressBytes, length_bytesLE_parameter, length_bytesLE]
   rfl
 
-theorem length_frame : leanXmss.Generic.frame.length = 28 := rfl
+theorem length_frame : leanXMSS.Generic.frame.length = 28 := rfl
 
 theorem length_rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
     (rndInput parameter prf request).length = 119 := by
@@ -250,7 +250,7 @@ theorem probEvent_seedHit_le (input : HashInput) :
       exact propext ⟨fun h => hexists ⟨seed, h⟩, False.elim⟩
     simp [hempty]
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

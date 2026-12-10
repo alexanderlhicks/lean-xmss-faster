@@ -20,7 +20,7 @@ has more than `N` requests (`prEvent_phase_le_truncate_signing`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model Transfer
 
@@ -75,7 +75,7 @@ theorem truncate_cost {α : Type} (oa : OracleComp (RandomPermutationOracles + (
     · exact ih _ _
 
 /-- The cut adversary keeps the adversary's bounds in every cost. -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.truncate {α : Type}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.truncate {α : Type}
     {oa : OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α}
     {w : (RandomPermutationOracles + (Req →ₒ Resp)).Domain → ℕ} {Q : ℕ}
     (h : QueryCostAtMost oa w Q) (b : ℕ) : QueryCostAtMost (Transfer.truncate cost oa b) w Q := by
@@ -181,6 +181,6 @@ theorem prEvent_phase_le_truncate_signing {α γ : Type} (B : ℕ)
         simp only [List.append_assoc, List.cons_append, List.nil_append] at this
         exact this.le
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end

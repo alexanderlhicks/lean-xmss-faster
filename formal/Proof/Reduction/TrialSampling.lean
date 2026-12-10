@@ -18,14 +18,14 @@ reference signer's distribution (`evalDist_tableSign`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 attribute [local irreducible] Concrete.precomputedSignAttempt
 
 variable {State : Type}
 
 /-- Lifted to the oracle world, the table signer's trials are the reference signer's. -/
-theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.SecretKey)
+theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.SecretKey)
     (leafIndex : LeafIndex) (message : Message) (attempts trial : Nat) :
     (liftM (tableSignFrom base secretKey leafIndex message attempts trial :
         OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature)) =
@@ -42,20 +42,20 @@ theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXmss.Security.S
 
 /-- A randomizer's 18 bytes, read back big-endian. -/
 def readBack (digest : Digest) : Randomness :=
-  leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 digest)
+  leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 digest)
 
 theorem readBack_injective : Function.Injective readBack := by
   intro x y h
-  have hn : (leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 x)).toNat =
-      (leanXmss.HashSig.ofBigEndianBytes 18 (bytesLE 18 y)).toNat := congrArg BitVec.toNat h
-  rw [leanXmss.Spec.ofBigEndianBytes_toNat, leanXmss.Spec.ofBigEndianBytes_toNat] at hn
-  have hx := leanXmss.Spec.toNat_lt (bytesLE 18 x)
-  have hy := leanXmss.Spec.toNat_lt (bytesLE 18 y)
+  have hn : (leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 x)).toNat =
+      (leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 y)).toNat := congrArg BitVec.toNat h
+  rw [leanXMSS.Spec.ofBigEndianBytes_toNat, leanXMSS.Spec.ofBigEndianBytes_toNat] at hn
+  have hx := leanXMSS.Spec.toNat_lt (bytesLE 18 x)
+  have hy := leanXMSS.Spec.toNat_lt (bytesLE 18 y)
   rw [length_bytesLE_digest] at hx hy
   rw [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at hn
-  have hb := congrArg (leanXmss.Spec.be 18) hn
-  have ex := leanXmss.Spec.be_toNat (bytesLE 18 x)
-  have ey := leanXmss.Spec.be_toNat (bytesLE 18 y)
+  have hb := congrArg (leanXMSS.Spec.be 18) hn
+  have ex := leanXMSS.Spec.be_toNat (bytesLE 18 x)
+  have ey := leanXMSS.Spec.be_toNat (bytesLE 18 y)
   rw [length_bytesLE_digest] at ex ey
   rw [ex, ey] at hb
   exact bytesLE_injective 18 hb
@@ -79,8 +79,8 @@ theorem take_bytesLE_keccakAnswer (output : HashOutput) :
 /-- The randomizer base of an answer is the read-back of its digest. -/
 theorem randomizerBase_eq (output : HashOutput) :
     randomizerBase output = readBack (truncateHash output) := by
-  unfold randomizerBase leanXmss.Generic.randomizerOf readBack
-  rw [show leanXmss.HashSig.littleEndianBytes 32 (Bridge.keccakAnswer output) =
+  unfold randomizerBase leanXMSS.Generic.randomizerOf readBack
+  rw [show leanXMSS.HashSig.littleEndianBytes 32 (Bridge.keccakAnswer output) =
     bytesLE 32 (Bridge.keccakAnswer output) from rfl, take_bytesLE_keccakAnswer]
 
 noncomputable local instance : SampleableType Randomness := SampleableType.ofFintype Randomness
@@ -102,7 +102,7 @@ theorem evalDist_randomizer :
 
 /-- A uniform table entry as the randomizer base gives the reference signer. -/
 theorem evalDist_tableSign (hash : QueryImpl HashSpec (StateT State ProbComp))
-    (secretKey : leanXmss.Security.SecretKey) (leafIndex : LeafIndex) (message : Message) (state : State) :
+    (secretKey : leanXMSS.Security.SecretKey) (leafIndex : LeafIndex) (message : Message) (state : State) :
     (do
       let output ← ($ᵗ HashOutput : ProbComp HashOutput)
       (simulateQ (worldHandler hash) (liftM (tableSign (fun _ => output) secretKey leafIndex message :
@@ -114,7 +114,7 @@ theorem evalDist_tableSign (hash : QueryImpl HashSpec (StateT State ProbComp))
   refine EvalDistEq.trans (EvalDistEq.of_eq ?_) (evalDist_randomizer.bind_left _)
   rw [bind_map_left]
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

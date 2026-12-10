@@ -19,7 +19,7 @@ and `expectedFinal_ge`:
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 open Partner
 
@@ -103,7 +103,7 @@ theorem tsum_eq_of_support {β : Type} (mx : ProbComp β) (g : β → ℝ≥0∞
 
 theorem W_ne_top (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (y : Position) : W cache parameter root leafIndex y ≠ ⊤ :=
-  ENNReal.sum_ne_top.2 fun _ _ => leanXmss.Transfer.LoopWalk.reach_ne_top _ _ _ _
+  ENNReal.sum_ne_top.2 fun _ _ => leanXMSS.Transfer.LoopWalk.reach_ne_top _ _ _ _
 
 theorem Φ_ne_top (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex) :
     Φ cache parameter root leafIndex ≠ ⊤ :=
@@ -344,17 +344,17 @@ theorem f3_step (hQ : Q ≤ 2 ^ 143) (input : (OracleWorld + SigningSpec).Domain
                   by_cases hu : Unsigned trace e
                   · have hopen : ∀ u : HashOutput, f3 secretKey Q ((cache.cacheQuery
                         (input secretKey.parameter secretKey.root e z) u, trace), k + 1) =
-                        (fun st : leanXmss.Transfer.LoopWalk.St => F3 pReal Q (nCount secretKey.parameter secretKey.root cache trace + 1)
+                        (fun st : leanXMSS.Transfer.LoopWalk.St => F3 pReal Q (nCount secretKey.parameter secretKey.root cache trace + 1)
                           (vCount secretKey.parameter secretKey.root cache trace + if st = .hit then 1 else 0) (k + 1))
                           (outcome u) := fun u => by
                       unfold f3
                       rw [(counts_fresh_open hc hu u).1, (counts_fresh_open hc hu u).2]
                     rw [show (fun u : HashOutput => f3 secretKey Q ((cache.cacheQuery
                         (input secretKey.parameter secretKey.root e z) u, trace), k + 1)) = _ from funext hopen,
-                      ex_outcome (fun st : leanXmss.Transfer.LoopWalk.St => F3 pReal Q (nCount secretKey.parameter secretKey.root cache trace + 1)
+                      ex_outcome (fun st : leanXMSS.Transfer.LoopWalk.St => F3 pReal Q (nCount secretKey.parameter secretKey.root cache trace + 1)
                           (vCount secretKey.parameter secretKey.root cache trace + if st = .hit then 1 else 0) (k + 1)),
-                      ite_eq_left (rfl : leanXmss.Transfer.LoopWalk.St.hit = .hit),
-                      ite_eq_right (show ¬leanXmss.Transfer.LoopWalk.St.miss = .hit by decide), add_zero,
+                      ite_eq_left (rfl : leanXMSS.Transfer.LoopWalk.St.hit = .hit),
+                      ite_eq_right (show ¬leanXMSS.Transfer.LoopWalk.St.miss = .hit by decide), add_zero,
                       cost3, overBudget, ite_eq_right hover, zero_add, onHash_hash, openInd, hd, Option.elim_some,
                       ite_eq_left (show cache (input secretKey.parameter secretKey.root e z) = none ∧ Unsigned trace e from ⟨hc, hu⟩),
                       mul_one, one_sub_landing, landing_eq_ofReal]
@@ -498,7 +498,7 @@ theorem f4_step (input : (OracleWorld + SigningSpec).Domain) (s : State) :
       refine tsum_le_of_support _ _ _ fun r hr => ?_
       exact mul_le_mul' le_rfl (postPot_sign secretKey hr)
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

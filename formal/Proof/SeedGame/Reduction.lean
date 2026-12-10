@@ -17,7 +17,7 @@ generation is cached and the rest of the real game erases to the model's game wi
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -41,12 +41,12 @@ theorem run_preparation (seed : MasterSeed) :
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure]
 
 /-- The real game from the seed `S`. -/
-noncomputable def realFromSeed (adversary : leanXmss.Generic.Security.Adversary) (seed : MasterSeed) :
+noncomputable def realFromSeed (adversary : leanXMSS.Generic.Security.Adversary) (seed : MasterSeed) :
     OracleComp OracleWorld Bool :=
   (liftM (realKeygen seed) : OracleComp OracleWorld _) >>= fun keys =>
     realRest adversary keys.1 keys.2
 
-theorem erases_afterKeygen (adversary : leanXmss.Generic.Security.Adversary) {seed : MasterSeed}
+theorem erases_afterKeygen (adversary : leanXMSS.Generic.Security.Adversary) {seed : MasterSeed}
     {d : Derivations} {result : Digest × QueryLog HashSpec} {cache : QueryCache HashSpec}
     (h : Prepared seed d result cache) :
     Erases (worldKnown cache) (realFromSeed adversary seed)
@@ -59,7 +59,7 @@ theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
     simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
   QueryImpl.simulateQ_add_liftM_right _ _ c
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

@@ -25,7 +25,7 @@ drawn independently of `P` (`sampleSeeds`), and an input names them with probabi
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded
 
@@ -203,7 +203,7 @@ theorem shapedGuessBound_seeds :
         _ ≤ _ := (prEvent_sampleSeeds_snd _).trans_le (probEvent_prfHit_le input)
   shaped input seeds h := h.elim seedHit_shape prfHit_shape
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

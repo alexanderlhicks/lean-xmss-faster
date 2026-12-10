@@ -20,7 +20,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1210,4 +1210,4 @@ theorem mixed_wide_evalDistEq_narrow {β : Type} (G : OracleComp (MixedSpec X Y 
 
 end Split
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

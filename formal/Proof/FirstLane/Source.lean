@@ -24,7 +24,7 @@ a cached selection, makes the capped encoding monitor hit
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 abbrev SourceSigningTracedState :=
   (QueryCache HashSpec × SigningCacheTrace) × AttackerActionTrace
@@ -747,7 +747,7 @@ theorem cappedBothTraceGameResult_cacheExecution_mem_support
     support_map]
   exact ⟨(result.2.1, result.2.2.1.1), hsigning, rfl⟩
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

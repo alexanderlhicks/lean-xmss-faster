@@ -18,7 +18,7 @@ uses it.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 theorem simulate_eagerTrace_globalCausalUniformImpl
     (table : GlobalChainValueIndex → Digest) (n : Nat)
@@ -37,7 +37,7 @@ theorem simulate_eagerTrace_globalCausalUniformImpl
     WriterT.run_tell,
     map_eq_bind_pure_comp]
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

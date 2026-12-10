@@ -17,7 +17,7 @@ Keccak-f[1600] in all, moves games from the random-oracle to the random-permutat
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -82,7 +82,7 @@ theorem xof_transfer {β γ δ : Type}
   exact ⟨h1.trans (by gcongr; exact keccak_indiffBound_le q),
     h2.trans (by gcongr; exact keccak_indiffBound_le q)⟩
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end

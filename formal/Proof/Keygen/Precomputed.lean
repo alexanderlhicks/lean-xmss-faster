@@ -23,7 +23,7 @@ open OracleComp OracleSpec
 
 set_option linter.constructorNameAsVariable false
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem randomOracle_query_result_cache_eq_cacheQuery
     (input : HashInput) (initialCache middleCache : QueryCache HashSpec)
@@ -164,7 +164,7 @@ theorem evalDist_materialized_keygen_eq_precomputedKeygen :
 
 end Concrete
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

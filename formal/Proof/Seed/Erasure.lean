@@ -17,7 +17,7 @@ two computations have the same distribution of output and final cache (`Erases.e
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 variable {ι : Type} {spec : OracleSpec ι}
 
@@ -135,7 +135,7 @@ theorem Erases.evalDist_run {α : Type} {known : QueryCache HashSpec}
           exact ih cache hcache
   | trans _ _ first second => exact (first cache hcache).trans (second cache hcache)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

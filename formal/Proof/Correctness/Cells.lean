@@ -24,7 +24,7 @@ with a full cell (every point cached, of weight at least one) with probability a
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Correctness
+namespace leanXMSS.Correctness
 
 open Model Transfer Transfer.SufCma Spec Spec.Gen HashSig
 
@@ -270,4 +270,4 @@ theorem prEvent_full_le {α : Type} (δ : ℝ≥0∞)
 
 end Cells
 
-end leanXmss.Correctness
+end leanXMSS.Correctness

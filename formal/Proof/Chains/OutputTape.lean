@@ -22,7 +22,7 @@ both.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 /-- Computations equal in distribution reach the same outputs. -/
 theorem mem_support_iff_of_evalDistEq {α : Type} {mx my : ProbComp α}
@@ -1272,7 +1272,7 @@ theorem globalChainEdgeOutputTableOfOutputTrace_eq_cached
     allChainOutputTape_eq_edgeMap parameter trace.1.2.1 trace.1.2.2 hlength,
     globalChainEdgeOutputTableOfOutputTape_map]
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

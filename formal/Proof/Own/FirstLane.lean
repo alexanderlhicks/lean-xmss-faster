@@ -19,7 +19,7 @@ call of the signer.
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 /-! ## The verifier's charge in the first lane -/
 
@@ -413,7 +413,7 @@ theorem exactFirstLane_probability_le (q : Nat) (adversary : Adversary)
       coupled_enforcedHit_probability_eq_public_eager fuel adversary
     _ ≤ _ := public_eager_enforcedHit_probability_le fuel adversary
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

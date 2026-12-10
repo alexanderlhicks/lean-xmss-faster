@@ -11,7 +11,7 @@ section
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def TreeCovers (levels : Nat) (node : MerkleNode) (leafIndex : LeafIndex) : Prop :=
   node.val * 2 ^ levels ≤ leafIndex.val ∧ leafIndex.val < (node.val + 1) * 2 ^ levels
@@ -325,7 +325,7 @@ theorem Concrete.CacheReplay.rootTree_cache_unique_chainAddress
     (Concrete.rootTree_queryBound_chainAddress parameter secret targetLeafIndex
       targetChain targetStep)
     (by simp) hmem left right leftOutput rightOutput hleftP hrightP hleft hright
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

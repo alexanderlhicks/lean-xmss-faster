@@ -15,7 +15,7 @@ secret key stores.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -136,7 +136,7 @@ theorem rootValue (h : Prepared seed d result cache) :
 
 end Prepared
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

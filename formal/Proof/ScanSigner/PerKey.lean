@@ -17,7 +17,7 @@ later query repeats, with probability at most the source game's expected encodin
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 open Partner
 
@@ -297,7 +297,7 @@ theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 14
         rw [← mul_add, ← mul_add, hcont]
         exact mul_le_mul' le_rfl (add_le_add hadv le_rfl)
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

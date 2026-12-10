@@ -22,7 +22,7 @@ input there (`chainCollision_afterKeygen_orientation`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.CappedSuffix
+namespace leanXMSS.Security.CappedSuffix
 
 theorem detailed_execution_verified_chain_query_cached_as
     (adversary : Adversary)
@@ -475,7 +475,7 @@ theorem suffixCollision_event_afterKeygen_orientation
     exact fresh_suffix_witness_afterKeygen_orientation adversary keyResult hkeygen
       execution hafter forgedEncoding hevent.1 hforgedDecode position hsuffix
 
-end leanXmss.Security.CappedSuffix
+end leanXMSS.Security.CappedSuffix
 end
 
 end

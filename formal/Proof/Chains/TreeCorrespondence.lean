@@ -17,7 +17,7 @@ their final caches replay the same tree.
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 open Concrete.CacheReplay
 
@@ -130,7 +130,7 @@ theorem relTriple_programmedMaterial_honestKeygenFrom_run
     left.2.2 right.2.2
     (programmedGlobalChainTrajectoryMaterial_initialRelation parameter left right hleft hright)
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

@@ -16,7 +16,7 @@ sum over the outcomes of a `ProbComp` run, the form the proofs' other expectatio
 
 open OracleSpec OracleComp ENNReal MeasureTheory
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The expectation of a value over a `ProbComp` is the sum over its outcomes. -/
 theorem lintegral_id_evalDist_map_eq_tsum {α : Type} (computation : ProbComp α) (f : α → ℝ≥0∞) :
@@ -47,7 +47,7 @@ theorem expectedSimulatedQueryCount_bind_tsum (head : OracleComp spec α)
           expectedSimulatedQueryCount implementation predicate (continuation result.1) result.2 := by
   rw [expectedSimulatedQueryCount_bind, lintegral_id_evalDist_map_eq_tsum]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

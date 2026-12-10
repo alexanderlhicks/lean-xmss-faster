@@ -15,7 +15,7 @@ A search that rejects `2^31` answers in a row: at most `(1 - p)^(2^31) ≤ e^{-p
 
 open ENNReal
 
-namespace leanXmss.Correctness
+namespace leanXMSS.Correctness
 
 open Spec Spec.Gen
 
@@ -76,4 +76,4 @@ theorem bound_le (q : ℕ) :
   exact add_le_add (mul_le_mul' (hN.trans hsq) le_rfl)
     (mul_le_mul' (pow_le_pow_left' hN 2) le_rfl)
 
-end leanXmss.Correctness
+end leanXMSS.Correctness

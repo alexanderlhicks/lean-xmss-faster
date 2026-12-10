@@ -13,7 +13,7 @@ section
 (`simulateQ_countHashQueries`), and it leaves the result unchanged (`countHashQueries_forget`).
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 open OracleComp OracleSpec
 
@@ -32,7 +32,7 @@ theorem countHashQueries_forget {α : Type} (computation : OracleComp OracleWorl
     Prod.fst <$> countHashQueries computation = computation :=
   QueryCounting.counted_forget _ computation
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

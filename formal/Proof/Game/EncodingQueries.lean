@@ -19,7 +19,7 @@ section
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.CappedEncodingMonitor
+namespace leanXMSS.Security.CappedEncodingMonitor
 
 def IsEncodingHashQuery (parameter : PublicParameter) (root : Digest) :
     OracleWorld.Domain → Prop
@@ -58,7 +58,7 @@ theorem cappedUnloggedMappedAdversary_simulateQ_run_eq_source {α : Type _}
   rw [cappedUnloggedMappedAdversaryImpl_eq_source_compose,
     QueryImpl.simulateQ_compose]
 
-end leanXmss.Security.CappedEncodingMonitor
+end leanXMSS.Security.CappedEncodingMonitor
 end
 
 end

@@ -19,7 +19,7 @@ injective. The digest's input is injective in its leaf index, message and random
 
 open OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def hashDomainTag : HashDomain → Nat
   | .chain .. => 0
@@ -400,7 +400,7 @@ end CacheView
 
 end Concrete
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

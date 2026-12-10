@@ -16,7 +16,7 @@ final cache holds at most one input at each
 (`Concrete.CacheReplay.rootTree_cache_unique_merkleAddress`).
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def MerkleAddressInSubtree (targetLevel : MerkleLevel) (targetNode : MerkleNode)
     (levels : Nat) (node : MerkleNode) : Prop :=
@@ -192,7 +192,7 @@ theorem Concrete.CacheReplay.rootTree_cache_unique_merkleAddress
     (Concrete.rootTree_queryBound_merkleAddress parameter secret targetLevel targetNode)
     (by simp) hmem left right leftOutput rightOutput hleftP hrightP hleft hright
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

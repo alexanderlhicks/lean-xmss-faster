@@ -16,18 +16,18 @@ probability `landing`, and the cache grows only at positions the walk has left a
 `2^144` attempts, never revisits.
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem card_randomness : Fintype.card Randomness = 2 ^ randomnessBits := by
   simp
 
-end leanXmss.Security
+end leanXMSS.Security
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Scan
+namespace leanXMSS.Security.Scan
 
-open leanXmss.Model leanXmss.Transfer.LoopWalk LoopWalk
+open leanXMSS.Model leanXMSS.Transfer.LoopWalk LoopWalk
 
 /-- The probability that a uniform oracle answer truncates to a valid digest. -/
 noncomputable def landing : ℝ≥0∞ :=
@@ -253,7 +253,7 @@ theorem selection_uniform_eq (secretKey : SecretKey) (leafIndex : LeafIndex) (me
   rw [selection_eq secretKey leafIndex message cache base y signingAttemptLimit_le hy,
     SampleableType.prEvent_uniformSample_eq_singleton, card_randomness, mul_comm]
 
-end leanXmss.Security.Scan
+end leanXMSS.Security.Scan
 end
 
 end

@@ -20,7 +20,7 @@ is a leaf input (`merkleHashInput_ne_keyLeafInput`). `LeafCacheOutputsCorrespond
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def hashCacheLookup (cache : QueryCache HashSpec) (input : HashInput) :
     Option HashOutput :=
@@ -164,7 +164,7 @@ theorem keygenKeyLeafTargetInput_keyLeafInput (secretKey : SecretKey)
 def chainEndpointDigit : Digit :=
   ⟨chainLength - 1, by decide⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

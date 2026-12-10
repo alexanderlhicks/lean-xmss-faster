@@ -18,7 +18,7 @@ which appends one draw at a time), the table is a uniform function
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def finHeadTailEquiv (α : Type) (count : Nat) :
     (α × (Fin count → α)) ≃ (Fin (count + 1) → α) where
@@ -281,7 +281,7 @@ theorem evalDist_finiteTableOfTape_uniformSnoc_eq_uniform
           (evalDist_drawList_uniform_eq_uniformFunction α order.length).symm).map _
     _ =ᵈ _ := evalDist_finiteTableOfTape_drawList_eq_uniform order hnodup hcover
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

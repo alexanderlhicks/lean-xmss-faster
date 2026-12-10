@@ -21,7 +21,7 @@ number of moved queries after key generation (queries whose input the target mov
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def GlobalWinningChainValueRevealed
     (cache : QueryCache HashSpec) (outcome : GameOutcome) : Prop :=
@@ -320,7 +320,7 @@ theorem winningStructuralCollision_probability_le_expectedMovedQueries
     adversary _ (fun key cache => keygenStructuralTargetInput key.2 cache)
   exact winningStructuralCollision_afterKeygen_orientation adversary
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

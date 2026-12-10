@@ -18,9 +18,9 @@ section
 
 open ENNReal
 
-namespace leanXmss.Security.LoopWalk
+namespace leanXMSS.Security.LoopWalk
 
-open leanXmss.Transfer.LoopWalk
+open leanXMSS.Transfer.LoopWalk
 
 variable {α : Type} {σ : Equiv.Perm α} {p : ℝ≥0∞} [DecidableEq α]
 
@@ -186,7 +186,7 @@ theorem mass_hit_le (hp : p ≤ 1) (st : α → St) (A : ℕ) (hA : ∀ x j, 0 <
         rw [Finset.sum_add_distrib, hcard]; ring
     _ ≤ _ := add_le_add le_rfl (sum_fresh_hit_le hp st A hA)
 
-end leanXmss.Security.LoopWalk
+end leanXMSS.Security.LoopWalk
 end
 
 end

@@ -18,7 +18,7 @@ A two-hash scheme with its hashes over `π` is a scheme of the SUF-CMA game of
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -47,7 +47,7 @@ theorem simulateQ_twoHashOverPermutation_cost {β : Type} {X : OracleComp (TwoHa
     QueryCostAtMost (simulateQ (twoHashOverPermutation e₁ len rd) X) permutationCallCost Q :=
   isWeightBound_simulateQ _ _ _ (twoHashOverPermutation_cost e₁ len rd) h
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end
 
@@ -66,10 +66,10 @@ game's permutation calls `Q`.
 -/
 
 open OracleComp OracleSpec MeasureTheory
-open leanXmss.Lanes
+open leanXMSS.Lanes
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 open SufCma (adversaryPermutationCost signingRequestCost)
@@ -78,7 +78,7 @@ section Weight
 
 variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} {α : Type}
 
-theorem _root_.leanXmss.Model.QueryCostAtMost.mul_weight {oa : OracleComp spec α} {w : ι → ℕ} {a : ℕ} (k : ℕ)
+theorem _root_.leanXMSS.Model.QueryCostAtMost.mul_weight {oa : OracleComp spec α} {w : ι → ℕ} {a : ℕ} (k : ℕ)
     (h : QueryCostAtMost oa w a) : QueryCostAtMost oa (fun t ↦ k * w t) (k * a) := by
   induction oa using OracleComp.inductionOn generalizing a with
   | pure x => trivial
@@ -406,7 +406,7 @@ theorem advantageAtMost_of_romBoundAdv (S : SchemeWithTwoHashes R₁ R₂ K Seed
 
 end SufCma
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end

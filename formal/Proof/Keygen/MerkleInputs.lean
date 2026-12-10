@@ -19,7 +19,7 @@ the same in every larger cache (`Concrete.keygen_merkleChildren_eq_of_cache_le`)
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 theorem treeNode_merkle_query_cached_in_largerCache
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -160,9 +160,9 @@ theorem rootTree_merkle_query_cached
   · simp [Concrete.rootNode]
   · simpa [Concrete.rootNode] using hnode
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.keygen_cache_has_merkleInput_in_largerCache
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -271,7 +271,7 @@ theorem Concrete.keygen_merkleChildren_eq_of_cache_le
       initialOutput largerOutput (by simp [Concrete.CacheView.merkleInput])
       (by simp [Concrete.CacheView.merkleInput]) hinitial hlarger)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

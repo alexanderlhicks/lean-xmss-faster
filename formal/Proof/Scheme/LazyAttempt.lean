@@ -18,7 +18,7 @@ remaining attempts (`Concrete.signBoundedAttempts_run_succ_eq`). `Proof/Keygen/S
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 noncomputable def Concrete.signBoundedAttemptsContinuation
     (attempts trial : Nat) (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
@@ -62,7 +62,7 @@ theorem Concrete.signBoundedAttempts_run_succ_eq
   rcases result with ⟨result, resultCache⟩
   cases result <;> simp [Concrete.signBoundedAttemptsContinuation]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

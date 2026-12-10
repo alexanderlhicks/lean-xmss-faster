@@ -12,7 +12,7 @@ Facts on the list operations of the spec (`List.toChunks`, `List.range`, `List.z
 proofs' `sequenceFin` in `Id`.
 -/
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open HashSig.OverPermutation
 
@@ -151,4 +151,4 @@ theorem sum_map_range (f : ℕ → ℕ) (n : ℕ) :
   | zero => simp
   | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]; simp
 
-end leanXmss.Spec
+end leanXMSS.Spec

@@ -13,7 +13,7 @@ length. Reading `L ≥ 1` bytes of an `n`-byte message applies the permutation
 
 @[expose] public section
 
-namespace leanXmss.Keccak
+namespace leanXMSS.Keccak
 
 open Model
 
@@ -50,4 +50,4 @@ end With
 def shake256 (data : List UInt8) (outputBytes : ℕ) : Vector UInt8 outputBytes :=
   Id.run (shake256With (fun s ↦ pure (keccakF1600 s)) data outputBytes)
 
-end leanXmss.Keccak
+end leanXMSS.Keccak

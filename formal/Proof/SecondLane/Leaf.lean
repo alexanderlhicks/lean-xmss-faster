@@ -22,7 +22,7 @@ verification caches, is absent after key generation (`leafCollision_afterKeygen_
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.CappedLeaf
+namespace leanXMSS.Security.CappedLeaf
 
 /-- Map a leaf input to the honest leaf input fixed by key generation at the same leaf index. -/
 noncomputable def keygenLeafTargetInput (secretKey : SecretKey)
@@ -203,7 +203,7 @@ theorem fresh_leaf_badEvent_is_collision
     (fun chain => Wots.walk
       (Concrete.CacheView.chainStep cache secretKey.parameter leafIndex chain) 0
       (chainLength - 1) (secretKey.chainStart leafIndex chain))
-  simpa [Concrete.FreshLeafIndexBadEventOccurs, leanXmss.Security.FreshLeafIndexBadEventOccurs,
+  simpa [Concrete.FreshLeafIndexBadEventOccurs, leanXMSS.Security.FreshLeafIndexBadEventOccurs,
     Wots.publicChain] using hevent
 
 /-- A successful detailed execution caches the forged leaf for its uniquely decoded encoding. -/
@@ -455,7 +455,7 @@ theorem leaf_event_afterKeygen_orientation
   · exact fresh_leaf_event_afterKeygen_orientation adversary keyResult hkeygen execution
       hafter hevent hfresh
 
-end leanXmss.Security.CappedLeaf
+end leanXMSS.Security.CappedLeaf
 end
 
 end

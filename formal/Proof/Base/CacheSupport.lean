@@ -20,7 +20,7 @@ open OracleComp OracleSpec
 
 set_option linter.constructorNameAsVariable false
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 /-- A computation making no query to an absent input leaves that input absent from the lazy-oracle cache. -/
 theorem cache_none_of_zero_query_bound {α : Type}
@@ -131,7 +131,7 @@ theorem cache_unique_of_query_bound_one {α : Type}
         exact ih output middleCache finalCache result
           (by simpa [hqueriedP] using hbound.2 output) hmiddle hrest hleft hright
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

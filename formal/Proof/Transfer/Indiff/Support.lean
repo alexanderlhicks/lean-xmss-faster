@@ -10,7 +10,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -285,4 +285,4 @@ theorem combHash_support (m : Msg) (cs : CState Dg E C Msg) (c : ACache Msg Dg E
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

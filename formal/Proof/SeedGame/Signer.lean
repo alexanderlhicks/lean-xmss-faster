@@ -16,7 +16,7 @@ is cached, so it erases to the stored values.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -32,11 +32,11 @@ variable {seed : MasterSeed} {d : Derivations}
   {cache : QueryCache HashSpec}
 
 theorem realPath (h : Prepared seed d result cache) (index : LeafIndex) :
-    Resolves cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash
-        (m := OracleComp leanXmss.Generic.SchemeHashSpec) d.parameter seed index))
+    Resolves cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.treePathWithHash
+        (m := OracleComp leanXMSS.Generic.SchemeHashSpec) d.parameter seed index))
       (fun level => (modelSecretKey d result).treeValue level.castSucc
         (Concrete.authenticationPathNode index level)) := by
-  unfold leanXmss.Generic.KeyGenerationAndSigning.treePathWithHash
+  unfold leanXMSS.Generic.KeyGenerationAndSigning.treePathWithHash
   rw [tag_sequenceFin]
   refine Resolves.sequenceFin fun level => ?_
   have hlevel : level.val < 32 := level.isLt
@@ -48,8 +48,8 @@ theorem realPath (h : Prepared seed d result cache) (index : LeafIndex) :
 
 theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex) (message : Message)
     (base : Randomness)
-    (K : Option (leanXmss.HashSig.Randomizer × (leanXmss.Generic.ChainIndex → leanXmss.HashSig.Digest)) →
-      OracleComp HashSpec (Option leanXmss.Generic.Signature))
+    (K : Option (leanXMSS.HashSig.Randomizer × (leanXMSS.Generic.ChainIndex → leanXMSS.HashSig.Digest)) →
+      OracleComp HashSpec (Option leanXMSS.Generic.Signature))
     (hnone : K none = pure none)
     (hsome : ∀ (randomness : Randomness) (encoding : Encoding),
       Resolves cache (K (some (randomness, fun chain =>
@@ -57,18 +57,18 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
         (some (toRealSig index
           (Concrete.precomputedSignWithEncoding (modelSecretKey d result) index randomness encoding))))
     (attempts trial : Nat) :
-    Erases cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash
-        (m := OracleComp leanXmss.Generic.SchemeHashSpec) d.parameter result.1 index seed message base
+    Erases cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.otsSignFromWithHash
+        (m := OracleComp leanXMSS.Generic.SchemeHashSpec) d.parameter result.1 index seed message base
           attempts trial) >>= K)
       (Option.map (toRealSig index) <$> (tableSignFrom base (modelSecretKey d result) index message
         attempts trial : OracleComp HashSpec (Option Signature))) := by
   induction attempts generalizing trial with
   | zero =>
-      simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom,
+      simp only [leanXMSS.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom,
         simulateQ_pure, pure_bind, hnone, map_pure, Option.map_none]
       exact .pure _
   | succ attempts ih =>
-      rw [leanXmss.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom]
+      rw [leanXMSS.Generic.KeyGenerationAndSigning.otsSignFromWithHash, tableSignFrom]
       simp only [Concrete.precomputedSignAttempt, simulateQ_bind, bind_assoc, map_bind,
         tag_messageDigest]
       refine (Erases.refl cache _).bind _ _ fun digest => ?_
@@ -90,14 +90,14 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
 
 /-- The real signer erases to the table signer, its signatures translated. -/
 theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (message : Message) :
-    Erases cache (simulateQ tagHash (leanXmss.Generic.KeyGenerationAndSigning.signWithHash
-        (m := OracleComp leanXmss.Generic.SchemeHashSpec) ⟨seed, d.parameter, d.prf, result.1⟩ index
+    Erases cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.signWithHash
+        (m := OracleComp leanXMSS.Generic.SchemeHashSpec) ⟨seed, d.parameter, d.prf, result.1⟩ index
           message))
       (Option.map (toRealSig index) <$> (tableSign d.rnd (modelSecretKey d result) index message :
         OracleComp HashSpec (Option Signature))) := by
-  rw [leanXmss.Generic.KeyGenerationAndSigning.signWithHash]
-  simp only [leanXmss.Generic.KeyGenerationAndSigning.otsSignWithHash,
-    leanXmss.Generic.KeyGenerationAndSigning.randomizerBaseWithHash, simulateQ_bind,
+  rw [leanXMSS.Generic.KeyGenerationAndSigning.signWithHash]
+  simp only [leanXMSS.Generic.KeyGenerationAndSigning.otsSignWithHash,
+    leanXMSS.Generic.KeyGenerationAndSigning.randomizerBaseWithHash, simulateQ_bind,
     tag_oracleHash, bind_map_left, bind_assoc, pure_bind]
   unfold tableSign
   have hR0 : cache (rndInput d.parameter d.prf ⟨index, message⟩) = some (d.rnd ⟨index, message⟩) :=
@@ -112,7 +112,7 @@ theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (mess
 
 end Prepared
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

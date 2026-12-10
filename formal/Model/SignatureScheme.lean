@@ -14,7 +14,7 @@ index of the one-time key to sign with, and must never give one index twice.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 /-- A signature scheme over the model's oracles: a seed sampler, key generation from a seed, the
 signer of a message at an index, which returns a signature or nothing (it may give up), and the
@@ -35,6 +35,6 @@ abbrev NoIndexReused [DecidableEq Index] (log : QueryLog (SigningOracle Index Me
     Prop :=
   (log.map fun entry ↦ entry.1.1).Nodup
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

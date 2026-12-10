@@ -14,7 +14,7 @@ at that height, its leaves all below `lifetime` (`treeSubtreeValid_pathNode`), a
 of the leaf's authentication path at its level (`authenticationPathNode_subtreeValid`).
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem treeSubtreeValid_pathNode
     (leafIndex : LeafIndex) (levels : Nat) (hlevels : levels ≤ treeHeight) :
@@ -59,7 +59,7 @@ theorem authenticationPathNode_subtreeValid
     rw [hchildren.2] at hvalid
     exact hvalid
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -16,7 +16,7 @@ their inputs. An addressed input is `P ‖ A ‖ payload`, the address `A` FIPS 
 
 namespace Tests.Derivations
 
-open leanXmss leanXmss.HashSig leanXmss.Generic
+open leanXMSS leanXMSS.HashSig leanXMSS.Generic
 
 /-- Keccak-f[1600], in `Id`. -/
 def keccakF : Model.KeccakState → Id Model.KeccakState := Keccak.keccakF1600

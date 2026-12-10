@@ -24,7 +24,7 @@ An `AttackerAction` is an adversary hash query or a signing request with its ans
 `signingLogFragment` as its signing part (`attackerActionFragment_toSigningLog`).
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 inductive AttackerAction where
   | hash (input : HashInput)
@@ -32,15 +32,15 @@ inductive AttackerAction where
 
 abbrev AttackerActionTrace := List AttackerAction
 
-end leanXmss.Security
+end leanXMSS.Security
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
-abbrev AttackerAction := leanXmss.Security.AttackerAction
+abbrev AttackerAction := leanXMSS.Security.AttackerAction
 
-abbrev AttackerActionTrace := leanXmss.Security.AttackerActionTrace
+abbrev AttackerActionTrace := leanXMSS.Security.AttackerActionTrace
 
 def AttackerAction.hashInput? : AttackerAction → Option HashInput
   | .hash input => some input
@@ -87,7 +87,7 @@ theorem attackerActionFragment_toSigningLog
   | inl worldInput => cases worldInput <;> rfl
   | inr request => rfl
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

@@ -18,7 +18,7 @@ in the cache.
 
 open OracleSpec
 
-namespace leanXmss.Security.Concrete
+namespace leanXMSS.Security.Concrete
 
 /-- The root a signature reaches from the message, if its digest decodes. -/
 noncomputable def rootFromCache (cache : QueryCache HashSpec)
@@ -32,7 +32,7 @@ noncomputable def rootFromCache (cache : QueryCache HashSpec)
       some (Merkle.ascend (CacheView.nodeHash cache publicKey.parameter leafIndex)
         (signaturePath signature) 0 treeHeight
         (CacheView.leafHash cache publicKey.parameter leafIndex
-          (leanXmss.Security.recoveredEndpoints
+          (leanXMSS.Security.recoveredEndpoints
             (fun chain => CacheView.chainStep cache publicKey.parameter leafIndex chain)
             encoding signature.chainValue)))
 
@@ -54,7 +54,7 @@ theorem verifyFromCache_eq_true_iff (cache : QueryCache HashSpec)
         Merkle.ascend (CacheView.nodeHash cache publicKey.parameter leafIndex)
           (signaturePath signature) 0 treeHeight
           (CacheView.leafHash cache publicKey.parameter leafIndex
-            (leanXmss.Security.recoveredEndpoints
+            (leanXMSS.Security.recoveredEndpoints
               (fun chain => CacheView.chainStep cache publicKey.parameter leafIndex chain)
               encoding signature.chainValue)) = publicKey.root := by
   unfold verifyFromCache rootFromCache
@@ -106,7 +106,7 @@ theorem sameLeafIndex_badEvent_of_verifyFromCache
     hsignedEncoding hforgedEncoding (hforgedRoot.trans hsignedRoot.symm) hstrong
   exact ⟨signedEncoding, forgedEncoding, hsignedEncoding, hforgedEncoding, event, hevent⟩
 
-end leanXmss.Security.Concrete
+end leanXMSS.Security.Concrete
 end
 
 end

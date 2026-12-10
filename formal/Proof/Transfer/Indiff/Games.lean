@@ -14,7 +14,7 @@ The simulator is the one of Bertoni, Daemen, Peeters and Van Assche (EUROCRYPT 2
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -92,7 +92,7 @@ noncomputable def idealGame (P : Padding Msg (Dg × E)) [P.Lawful] (iv : SpState
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -107,7 +107,7 @@ section
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -368,7 +368,7 @@ noncomputable def visImpl (P : Padding Msg (Dg × E)) [P.Lawful] (iv : SpState D
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end

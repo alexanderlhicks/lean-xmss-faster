@@ -14,9 +14,9 @@ smaller weight and a stateful simulation (`isWeightBound_run_simulateQ`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} {σ α β : Type}
 
@@ -29,7 +29,7 @@ theorem isWeightBound_pure (a : α) (w : ι → ℕ) (Q : ℕ) :
     QueryCostAtMost (pure a : OracleComp spec α) w Q := trivial
 
 /-- A larger budget is still a bound. -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.mono {oa : OracleComp spec α} {w : ι → ℕ} {Q Q' : ℕ}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.mono {oa : OracleComp spec α} {w : ι → ℕ} {Q Q' : ℕ}
     (h : QueryCostAtMost oa w Q) (hQ : Q ≤ Q') : QueryCostAtMost oa w Q' := by
   induction oa using OracleComp.inductionOn generalizing Q Q' with
   | pure a => trivial
@@ -38,7 +38,7 @@ theorem _root_.leanXmss.Model.QueryCostAtMost.mono {oa : OracleComp spec α} {w 
     exact ⟨h.1.trans hQ, fun u ↦ ih u (h.2 u) (by omega)⟩
 
 /-- Nothing weighs nothing. -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.zero_weight (oa : OracleComp spec α) :
+theorem _root_.leanXMSS.Model.QueryCostAtMost.zero_weight (oa : OracleComp spec α) :
     QueryCostAtMost oa (fun _ ↦ 0) 0 := by
   induction oa using OracleComp.inductionOn with
   | pure a => trivial
@@ -47,7 +47,7 @@ theorem _root_.leanXmss.Model.QueryCostAtMost.zero_weight (oa : OracleComp spec 
     exact ⟨le_rfl, fun u ↦ ih u⟩
 
 /-- **Two weights' bounds add.** -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.add_weight {oa : OracleComp spec α} {w₁ w₂ : ι → ℕ} {a b : ℕ}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.add_weight {oa : OracleComp spec α} {w₁ w₂ : ι → ℕ} {a b : ℕ}
     (h₁ : QueryCostAtMost oa w₁ a) (h₂ : QueryCostAtMost oa w₂ b) :
     QueryCostAtMost oa (fun t ↦ w₁ t + w₂ t) (a + b) := by
   induction oa using OracleComp.inductionOn generalizing a b with
@@ -57,7 +57,7 @@ theorem _root_.leanXmss.Model.QueryCostAtMost.add_weight {oa : OracleComp spec �
     exact ⟨by omega, fun u ↦ (ih u (h₁.2 u) (h₂.2 u)).mono (by omega)⟩
 
 /-- Weight bounds add along a bind. -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.bind {oa : OracleComp spec α} {ob : α → OracleComp spec β}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.bind {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {w : ι → ℕ} {a b : ℕ} (ha : QueryCostAtMost oa w a) (hb : ∀ x, QueryCostAtMost (ob x) w b) :
     QueryCostAtMost (oa >>= ob) w (a + b) :=
   isQueryBound_bind (· + ·)
@@ -75,7 +75,7 @@ theorem isWeightBound_map (f : α → β) {oa : OracleComp spec α} {w : ι → 
   rwa [Nat.add_zero, bind_pure_comp] at this
 
 /-- A smaller weight keeps a bound. -/
-theorem _root_.leanXmss.Model.QueryCostAtMost.mono_weight {oa : OracleComp spec α} {w w' : ι → ℕ} {Q : ℕ}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.mono_weight {oa : OracleComp spec α} {w w' : ι → ℕ} {Q : ℕ}
     (h : QueryCostAtMost oa w' Q) (hw : ∀ t, w t ≤ w' t) : QueryCostAtMost oa w Q := by
   induction oa using OracleComp.inductionOn generalizing Q with
   | pure a => trivial
@@ -112,4 +112,4 @@ theorem isWeightBound_liftM_probComp {hs : OracleSpec.{0, 0} ι}
     exact (isWeightBound_query_bind_iff _ _ _ _).mpr ⟨(hw n).le, fun u ↦ by
       rw [hw n]; exact ih u⟩
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

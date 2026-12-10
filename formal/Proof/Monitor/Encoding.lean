@@ -23,7 +23,7 @@ distinct (`runObserved_empty_eq_true_mono_sublist`).
 open OracleComp ENNReal
 open scoped BigOperators
 
-namespace leanXmss.Security.EncodingMonitor
+namespace leanXMSS.Security.EncodingMonitor
 
 structure State where
   pending : LeafIndex → Finset Digest
@@ -810,7 +810,7 @@ theorem runObserved_empty_eq_true_mono_sublist
   exact runObserved_empty_eq_true_of_collisionPair right hnodup
     ((collisionPair_of_runObserved_empty_eq_true left hleftNodup hhit).mono hsub)
 
-end leanXmss.Security.EncodingMonitor
+end leanXMSS.Security.EncodingMonitor
 end
 
 end

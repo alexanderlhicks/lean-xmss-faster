@@ -14,16 +14,16 @@ A coordinate of a uniform table of digests equals any fixed target with probabil
 bound the probes of hidden values.
 -/
 
-namespace leanXmss.Security.HiddenValue
+namespace leanXMSS.Security.HiddenValue
 
 theorem card_digest : Fintype.card Digest = 2 ^ digestBits := by
   simp
 
-end leanXmss.Security.HiddenValue
+end leanXMSS.Security.HiddenValue
 
 open OracleComp ENNReal
 
-namespace leanXmss.Security.IndexedHiddenValue
+namespace leanXMSS.Security.IndexedHiddenValue
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -70,7 +70,7 @@ theorem uniform_table_coordinate_probability (index : Index) (target : Digest) :
     _ = ((2 ^ digestBits : Nat) : ℝ≥0∞)⁻¹ := by
       rw [SampleableType.prEvent_uniformSample_eq_singleton, HiddenValue.card_digest]
 
-end leanXmss.Security.IndexedHiddenValue
+end leanXMSS.Security.IndexedHiddenValue
 end
 
 end

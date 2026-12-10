@@ -14,7 +14,7 @@ the public parameter, `SK.prf`, the root, and the levels from `CACHED` up of the
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -108,4 +108,4 @@ theorem runFixed_keygen (seed : Vector UInt8 32) :
   simp only [keygenFromSeed, deriveKeys, id_bind, id_pure, xofHash_id, ← ho]
   rfl
 
-end leanXmss.Spec
+end leanXMSS.Spec

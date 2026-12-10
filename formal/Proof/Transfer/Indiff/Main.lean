@@ -14,7 +14,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -80,7 +80,7 @@ theorem map_run_visImpl_false {α : Type} (oa : OracleComp (dSpec Msg Dg (SpStat
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -95,7 +95,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -283,7 +283,7 @@ theorem chain_cap_mem_knownC {cs : CState Dg E C Msg} {c : ACache Msg Dg E C}
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -298,7 +298,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -516,7 +516,7 @@ theorem gEdge_snd_inj (hS : Struct P iv cs c) (hC : VisCons cs.sim) (hEC : ¬ EC
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -531,7 +531,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1015,7 +1015,7 @@ theorem inv_invOut {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv P 
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -1030,7 +1030,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1355,7 +1355,7 @@ theorem inv_combHash {cs : CState Dg E C Msg} {c : ACache Msg Dg E C} (hI : Inv 
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -1370,7 +1370,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1477,7 +1477,7 @@ theorem diff_imp_bad_or_EC (sel : (t : (dSpec Msg Dg (SpState Dg E C)).Domain) �
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -1492,7 +1492,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1681,7 +1681,7 @@ theorem visRun_true_evalDistEq_false {α : Type}
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -1696,7 +1696,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -1846,7 +1846,7 @@ theorem vStruct_idealT (t : (dSpec Msg Dg (SpState Dg E C)).Domain) {σ : SimSta
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -1861,7 +1861,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -2086,7 +2086,7 @@ theorem idealTGame_evalDistEq_idealGame {α : Type}
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -2101,7 +2101,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -2510,7 +2510,7 @@ theorem combReal_run_evalDistEq {α : Type} (oa : OracleComp (dSpec Msg Dg (SpSt
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -2526,7 +2526,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -2965,7 +2965,7 @@ theorem realGame_funGame_le {α : Type} (D : OracleComp (dSpec Msg Dg (SpState D
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -2981,7 +2981,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -3391,7 +3391,7 @@ theorem prEvent_visRun_le {α : Type} (D : OracleComp (dSpec Msg Dg (SpState Dg 
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -3414,7 +3414,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -3623,7 +3623,7 @@ theorem indifferentiability {α : Type} (D : OracleComp (dSpec Msg Dg (SpState D
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end

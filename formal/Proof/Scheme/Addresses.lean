@@ -19,7 +19,7 @@ own domain's, so one tweakable-hash call makes one query at its address and none
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- Inputs of one concrete hash address: the 41-byte prefix `tag || P || A`, of a length other
 than an encoding input's. -/
@@ -88,7 +88,7 @@ theorem Concrete.tweakableHash_queryBound_atOtherAddress
         (AtHashAddress parameter targetDomain) 0 := by
   simp [Concrete.tweakableHash, Concrete.oracleHash, hne]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

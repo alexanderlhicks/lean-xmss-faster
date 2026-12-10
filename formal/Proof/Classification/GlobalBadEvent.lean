@@ -16,7 +16,7 @@ a global bad event
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The five cryptographic failure mechanisms, without coordinate indices. -/
 inductive GlobalBadEvent where
@@ -60,7 +60,7 @@ theorem winning_outcome_has_globalBadEvent
   obtain ⟨event, hevent⟩ := winning_outcome_has_badEvent cache outcome hconsistent hwin
   obtain ⟨globalEvent, hglobal⟩ := outcomeBadEventOccurs_implies_global hevent
   exact ⟨globalEvent, hwin, hglobal⟩
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

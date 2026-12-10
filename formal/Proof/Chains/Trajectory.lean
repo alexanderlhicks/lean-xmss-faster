@@ -17,7 +17,7 @@ no query at an address its steps avoid (`Concrete.chainTrajectory_queryBound_zer
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 @[simp]
 theorem Vector.back_push {α : Type _} {n : Nat} (values : Vector α n) (value : α) :
@@ -139,7 +139,7 @@ theorem Concrete.chainTrajectory_queryBound_zero_of_avoids
       · exact OracleComp.isQueryBoundP_pure
           (p := AtHashAddress parameter targetDomain) (values.push 0) 0
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

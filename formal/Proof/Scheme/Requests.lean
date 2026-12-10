@@ -15,7 +15,7 @@ The requests, forgeries and signing transcripts of the model's SUF-CMA game
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-! ## The security experiment -/
 
@@ -57,7 +57,7 @@ instance (log : QueryLog SigningSpec) (forgery : Forgery) : Decidable (Contains 
 
 end SigningTranscript
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -18,7 +18,7 @@ Given the same for the returned signatures, the execution is `ConcreteOutcomeCon
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- **The verifier's run in a detailed game's execution**: from the adversary's cache, the
 verifier's run on the forgery returns the execution's verdict and its final cache. -/
@@ -171,7 +171,7 @@ theorem capped_detailed_execution_consistent_of_signing
     (capped_detailed_execution_keygen_eval adversary execution hmem).2.2,
     capped_detailed_execution_verification_consistent adversary execution hmem, hsigning⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -18,7 +18,7 @@ of the suffix-collision orientation (`globalSuffixCollision_event_afterKeygen_or
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 noncomputable def keygenChainTargetInput (secretKey : SecretKey)
     (cache : QueryCache HashSpec) (input : HashInput) : HashInput :=
@@ -57,7 +57,7 @@ theorem keygenChainTargetInput_chainInput (secretKey : SecretKey)
 
 attribute [irreducible] keygenChainTargetInput
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -16,7 +16,7 @@ query on the viewed component and overwrites only it, so does the simulation of 
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A view of one state component that can be overwritten without changing the rest of the state. -/
 structure StateLens (State BaseState : Type) where
@@ -59,7 +59,7 @@ theorem StateLens.simulateQ_run_eq {ι : Type _} {α : Type _}
       rw [ih head.1 (lens.set initialState head.2), lens.get_set]
       simp [lens.set_set]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

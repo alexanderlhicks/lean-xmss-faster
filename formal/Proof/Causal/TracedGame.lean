@@ -18,7 +18,7 @@ all zeros when it does not decode.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def actionTraceOutcome
     (publicKey : PublicKey) (secretKey : SecretKey)
@@ -35,7 +35,7 @@ noncomputable def actionTracedForgeryEncoding
         result.1.2.1.forgery.signature.randomness))).getD
           (fun _ => ⟨0, by simp [chainLength]⟩)
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

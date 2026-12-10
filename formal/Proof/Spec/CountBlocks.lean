@@ -14,7 +14,7 @@ chain, a one-time public key (236 calls), the digits, a one-time public key from
 levels of a tree and a climb.
 -/
 
-namespace leanXmss.Spec.Calls
+namespace leanXMSS.Spec.Calls
 
 open Model
 
@@ -227,4 +227,4 @@ theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.lengt
   · rw [List.length_append]
     omega
 
-end leanXmss.Spec.Calls
+end leanXMSS.Spec.Calls

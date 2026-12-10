@@ -18,7 +18,7 @@ Lookups in its edge list, the law of a fresh answer, and the lazy random functio
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -115,7 +115,7 @@ noncomputable def lazyFun : QueryImpl (permutationOracleSpec S) (StateT (Permuta
 
 end LazyPerm
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end
@@ -132,7 +132,7 @@ The laws of a padding, proved for Keccak-256 and SHAKE256 as one sponge (`xofHas
 
 set_option linter.unusedSectionVars false
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -595,7 +595,7 @@ def RateBytes.splitEquiv : RateBytes ≃ DigestBytes × ExtBytes where
   left_inv := RateBytes.join_digest_ext
   right_inv p := by simp
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 end
 
 end

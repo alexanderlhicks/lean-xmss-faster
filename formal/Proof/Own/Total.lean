@@ -16,7 +16,7 @@ adversary's own hash calls are its world hash queries (`isAdvHashAction_iff`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The world queries of a computation that also asks a second oracle. -/
 def OnWorld {ιW ιS : Type} (pW : ιW → Prop) : ιW ⊕ ιS → Prop
@@ -34,7 +34,7 @@ theorem isAdvHashAction_iff (t : (OracleWorld + SigningSpec).Domain) :
     IsAdvHashAction t ↔ OnWorld IsWorldHashQuery t := by
   rcases t with (_ | _) | _ <;> simp [IsAdvHashAction, OnWorld, IsWorldHashQuery]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

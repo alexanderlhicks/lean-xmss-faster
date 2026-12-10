@@ -16,7 +16,7 @@ the same computation against another, provided each hash query is simulated by a
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 theorem nat_sequenceFin {ι : Type} {s₁ : OracleSpec ι} {m₂ : Type → Type} [Monad m₂] [LawfulMonad m₂]
     (impl : QueryImpl s₁ m₂) {α : Type} {n : Nat} (c : Fin n → OracleComp s₁ α) :
@@ -76,7 +76,7 @@ theorem nat_honestKeygen (parameter : PublicParameter) (secret : LeafIndex → C
       Concrete.honestKeygen (m := m₂) parameter secret := by
   simp only [Concrete.honestKeygen, nat_treeNode impl hq]
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

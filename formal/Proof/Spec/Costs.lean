@@ -21,7 +21,7 @@ Every bound holds on every run, whatever `π` answers: on the support of the com
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model Calls
 
@@ -89,4 +89,4 @@ theorem slow_of_tries {sk : SecretKey} (hsk : sk.WellFormed) (e : ℕ) (m : Byte
   · exact Or.inl h
   · exact Or.inr (by omega)
 
-end leanXmss.Spec
+end leanXMSS.Spec

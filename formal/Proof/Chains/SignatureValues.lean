@@ -19,7 +19,7 @@ are the honest values `keygenChainValueTable` at the signed coordinates
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 /-- Overwrite one chain value of a signature. -/
 def replaceSignatureChainValue
@@ -57,7 +57,7 @@ theorem Concrete.CacheReplay.signWithEncoding_chainValue_eq_keygenChainValueTabl
     Concrete.CacheReplay.signedChainValues, keygenChainValueTable]
   exact hwalk.symm
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

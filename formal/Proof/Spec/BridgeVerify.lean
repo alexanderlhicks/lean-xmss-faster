@@ -15,7 +15,7 @@ rejects every other length (`verify_length`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -131,4 +131,4 @@ theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Sign
     simp
     rfl
 
-end leanXmss.Spec
+end leanXMSS.Spec

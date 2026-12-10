@@ -29,7 +29,7 @@ index and message takes at most `signFixed + X` calls except with probability
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open Model Transfer Transfer.SufCma Calls HashSig Generic
 
@@ -286,4 +286,4 @@ theorem signsWithin_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) :
   rw [← ownCalls_eq]
   exact (hA pk.1).truncate _ _
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

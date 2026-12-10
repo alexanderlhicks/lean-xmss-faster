@@ -10,7 +10,7 @@ the same output distribution run lazily and run with a permutation drawn at the 
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 /-- The model's oracles answered by a fixed permutation: coins as they are, `π` and `π⁻¹` its values. -/
 def permutationImpl (σ : Equiv.Perm KeccakState) : QueryImpl RandomPermutationOracles ProbComp
@@ -363,4 +363,4 @@ theorem prEvent_runWithRandomPermutation_le {α β : Type} (oa : OracleComp Rand
     (runWithRandomPermutation_evalDistEq ob).prEvent_eq q]
   exact prEvent_bind_mono_of_forall_le _ _ _ p q h
 
-end leanXmss.Model
+end leanXMSS.Model

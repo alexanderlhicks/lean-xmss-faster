@@ -17,7 +17,7 @@ cost zero under the adversary's hash-query bound (`expectedSimulatedCost_overBud
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 /-- A hash query of the adversary. -/
 def IsAdvHash : (OracleWorld + SigningSpec).Domain → Prop
@@ -132,7 +132,7 @@ theorem simulateQ_source_query_bind {α : Type _} (input : (OracleWorld + Signin
 noncomputable def overBudget (Q : ℕ) (input : (OracleWorld + SigningSpec).Domain) (s : State) : ℝ≥0∞ :=
   if IsAdvHash input ∧ Q ≤ s.2 then ⊤ else 0
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

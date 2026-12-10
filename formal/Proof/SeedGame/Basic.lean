@@ -87,14 +87,14 @@ theorem Resolves.unique {α : Type} {cache : QueryCache (D →ₒ R)} {c : Oracl
 
 theorem Resolves.sequenceFin {α : Type} {cache : QueryCache (D →ₒ R)} {n : Nat}
     {c : Fin n → OracleComp (D →ₒ R) α} {v : Fin n → α} (h : ∀ i, Resolves cache (c i) (v i)) :
-    Resolves cache (leanXmss.Security.Concrete.sequenceFin c) v := by
+    Resolves cache (leanXMSS.Security.Concrete.sequenceFin c) v := by
   induction n with
   | zero =>
       have hv : v = Fin.elim0 := funext fun i => i.elim0
       subst hv
       exact .pure _
   | succ n ih =>
-      simp only [leanXmss.Security.Concrete.sequenceFin]
+      simp only [leanXMSS.Security.Concrete.sequenceFin]
       refine (h 0).bind ((ih (fun i => h i.succ)).bind ?_)
       have hv : (Fin.cases (v 0) fun i => v i.succ : Fin (n + 1) → α) = v := by
         funext i
@@ -104,11 +104,11 @@ theorem Resolves.sequenceFin {α : Type} {cache : QueryCache (D →ₒ R)} {n : 
 
 theorem Resolves.of_sequenceFin {α : Type} {cache : QueryCache (D →ₒ R)} {n : Nat}
     {c : Fin n → OracleComp (D →ₒ R) α} {v : Fin n → α}
-    (h : Resolves cache (leanXmss.Security.Concrete.sequenceFin c) v) : ∀ i, Resolves cache (c i) (v i) := by
+    (h : Resolves cache (leanXMSS.Security.Concrete.sequenceFin c) v) : ∀ i, Resolves cache (c i) (v i) := by
   induction n with
   | zero => intro i; exact i.elim0
   | succ n ih =>
-      simp only [leanXmss.Security.Concrete.sequenceFin] at h
+      simp only [leanXMSS.Security.Concrete.sequenceFin] at h
       obtain ⟨head, hhead, h⟩ := h.of_bind
       obtain ⟨tail, htail, h⟩ := h.of_bind
       have hv := h.pure_inv
@@ -134,7 +134,7 @@ theorem Resolves.eval {α : Type} {cache : QueryCache (D →ₒ R)} {c : OracleC
 
 end DeterministicSigning
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -158,9 +158,9 @@ theorem Erases.resolves {α : Type} {known cache : QueryCache (D →ₒ R)}
       exact .query input answer (hle hknown) left v (ih htail)
   | trans _ _ first second => exact first (second hr)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open DeterministicSigning
 
@@ -332,7 +332,7 @@ theorem extendHashCacheWithLog_congr (log : QueryLog HashSpec) {left right : Que
         simp
       · simp [QueryCache.cacheQuery_of_ne _ _ hx, h]
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

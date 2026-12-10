@@ -18,7 +18,7 @@ into one trajectory per key and `chainValueTableOfList` reads a table back from 
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 abbrev FullChainTrajectory := Vector Digest (chainLength - 1 + 1)
 
@@ -105,7 +105,7 @@ theorem listOfChainValueTable_chainValueTableOfList
     · rename_i htableLength
       exact (htableLength (allChainKeys_length.trans hlength.symm)).elim
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

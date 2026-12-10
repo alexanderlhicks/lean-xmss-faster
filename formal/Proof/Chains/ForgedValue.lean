@@ -17,7 +17,7 @@ origin in key generation (`OutcomeChainValueHasKeygenOrigin`). Such a value is t
 
 open OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def WinningOutcomeChainValueHasKeygenOrigin
     (keygenCache finalCache : QueryCache HashSpec) (secretKey : SecretKey)
@@ -71,7 +71,7 @@ theorem winningOutcomeChainValueHasKeygenOrigin_eq_table
   outcomeChainValueHasKeygenOrigin_eq_table keygenCache finalCache secretKey
     outcome chain horigin.2
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

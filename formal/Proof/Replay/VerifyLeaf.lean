@@ -18,7 +18,7 @@ chain values (`capped_detailed_execution_verified_leaf_cached`, and
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem capped_detailed_execution_verified_leaf_cached
     (adversary : Adversary)
@@ -73,7 +73,7 @@ theorem capped_detailed_execution_verified_leaf_cached_as
   subst actualEncoding
   exact ⟨output, hcached⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

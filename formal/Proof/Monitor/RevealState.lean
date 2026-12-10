@@ -19,7 +19,7 @@ state.
 open OracleComp ENNReal
 open scoped BigOperators
 
-namespace leanXmss.Security.AdaptiveRevealMonitor
+namespace leanXMSS.Security.AdaptiveRevealMonitor
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -98,7 +98,7 @@ omit [DecidableEq Index] in
 theorem State.pendingCount_empty : (State.empty : State Index).pendingCount = 0 := by
   simp [State.empty, State.pendingCount]
 
-end leanXmss.Security.AdaptiveRevealMonitor
+end leanXMSS.Security.AdaptiveRevealMonitor
 end
 
 end

@@ -17,7 +17,7 @@ then the lengths of the hash inputs of `Scheme/Spec.lean`.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec.Calls
+namespace leanXMSS.Spec.Calls
 
 open Model
 
@@ -314,4 +314,4 @@ theorem chunks_mem_length (c n : ℕ) (hn : 0 < n) (l : Bytes) (hl : l.length = 
   rw [List.length_take, List.length_drop, hl]
   omega
 
-end leanXmss.Spec.Calls
+end leanXMSS.Spec.Calls

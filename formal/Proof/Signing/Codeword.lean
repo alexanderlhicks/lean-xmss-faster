@@ -19,7 +19,7 @@ rejects an answer with probability `rho ≤ 1 - codeWords / 2^144` (`rho_le`).
 
 open OracleComp OracleSpec ENNReal Finset
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open Transfer Transfer.SufCma
 
@@ -216,4 +216,4 @@ theorem rho_le : rho ≤ 1 - (codeWords : ℝ≥0∞) / 2 ^ 144 := by
   rw [rho, prEvent_not_eq_one_sub, hacc]
   exact tsub_le_tsub_left hshare 1
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

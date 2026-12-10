@@ -17,9 +17,9 @@ carries to `y`, `Φ` the mass of the partnered hits and `H` the mass of all hits
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Partner
+namespace leanXMSS.Security.Partner
 
-open leanXmss.Model leanXmss.Transfer.LoopWalk LoopWalk
+open leanXMSS.Model leanXMSS.Transfer.LoopWalk LoopWalk
 
 /-- The probability that a fresh uniform output truncates to a valid digest. -/
 noncomputable def landing : ℝ≥0∞ :=
@@ -73,7 +73,7 @@ open Classical in
 noncomputable def V : Nat :=
   (Finset.univ.filter fun y : Position => IsHit cache parameter root leafIndex y).card
 
-end leanXmss.Security.Partner
+end leanXMSS.Security.Partner
 end
 
 end

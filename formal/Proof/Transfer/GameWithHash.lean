@@ -13,7 +13,7 @@ The game of a two-hash scheme, its two hashes answered over `π` (`forgeryGameWi
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -40,6 +40,6 @@ noncomputable def forgeryGameWithHash (S : SchemeWithTwoHashes R₁ R₂ K Seed 
   let verified ← simulateQ (twoHashOverPermutation e₁ len rd) (S.verify pk forgery)
   return S.win log forgery && verified
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end

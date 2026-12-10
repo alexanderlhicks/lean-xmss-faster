@@ -15,7 +15,7 @@ search (`Scheme/Spec.lean`) are the encodings of the proofs' (`Proof/Generic/Def
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -239,4 +239,4 @@ theorem runFixed_randomizer (P root : Digest) (key : LeafIndex) (message : Messa
       simp only [hv', hv, ↓reduceIte]
       exact runFixed_randomizer P root key message base a (t + 1)
 
-end leanXmss.Spec
+end leanXMSS.Spec
