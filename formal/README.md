@@ -1,35 +1,47 @@
-# Lean proof
+# Lean4 proofs
 
-To review the result, read three folders. `Proof/` is everything else.
+To review the formally verified proofs, read the following three folders:
 
 | Folder | Content |
 |---|---|
+| [`Statements/`](Statements) | The high-level theorems (see below) of leanXMSS. |
 | [`Model/`](Model) | The random permutation model, what a stateful signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
-| [`Scheme/`](Scheme) | leanXMSS over the permutation, on bytes (`Spec.lean`), with Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
-| [`Statements/`](Statements) | The theorems below, about the scheme of `Scheme/Spec.lean`. |
+| [`Scheme/`](Scheme) | The specification of leanXMSS, and the specs of Keccak-f, Keccak-256 and SHAKE256 (`Keccak.lean`, `Shake.lean`). |
 
-The proofs run on another form of the scheme (`Proof/Generic/`); `Proof/Spec/` proves that it is the scheme of
-`Scheme/Spec.lean` under the byte encoding of keys, leaf indices, messages and signatures.
+Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
+`Scheme/` tells you which scheme that is.
 
 ## Theorems
 
-- `security` (`Statements/Security.lean`): strong unforgeability in the random permutation model, at 143 bits.
-  The adversary chooses the leaf index of each signing request; a run that requests one leaf index twice is a
-  loss (`Model/SufCma.lean`). The game counts the work of a run by kind: signing requests, the adversary's calls
-  of the permutation, and the calls of key generation, of the signer and of the verification. A counting mode is
-  the set of kinds charged to `q`. The theorem is in the mode that charges the adversary's calls and the final
-  verification: an adversary whose calls of the permutation, with those of the verification of its forgery, are
-  at most `q` forges with probability at most `q / 2^143`. Key generation and the signer are not charged. The
-  same bound holds in every mode that charges more.
-- `fixedCosts` (`Statements/Costs.lean`): key generation calls the permutation at most 1,017,907,249,152 times
-  (`237 · 2^32`), one verification at most 112 times.
-- `signingCost` (`Statements/Costs.lean`): for a leaf index and a message that an adversary chooses after seeing
-  the public key, making `q` calls of the permutation and asking for signatures at other leaf indices (never
-  twice at one), the signer returns a signature within 13,214,386 permutation calls, except with probability
-  `(q + 1) · 2^-144`.
-- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message that an adversary
-  chooses after `q` calls of the permutation, the signer returns a signature and the verifier accepts it, except
-  with probability `(q + 2^41)² / 2^508`.
+### Security and correctness
+
+- `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
+  model, at 143 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
+  index twice is a loss. See below for nuances on the bit-security notion.
+- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
+  signature, except with negligible probability.
+
+### Performance
+
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation and of verification.
+- `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
+  chooses, except with negligible probability.
+
+### Modeling
+
+- `randomPermutationModelEquiv` and `randomPermutationModelEquiv_prEvent` (`Statements/RandomPermutationModel.lean`):
+  proof that the random permutation model of `Model/RandomPermutationModel.lean` is equivalent to a uniformly random
+  bijection of `KeccakState` drawn at the start.
+
+## Defining bits of security
+
+Bit security of hash-based signatures depends on which calls count as the adversary's work. For this, see Kudinov,
+Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
+definition is their *Definition 5*.
+
+Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
+oracle (`π` and `π⁻¹`), and also the 112 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
+most conservative mode, `{q_H}`, our bound becomes `(q + 112) / 2^143`.
 
 ## Check
 
