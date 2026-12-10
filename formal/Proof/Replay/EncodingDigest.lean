@@ -16,7 +16,7 @@ the run's final cache reads the same digest at that input
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.CacheReplay.encodingHash_eq_of_run_support_of_cache_le
     (parameter : PublicParameter) (root : Digest)
@@ -49,7 +49,7 @@ theorem Concrete.CacheReplay.encodingHash_eq_of_run_support_of_cache_le
     Concrete.CacheView.digestAt_eq_of_cache_eq_some hcachedLarger]
   exact congrArg Prod.fst heq
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

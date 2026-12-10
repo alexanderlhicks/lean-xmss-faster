@@ -21,7 +21,7 @@ signing trace's.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 abbrev EncodingActionTrace := List EncodingMonitor.ObservedAction
 
@@ -233,7 +233,7 @@ def appendVerificationEncodingObservation
   else
     trace
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

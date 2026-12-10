@@ -18,7 +18,7 @@ encoding input (`Concrete.keygen_cache_none_encodingInput`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.keygen_support_rootTree
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -151,7 +151,7 @@ theorem Concrete.keygen_cache_none_encodingInput
   · simp
   · exact hroot
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

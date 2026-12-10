@@ -22,7 +22,7 @@ From the empty monitors the bound is `fuel / 2^digestBits`
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.FirstLaneOracleSimulation
+namespace leanXMSS.Security.FirstLaneOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -911,7 +911,7 @@ theorem structuralExperiment_empty_true_probability_le {α : Type _}
           AdaptiveRevealMonitor.State Index)
         RevealProbeOracleSimulation.stateValid_empty fuel computation
 
-end leanXmss.Security.FirstLaneOracleSimulation
+end leanXMSS.Security.FirstLaneOracleSimulation
 end
 
 end

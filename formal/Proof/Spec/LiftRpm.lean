@@ -15,7 +15,7 @@ in `Id` over `σ`.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -294,4 +294,4 @@ theorem fixed_xsign (sk : Generic.SecretKey) (key : LeafIndex) (message : Messag
   · exact .pure _
   · exact .bind (.sequenceFin fun _ ↦ fixed_treeNode h _ _ _ _) fun _ ↦ .pure _
 
-end leanXmss.Spec
+end leanXMSS.Spec

@@ -38,7 +38,7 @@ lake exe cache get    # Mathlib's prebuilt files
 lake build            # every proof
 ```
 
-The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXmss.lean` imports, use only
+The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/` (`Tests/Spec.lean` signs once with
 the interpreted Keccak-f: about 8 minutes).

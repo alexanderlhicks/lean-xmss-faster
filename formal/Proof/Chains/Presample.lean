@@ -19,7 +19,7 @@ cache holds each honest chain step's input and no other at its address (`Concret
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 @[simp]
 theorem eval_keyChainWalk (cache : QueryCache HashSpec)
@@ -129,9 +129,9 @@ theorem RunsBelow.keyChainInput_cached
   rw [hstepEq] at h
   exact h
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 open Concrete.CacheReplay
 
@@ -623,9 +623,9 @@ theorem evalDist_run_eq_fixedSeedTrajectories_then {α : Type} (parameter : Publ
           rw [Concrete.fixedSeedChainTrajectoriesFromCache_cons]
           simp only [bind_assoc, pure_bind]
 
-end leanXmss.Security
+end leanXMSS.Security
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.simulateQ_keyChainHash_run (parameter : PublicParameter) (key : ChainKey)
     (chain : ChainIndex) (step : ChainStep) (value : Digest) (cache : QueryCache HashSpec) :
@@ -649,7 +649,7 @@ theorem Concrete.simulateQ_encodingHash_run (parameter : PublicParameter) (root 
     HasQuery.instOfMonadLift_query, bind_pure_comp, simulateQ_map, StateT.run_map, simulateQ_spec_query]
   rfl
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

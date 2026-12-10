@@ -17,11 +17,11 @@ A game of the model with a hash oracle, each hash call expanded into its permuta
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
-open leanXmss.Keccak
+open leanXMSS.Keccak
 
 local notation "LState" => Model.KeccakState
 
@@ -352,4 +352,4 @@ theorem rpmGame_eq_expand (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Re
 
 end SufCma
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

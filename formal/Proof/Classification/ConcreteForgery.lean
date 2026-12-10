@@ -12,7 +12,7 @@ section
 
 open OracleSpec
 
-namespace leanXmss.Security.Concrete
+namespace leanXMSS.Security.Concrete
 
 theorem same_signaturePath_iff {left right : Signature} :
     Merkle.SamePathSegment (signaturePath left) (signaturePath right) 0 treeHeight ↔
@@ -58,7 +58,7 @@ noncomputable def SameLeafIndexBadEventOccurs
     (signedEncoding forgedEncoding : Encoding)
     (signedSignature forgedSignature : Signature)
     (hsignedValid : TargetSum.Valid signedEncoding) : BadEvent → Prop :=
-  leanXmss.Security.SameLeafIndexBadEventOccurs
+  leanXMSS.Security.SameLeafIndexBadEventOccurs
     (CacheView.encodingHash cache parameter root leafIndex)
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
@@ -99,7 +99,7 @@ theorem sameLeafIndex_forgery_has_badEvent
       signedMessage forgedMessage signedEncoding forgedEncoding
       signedSignature forgedSignature
       (TargetSum.decodeDigest_eq_some_iff.mp hsignedEncoding).2 event :=
-  leanXmss.Security.sameLeafIndex_forgery_has_badEvent
+  leanXMSS.Security.sameLeafIndex_forgery_has_badEvent
     (CacheView.encodingHash cache parameter root leafIndex)
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
@@ -116,7 +116,7 @@ noncomputable def FreshLeafIndexBadEventOccurs
     (forgedEncoding : Encoding) (forgedSignature : Signature)
     (secret : ChainIndex → Digest) (honestPath : Nat → Digest)
     (hforgedValid : TargetSum.Valid forgedEncoding) : BadEvent → Prop :=
-  leanXmss.Security.FreshLeafIndexBadEventOccurs
+  leanXMSS.Security.FreshLeafIndexBadEventOccurs
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
     (CacheView.nodeHash cache parameter leafIndex)
@@ -142,14 +142,14 @@ theorem freshLeafIndex_forgery_has_badEvent
             (CacheView.chainStep cache parameter leafIndex chain) (secret chain)))) :
     ∃ event, FreshLeafIndexBadEventOccurs cache parameter leafIndex forgedEncoding
       forgedSignature secret honestPath hforgedValid event :=
-  leanXmss.Security.freshLeafIndex_forgery_has_badEvent
+  leanXMSS.Security.freshLeafIndex_forgery_has_badEvent
     (fun chain => CacheView.chainStep cache parameter leafIndex chain)
     (CacheView.leafHash cache parameter leafIndex)
     (CacheView.nodeHash cache parameter leafIndex)
     forgedEncoding forgedSignature.chainValue secret
     (signaturePath forgedSignature) honestPath hforgedValid hroot
 
-end leanXmss.Security.Concrete
+end leanXMSS.Security.Concrete
 end
 
 end

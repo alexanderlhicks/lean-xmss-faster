@@ -17,7 +17,7 @@ signatures are what `cache` replays. Read in such a cache, a winning outcome has
 open OracleComp OracleSpec ENNReal
 open scoped BigOperators
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def SigningTranscript.Returned (log : QueryLog SigningSpec)
     (request : SignRequest) (signature : Signature) : Prop :=
@@ -153,7 +153,7 @@ theorem winning_outcome_has_badEvent (cache : QueryCache HashSpec)
     exact ⟨event, hverifed, Or.inr ⟨forgedEncoding, hforgedValid, hsigned,
       hforgedEncoding, hevent⟩⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

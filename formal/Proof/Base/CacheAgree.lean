@@ -19,7 +19,7 @@ strengthens with the supports of both sides (`relTriple_strengthen_support`,
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def HashCachesAgreeOn (inputs : HashInput → Prop)
     (left right : QueryCache HashSpec) : Prop :=
@@ -85,7 +85,7 @@ theorem relTriple_with_support
   relTriple_strengthen_support hrel
     (fun _ hresult => hresult) (fun _ hresult => hresult)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

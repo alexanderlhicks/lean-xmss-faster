@@ -16,11 +16,11 @@ numbers.
 
 namespace Tests
 
-open leanXmss.Model leanXmss.Transfer
+open leanXMSS.Model leanXMSS.Transfer
 
 /-- Keccak-f[1600] on the bytes of the state. -/
 def keccakFBytes (x : KState) : Id KState :=
-  leanXmss.Lanes.KState.toRpm (leanXmss.Keccak.keccakF1600 (leanXmss.Lanes.KState.ofRpm x))
+  leanXMSS.Lanes.KState.toRpm (leanXMSS.Keccak.keccakF1600 (leanXMSS.Lanes.KState.ofRpm x))
 
 /-- The proofs' sponge over Keccak-f[1600]: the blocks it reads. -/
 def xofHash (msg : XofInput) : List RateBytes := Id.run (xofHashWith keccakFBytes msg)
@@ -105,18 +105,18 @@ def keccakOf (msg : List UInt8) : List UInt8 := (xofBytes (.inl msg)).take 32
 
 /-! ## The two hashes of the proofs' scheme, little-endian -/
 
-open leanXmss.HashSig in
+open leanXMSS.HashSig in
 /-- `H` over Keccak-f[1600]. -/
 def hashOf (msg : List UInt8) : BitVec 256 :=
-  Id.run (OverPermutation.keccakHash (m := Id) leanXmss.Keccak.keccakF1600 msg)
+  Id.run (OverPermutation.keccakHash (m := Id) leanXMSS.Keccak.keccakF1600 msg)
 
-open leanXmss.HashSig in
+open leanXMSS.HashSig in
 /-- SHAKE256 of the proofs' scheme over Keccak-f[1600], read to `read.bytes` bytes. -/
 def xofOf (msg : List UInt8) (read : XofRead) : XofOutput :=
-  Id.run (OverPermutation.xofHash (m := Id) leanXmss.Keccak.keccakF1600 msg read)
+  Id.run (OverPermutation.xofHash (m := Id) leanXMSS.Keccak.keccakF1600 msg read)
 
 #guard [0, 3, 135, 136, 137, 300].all fun n ↦
-  leanXmss.HashSig.littleEndianBytes 32 (hashOf (ramp n)) = keccakOf (ramp n)
+  leanXMSS.HashSig.littleEndianBytes 32 (hashOf (ramp n)) = keccakOf (ramp n)
 
 #guard [0, 3, 135, 136, 137, 300].all fun n ↦
   digestBytesEquivBitVec ((xofHash (.inl (ramp n))).headD (Vector.replicate 136 0)).digest =
@@ -127,11 +127,11 @@ def xofOf (msg : List UInt8) (read : XofRead) : XofOutput :=
 
 -- SHAKE256 read to the keys' 50 bytes and to a one-time key's 1,296: the bytes read, little-endian,
 -- the rest zero.
-#guard (leanXmss.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).take 50 =
+#guard (leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).take 50 =
     (xofBytes (.inr (ramp 72, 0))).take 50 ∧
-  (leanXmss.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).drop 50 = List.replicate 1246 0
+  (leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).drop 50 = List.replicate 1246 0
 
-#guard leanXmss.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .chains) =
+#guard leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .chains) =
   (xofBytes (.inr (ramp 72, 9))).take 1296
 
 end Tests

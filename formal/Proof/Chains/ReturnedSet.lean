@@ -20,7 +20,7 @@ and holds the coordinates every returned signature sends
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def ChainValueIndicesForwardClosed
     (covered : Set ChainValueIndex) : Prop :=
@@ -73,7 +73,7 @@ theorem returnedChainValueCovered_iff_mem_indices
       index ∈ returnedChainValueIndices cache secretKey log chain := by
   rw [returnedChainValueCovered_iff, mem_returnedChainValueIndices_iff]
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

@@ -20,7 +20,7 @@ the key, so climbing reaches the root. The tree is `tree`: `merkle` builds its l
 (`merkle_run`).
 -/
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open HashSig (XofRead)
 
@@ -448,4 +448,4 @@ theorem verify_signTries (S : Bytes) (e : ℕ) (m sig : Bytes)
 
 end Fixed
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

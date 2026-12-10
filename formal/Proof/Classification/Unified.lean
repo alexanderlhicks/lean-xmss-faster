@@ -17,7 +17,7 @@ was revealed.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def WinningEncodingEventOccurs
     (cache : QueryCache HashSpec) (outcome : GameOutcome) : Prop :=
@@ -49,7 +49,7 @@ theorem winning_outcome_has_unifiedBadEvent
   | merkle =>
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hevent))))
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

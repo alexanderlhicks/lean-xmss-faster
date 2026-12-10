@@ -6,7 +6,7 @@ section
 
 @[expose] public section
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def verificationChainHashes : Nat := numChains * (chainLength - 1) - targetSum
 
@@ -147,7 +147,7 @@ theorem exists_forged_lt_signed {signedEncoding forgedEncoding : Encoding}
 
 end TargetSum
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

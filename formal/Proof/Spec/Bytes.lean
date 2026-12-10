@@ -14,7 +14,7 @@ and `bigEndianBytes` (`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n
 ones.
 -/
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 theorem le_length (n x : ℕ) : (le n x).length = n := by simp [le]
 
@@ -177,4 +177,4 @@ theorem ofBigEndianBytes_toNat (n : ℕ) (l : Bytes) :
     (HashSig.ofBigEndianBytes n l).toNat = toNat l % 256 ^ n := by
   simp only [HashSig.ofBigEndianBytes, BitVec.toNat_ofNat, pow256, toNat]
 
-end leanXmss.Spec
+end leanXMSS.Spec

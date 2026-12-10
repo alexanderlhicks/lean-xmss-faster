@@ -24,7 +24,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -885,4 +885,4 @@ theorem rpm_le_romH (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK Req Resp F)
   rw [(rpmExperiment_relabel e₁ R.len R.rd S main).prEvent_eq _]
   exact rpm_le_romB e₁ R S _ Q hQB
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

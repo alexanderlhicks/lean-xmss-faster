@@ -24,7 +24,7 @@ forgery.
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def GlobalWinningOutcomeChainValueHasKeygenOrigin
     (keygenCache finalCache : QueryCache HashSpec) (secretKey : SecretKey)
@@ -1468,7 +1468,7 @@ theorem globalHighMonitoredDetailedExecution_support_returnedCovered
       handled.1.message handled.1.signature) handled.2 covered hhandledCovered
         hforward verified hvertified
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

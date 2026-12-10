@@ -17,7 +17,7 @@ probability from the other plus the probability that the stopped run from the ot
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 def hashBad (bad : HashInput → Prop) : OracleWorld.Domain → Prop
   | .inl _ => False
@@ -89,7 +89,7 @@ theorem probEvent_cache_change_le {α : Type} (bad : HashInput → Prop) [Decida
   exact hbound.trans (add_le_add
     (probEvent_stopBefore_le (hashBad bad) computation right event) le_rfl)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

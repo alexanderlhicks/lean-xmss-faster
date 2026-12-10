@@ -13,7 +13,7 @@ padded with `0x01 ‖ 0^* ‖ 0x80`.
 
 @[expose] public section
 
-namespace leanXmss.Keccak
+namespace leanXMSS.Keccak
 
 open Model
 
@@ -119,4 +119,4 @@ def wordBytes (w : UInt64) : List UInt8 :=
 
 def digestBytes (digest : Digest256) : List UInt8 := digest.toList.flatMap wordBytes
 
-end leanXmss.Keccak
+end leanXMSS.Keccak

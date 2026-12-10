@@ -16,14 +16,14 @@ lane, and `Proof/Own/SecondLane.lean` bounds its probability (`secondLane_add_ex
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def WinningSecondLaneBadEventOccurs
     (execution : CappedEncodingTraceExecution) : Prop :=
   WinningCachedSelectionOccurs execution ∨
     WinningStructuralCollisionOccurs execution.2.1.1 execution.1
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

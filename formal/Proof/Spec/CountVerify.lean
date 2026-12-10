@@ -12,7 +12,7 @@ A verification makes at most `verifyCalls = 112` calls of `π`, whatever `π` an
 chain ends, the 10 calls of the leaf and the `H` nodes of the path, whatever root it reaches.
 -/
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model Calls
 
@@ -56,4 +56,4 @@ theorem runs_verify (pk m sig : Bytes) :
 
 end Calls
 
-end leanXmss.Spec
+end leanXMSS.Spec

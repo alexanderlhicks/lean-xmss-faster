@@ -61,7 +61,7 @@ theorem mapLog_run_simulateQ_of_query {ι : Type _} {spec : OracleSpec ι} {α :
 
 end QueryImpl
 
-namespace leanXmss.Security.RevealProbeOracleSimulation
+namespace leanXMSS.Security.RevealProbeOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -453,7 +453,7 @@ theorem simulate_eagerTrace_liftProbComp {α : Type _}
   simpa using QueryImpl.run_simulateQ_withTraceAppend_const_empty
     (Log := ActionTrace Index) (QueryImpl.id' unifSpec) computation
 
-end leanXmss.Security.RevealProbeOracleSimulation
+end leanXMSS.Security.RevealProbeOracleSimulation
 end
 
 end

@@ -13,21 +13,21 @@ key generation (`keygenFromSeed_cost`), the signer of one request, its randomize
 cap of `2^32` trials included (`sign_cost`), and the verifier (`verify_cost`). Every tweakable hash
 hashes at most `40 + 1296` bytes, so makes at most `10` calls (`th_cost`); a SHAKE256 call of the
 scheme makes at most `10`. The bounds are crude, and only enter the sponges' term `Q² / 2^509` of
-the transfer to the random-permutation model (`leanXmss.Transfer.advantageAtMost_of_romBoundAdv`).
+the transfer to the random-permutation model (`leanXMSS.Transfer.advantageAtMost_of_romBoundAdv`).
 The exact costs of `Scheme/Spec.lean` are `Proof/Spec/Costs.lean`'s.
 -/
 
 open OracleComp OracleSpec
-open leanXmss.HashSig leanXmss.HashSig.OverPermutation
+open leanXMSS.HashSig leanXMSS.HashSig.OverPermutation
 
-namespace leanXmss.Generic.Cost
+namespace leanXMSS.Generic.Cost
 
-open leanXmss.Model leanXmss.Transfer
+open leanXMSS.Model leanXMSS.Transfer
 
 -- Elaborating a combinator's bound at a literal size otherwise unfolds the combinator.
 attribute [local irreducible] sequenceFin walkChain foldPath buildTree
 
-open leanXmss.Generic
+open leanXMSS.Generic
 
 /-! ## The combinators -/
 
@@ -37,56 +37,56 @@ variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {w : ι → ℕ}
 
 theorem sequenceFin_cost {α : Type} (b : ℕ) :
     ∀ {n : ℕ} (c : Fin n → OracleComp spec α), (∀ i, QueryCostAtMost (c i) w b) →
-      QueryCostAtMost (leanXmss.HashSig.OverPermutation.sequenceFin c) w (n * b)
+      QueryCostAtMost (leanXMSS.HashSig.OverPermutation.sequenceFin c) w (n * b)
   | 0, c, _ => by
-    simp only [leanXmss.HashSig.OverPermutation.sequenceFin]
+    simp only [leanXMSS.HashSig.OverPermutation.sequenceFin]
     exact isWeightBound_pure _ _ _
   | n + 1, c, h => by
-    simp only [leanXmss.HashSig.OverPermutation.sequenceFin]
+    simp only [leanXMSS.HashSig.OverPermutation.sequenceFin]
     refine ((h 0).bind fun _ ↦ (sequenceFin_cost b (fun i : Fin n ↦ c i.succ)
       (fun i ↦ h i.succ)).bind fun _ ↦ isWeightBound_pure _ w 0).mono ?_
     rw [Nat.succ_mul]
     omega
 
-theorem walkChain_cost {S : ℕ} (step : Fin S → leanXmss.HashSig.Digest → OracleComp spec leanXmss.HashSig.Digest)
+theorem walkChain_cost {S : ℕ} (step : Fin S → leanXMSS.HashSig.Digest → OracleComp spec leanXMSS.HashSig.Digest)
     (b : ℕ) (h : ∀ t v, QueryCostAtMost (step t v) w b) :
-    ∀ start steps v, QueryCostAtMost (leanXmss.HashSig.OverPermutation.walkChain step start steps v) w (steps * b)
+    ∀ start steps v, QueryCostAtMost (leanXMSS.HashSig.OverPermutation.walkChain step start steps v) w (steps * b)
   | _, 0, v => by
-    simp only [leanXmss.HashSig.OverPermutation.walkChain]
+    simp only [leanXMSS.HashSig.OverPermutation.walkChain]
     exact isWeightBound_pure _ _ _
   | start, steps + 1, v => by
-    simp only [leanXmss.HashSig.OverPermutation.walkChain]
+    simp only [leanXMSS.HashSig.OverPermutation.walkChain]
     refine ((walkChain_cost step b h start steps v).bind fun prev ↦ ?_).mono
       (Q := steps * b + b) (by rw [Nat.succ_mul])
     split
     · exact h _ _
     · exact (isWeightBound_pure _ _ _).mono (Nat.zero_le _)
 
-theorem foldPath_cost (node : ℕ → ℕ → leanXmss.HashSig.HashInput → OracleComp spec leanXmss.HashSig.Digest)
-    (b : ℕ) (h : ∀ l j left right, QueryCostAtMost (node l j (leanXmss.HashSig.OverPermutation.nodePayload left right)) w b)
-    (leafIndex : ℕ) (sibling : ℕ → leanXmss.HashSig.Digest) :
-    ∀ levels v, QueryCostAtMost (leanXmss.HashSig.OverPermutation.foldPath node leafIndex sibling levels v) w (levels * b)
+theorem foldPath_cost (node : ℕ → ℕ → leanXMSS.HashSig.HashInput → OracleComp spec leanXMSS.HashSig.Digest)
+    (b : ℕ) (h : ∀ l j left right, QueryCostAtMost (node l j (leanXMSS.HashSig.OverPermutation.nodePayload left right)) w b)
+    (leafIndex : ℕ) (sibling : ℕ → leanXMSS.HashSig.Digest) :
+    ∀ levels v, QueryCostAtMost (leanXMSS.HashSig.OverPermutation.foldPath node leafIndex sibling levels v) w (levels * b)
   | 0, v => by
-    simp only [leanXmss.HashSig.OverPermutation.foldPath]
+    simp only [leanXMSS.HashSig.OverPermutation.foldPath]
     exact isWeightBound_pure _ _ _
   | l + 1, v => by
-    simp only [leanXmss.HashSig.OverPermutation.foldPath]
+    simp only [leanXMSS.HashSig.OverPermutation.foldPath]
     refine ((foldPath_cost node b h leafIndex sibling l v).bind fun _ ↦ ?_).mono
       (by rw [Nat.succ_mul])
     split
     · exact h _ _ _ _
     · exact h _ _ _ _
 
-theorem buildTree_cost (leaf : ℕ → OracleComp spec leanXmss.HashSig.Digest)
-    (node : ℕ → ℕ → leanXmss.HashSig.HashInput → OracleComp spec leanXmss.HashSig.Digest) (a b : ℕ)
+theorem buildTree_cost (leaf : ℕ → OracleComp spec leanXMSS.HashSig.Digest)
+    (node : ℕ → ℕ → leanXMSS.HashSig.HashInput → OracleComp spec leanXMSS.HashSig.Digest) (a b : ℕ)
     (hl : ∀ i, QueryCostAtMost (leaf i) w a)
-    (hn : ∀ l j left right, QueryCostAtMost (node l j (leanXmss.HashSig.OverPermutation.nodePayload left right)) w b) :
-    ∀ l j, QueryCostAtMost (leanXmss.HashSig.OverPermutation.buildTree leaf node l j) w (2 ^ l * a + (2 ^ l - 1) * b)
+    (hn : ∀ l j left right, QueryCostAtMost (node l j (leanXMSS.HashSig.OverPermutation.nodePayload left right)) w b) :
+    ∀ l j, QueryCostAtMost (leanXMSS.HashSig.OverPermutation.buildTree leaf node l j) w (2 ^ l * a + (2 ^ l - 1) * b)
   | 0, j => by
-    simp only [leanXmss.HashSig.OverPermutation.buildTree]
+    simp only [leanXMSS.HashSig.OverPermutation.buildTree]
     simpa using hl j
   | l + 1, j => by
-    simp only [leanXmss.HashSig.OverPermutation.buildTree]
+    simp only [leanXMSS.HashSig.OverPermutation.buildTree]
     refine ((buildTree_cost leaf node a b hl hn l (2 * j)).bind fun _ ↦
       (buildTree_cost leaf node a b hl hn l (2 * j + 1)).bind fun _ ↦ hn l j _ _).mono ?_
     have hp : 1 ≤ 2 ^ l := Nat.one_le_two_pow
@@ -155,7 +155,7 @@ theorem th_cost (parameter : PublicParameter) (fields : AddressFields) (payload 
 
 namespace Verification
 
-open leanXmss.Generic.Verification
+open leanXMSS.Generic.Verification
 
 theorem chainWalk_cost (parameter : PublicParameter) (key : LeafIndex) (chainIndex : ChainIndex)
     (start steps : ℕ) (v : Digest) :
@@ -227,7 +227,7 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-open leanXmss.Generic.Verification leanXmss.Generic.KeyGenerationAndSigning
+open leanXMSS.Generic.Verification leanXMSS.Generic.KeyGenerationAndSigning
 
 /-- The calls of a one-time key's secrets: one SHAKE256 call. -/
 def otsSecretsCost : ℕ := 10
@@ -342,7 +342,7 @@ end KeyGenerationAndSigning
 
 open KeyGenerationAndSigning Verification
 
-/-- The proofs' key generation (`leanXmss.Generic.RandomPermutationModel.sufCmaScheme`). -/
+/-- The proofs' key generation (`leanXMSS.Generic.RandomPermutationModel.sufCmaScheme`). -/
 theorem sufCmaScheme_generateKeys_cost (seed : MasterSeed) :
     QueryCostAtMost (RandomPermutationModel.sufCmaScheme.generateKeys seed) permutationCallCost
       keygenCost :=
@@ -360,4 +360,4 @@ theorem sufCmaScheme_verify_cost (publicKey : PublicKey) (forgery : Forgery) :
       permutationCallCost verifyCost :=
   verify_cost _ _ _
 
-end leanXmss.Generic.Cost
+end leanXMSS.Generic.Cost

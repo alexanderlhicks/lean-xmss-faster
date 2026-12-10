@@ -25,7 +25,7 @@ builds on it.
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 variable (table : GlobalChainValueIndex → Digest) (keyView : ProgrammedGlobalChainKeygenView)
   (edgeHigh : GlobalChainEdgeIndex → Residual)
@@ -551,7 +551,7 @@ theorem map_simulate_globalHighMonitored_verifier_full_projection {α : Type _}
   simpa [addAttackerTrace, Functor.map_map, Function.comp_def,
     simulateQ_map, bind_map_left] using hlifted
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

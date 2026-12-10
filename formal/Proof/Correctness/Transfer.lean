@@ -20,7 +20,7 @@ correctness game rejects at most as often (`correct_of_delta`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Correctness
+namespace leanXMSS.Correctness
 
 open Model Transfer Transfer.SufCma Spec Spec.Gen Calls HashSig Generic
 
@@ -256,4 +256,4 @@ theorem correct_of_delta (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
       f.1.toList f.2.1 f.2.2.toList sig h
     simp [hv]
 
-end leanXmss.Correctness
+end leanXMSS.Correctness

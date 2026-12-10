@@ -19,7 +19,7 @@ chain with it.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem simulate_chainHash_run_of_fresh
     (parameter : PublicParameter) (key : ChainKey) (chain : ChainIndex)
@@ -274,7 +274,7 @@ theorem evalDist_fixedSeedChainTrajectories_eq_programmed
           simp only [actualRest, programmedRest]
           exact hrest.bind_left _
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -21,7 +21,7 @@ of an oracle answer. Exactly `2^112` answers truncate to a given digest (`card_m
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem hashOutputBits_eq : hashOutputBits = residualBits + digestBits := by
   unfold hashOutputBits residualBits digestBits
@@ -31,9 +31,9 @@ theorem hashOutputBits_eq : hashOutputBits = residualBits + digestBits := by
 def splitHashOutput (output : HashOutput) : BitVec (residualBits + digestBits) :=
   output.cast hashOutputBits_eq
 
-end leanXmss.Security
+end leanXMSS.Security
 
-namespace leanXmss.Security.Rom
+namespace leanXMSS.Security.Rom
 
 theorem card_hashOutput : Fintype.card HashOutput = 2 ^ hashOutputBits := by
   simp
@@ -188,7 +188,7 @@ theorem card_matchingOutputs (target : Digest) :
   rw [← Fintype.card_subtype]
   exact (Fintype.card_congr (digestFiberEquiv target)).symm.trans (by simp)
 
-end leanXmss.Security.Rom
+end leanXMSS.Security.Rom
 end
 
 end

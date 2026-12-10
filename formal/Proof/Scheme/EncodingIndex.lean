@@ -18,7 +18,7 @@ input. It reads back the leaf index of `Concrete.CacheView.encodingInput`
 
 open OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- Recover the leaf index tag from a well-formed serialized encoding input. Inputs outside the encoding domain return `none`. -/
 noncomputable def encodingInputLeafIndex? (parameter : PublicParameter) (root : Digest)
@@ -56,7 +56,7 @@ theorem exists_encodingInput_of_encodingInputLeafIndex?_eq_some
     exact ⟨input, hinput⟩
   · contradiction
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

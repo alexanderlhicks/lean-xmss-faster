@@ -20,7 +20,7 @@ key by key, and the verification's at most `verifyHashCalls` (`cleanSeedQueries_
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning QueryCounting
 
@@ -260,7 +260,7 @@ theorem tsum_swap_le {R P : Type} (sample : ProbComp R) (run : ProbComp P) (f : 
 
 /-- **The clean game's expected seed-shaped queries are at most the model adversary's, key by key,
 and the verification's.** -/
-theorem cleanSeedQueries_le (adversary : leanXmss.Generic.Security.Adversary) :
+theorem cleanSeedQueries_le (adversary : leanXMSS.Generic.Security.Adversary) :
     cleanSeedQueries adversary ≤
       ∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
         modelSeedQueries (modelAdversary adversary) keyResult + verifyHashCalls := by
@@ -289,7 +289,7 @@ theorem cleanSeedQueries_le (adversary : leanXmss.Generic.Security.Adversary) :
     _ = _ := by
         simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

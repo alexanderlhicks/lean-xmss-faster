@@ -16,7 +16,7 @@ after its calls of `π` and `π⁻¹`.
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 variable {Seed PublicKey SecretKey Index Message Signature : Type}
 
@@ -45,6 +45,6 @@ def Correct (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Sig
       Pr{let accepted ← runWithRandomPermutation (correctnessGame scheme adversary)}[
         accepted = false] ≤ failure q
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

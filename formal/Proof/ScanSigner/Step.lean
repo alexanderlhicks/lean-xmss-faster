@@ -23,9 +23,9 @@ A query at a fresh position `x` of the leaf index, its output `u` uniform. With 
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Partner
+namespace leanXMSS.Security.Partner
 
-open leanXmss.Model leanXmss.Transfer.LoopWalk LoopWalk
+open leanXMSS.Model leanXMSS.Transfer.LoopWalk LoopWalk
 
 theorem nextRand_pow_apply (j : ℕ) (ρ : Randomness) : (nextRand ^ j) ρ = ρ + BitVec.ofNat _ j := by
   induction j with
@@ -523,7 +523,7 @@ theorem ex_Φ_le :
 
 end Query
 
-end leanXmss.Security.Partner
+end leanXMSS.Security.Partner
 end
 
 end

@@ -25,18 +25,18 @@ generations over different tables that `Proof/Chains/TreeCorrespondence.lean` an
 `Proof/Causal/State.lean` use.
 -/
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The residual of an output, its bits above the digest. -/
 def hashOutputHigh (output : HashOutput) : Residual :=
   (Rom.hashOutputEquivDigestPair output).1
 
-end leanXmss.Security
+end leanXMSS.Security
 
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 /-- A uniform pair is the applicative pair of independent uniform coordinates. -/
 theorem uniformSample_prod_evalDistEq_seq {A B : Type} [SampleableType A]
@@ -375,7 +375,7 @@ noncomputable def globalChainEdgeHighTableOfCache
     GlobalChainEdgeIndex → Residual := fun edge =>
   match cache (globalChainTableEdgeInput parameter table edge) with
   | none => 0
-  | some output => leanXmss.Security.hashOutputHigh output
+  | some output => leanXMSS.Security.hashOutputHigh output
 
 def globalChainEdgeOutputFromHigh
     (high : GlobalChainEdgeIndex → Residual)
@@ -395,7 +395,7 @@ theorem globalChainEdgeOutputFromHigh_eq_cached
         (globalChainEdgeHighTableOfCache cache parameter table) table edge =
       output := by
   simp [globalChainEdgeOutputFromHigh, globalChainEdgeHighTableOfCache,
-    hcache, leanXmss.Security.hashOutputHigh, ← htarget]
+    hcache, leanXMSS.Security.hashOutputHigh, ← htarget]
   exact Rom.hashOutputEquivDigestPair.symm_apply_apply output
 
 theorem globalChainEdgeHighTableOfCache_mono
@@ -2369,7 +2369,7 @@ def ProgrammedGlobalChainKeygenRelation
         Concrete.CacheReplay.authenticationPath right.1.cache
           right.1.secretKey leafIndex)
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

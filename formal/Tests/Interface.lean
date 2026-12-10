@@ -14,7 +14,7 @@ statement's counting modes, and from one encoding of a scheme to another. The ex
 hypotheses a scheme provides; they prove nothing new.
 -/
 
-open OracleComp OracleSpec leanXmss.Model leanXmss.Transfer leanXmss.Transfer.SufCma
+open OracleComp OracleSpec leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 open scoped ENNReal
 
 namespace Tests
@@ -126,9 +126,9 @@ end Statement
 
 /-! ## leanXMSS -/
 
-section LeanXmss
+section LeanXMSS
 
-open leanXmss.HashSig leanXmss.Generic leanXmss.Generic.RandomPermutationModel
+open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.RandomPermutationModel
 
 /-- A random-oracle bound for the two-hash scheme, for `2^32` signing requests, with bounds on the
 permutation calls of key generation, of the signer and of the verifier of the proofs' leanXMSS: the
@@ -163,17 +163,17 @@ example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
 
 /-- The honest parties of `Scheme/Spec.lean`: key generation and a verification make at most
 `237 · 2^32` and 112 calls of `π`. -/
-example : CostsAtMost leanXmss.Spec.scheme 1_017_907_249_152 112 :=
-  leanXmss.Spec.costsAtMost
+example : CostsAtMost leanXMSS.Spec.scheme 1_017_907_249_152 112 :=
+  leanXMSS.Spec.costsAtMost
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on
 every path with a slack of at most 112 is security in the mode `{direct, verifier}`. -/
-example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXmss.Spec.scheme slack bits)
+example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
     (hslack : slack ≤ 112) :
-    StronglyUnforgeable leanXmss.Spec.scheme {.direct, .verifier} bits :=
+    StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier h
-    (fun σ pk m s ↦ leanXmss.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack
+    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack
 
-end LeanXmss
+end LeanXMSS
 
 end Tests

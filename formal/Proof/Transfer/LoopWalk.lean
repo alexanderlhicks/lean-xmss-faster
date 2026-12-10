@@ -28,7 +28,7 @@ Nothing here mentions hashing: leanXMSS's scan signer builds on it.
 
 open ENNReal
 
-namespace leanXmss.Transfer.LoopWalk
+namespace leanXMSS.Transfer.LoopWalk
 
 /-- The status of a position for one message: digest not queried, queried and rejected, queried and
 landing. -/
@@ -369,4 +369,4 @@ theorem sum_fresh_hit_le (hp : p ≤ 1) (st : α → St) (A : ℕ) (hA : ∀ x j
 
 end Group
 
-end leanXmss.Transfer.LoopWalk
+end leanXMSS.Transfer.LoopWalk

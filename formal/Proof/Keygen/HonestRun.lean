@@ -17,7 +17,7 @@ cache and all larger ones.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 /-- A run of a computation that ends below `cache`. -/
 def RunsBelow {α : Type} (computation : OracleComp HashSpec α) (cache : QueryCache HashSpec) : Prop :=
@@ -216,7 +216,7 @@ theorem honestKeygen_runsBelow_chainWalk
 
 end HonestKeygen
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

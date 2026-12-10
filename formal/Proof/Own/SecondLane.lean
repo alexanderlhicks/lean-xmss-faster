@@ -20,7 +20,7 @@ queries never passes it.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 section Expected
 
@@ -509,7 +509,7 @@ theorem secondLane_add_extra_le (q : Nat) (adversary : Adversary) (hown : OwnHas
 
 end Extra
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

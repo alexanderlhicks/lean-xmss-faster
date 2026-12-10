@@ -14,7 +14,7 @@ climb from a leaf (`climb`) is the encoding of the proofs' fold of a path (`fold
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
@@ -77,4 +77,4 @@ theorem runFixed_climb (P : Digest) (e : ℕ) (sib : ℕ → Digest) (v : Digest
     · have hb1 : e / 2 ^ k % 2 = 1 := by omega
       simp only [hb1, one_ne_zero, ↓reduceIte, runFixed_node, decide_true]
 
-end leanXmss.Spec
+end leanXMSS.Spec

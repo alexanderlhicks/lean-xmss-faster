@@ -20,7 +20,7 @@ suffix-collision and Merkle bad events are such collisions
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem outcomePredicate_probability_le_expectedMovedQueries_of_afterKeygen_freshCollision
     (adversary : Adversary)
@@ -87,7 +87,7 @@ theorem globalMerkle_event_afterKeygen_orientation
   exact CappedMerkle.merkle_event_afterKeygen_orientation adversary keyResult
     hkeygen execution hafter level hlevel
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

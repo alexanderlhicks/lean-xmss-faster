@@ -19,12 +19,12 @@ over `π` and as a random oracle whose answer a call cuts to its length (`xofPre
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
-open leanXmss.Model leanXmss.Transfer.SufCma
-open leanXmss.Transfer (SchemeWithTwoHashes twoHashOverPermutation XofReading DigestBytes
+open leanXMSS.Model leanXMSS.Transfer.SufCma
+open leanXMSS.Transfer (SchemeWithTwoHashes twoHashOverPermutation XofReading DigestBytes
   digestBytesEquivBitVec digestBytesEquivBitVec_apply uInt8EquivFin foldr_bytes_eq_sum
   keccak256OverPermutation shake256OverPermutation)
 
@@ -119,7 +119,7 @@ section Combinators
 variable {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
   (impl : QueryImpl spec (OracleComp spec'))
 
-open Verification leanXmss.HashSig.OverPermutation
+open Verification leanXMSS.HashSig.OverPermutation
 
 theorem simulateQ_sequenceFin {α : Type} :
     ∀ {n : ℕ} (c : Fin n → OracleComp spec α),
@@ -170,7 +170,7 @@ attribute [local irreducible] Codeword.decode
 
 namespace Verification
 
-open leanXmss.HashSig.OverPermutation
+open leanXMSS.HashSig.OverPermutation
 
 theorem simulateQ_oracleHashWithHash (input : HashInput) :
     simulateQ σ (oracleHashWithHash (m := OracleComp SchemeHashSpec) input) =
@@ -179,9 +179,9 @@ theorem simulateQ_oracleHashWithHash (input : HashInput) :
   rw [simulateQ_spec_query]
   simp only [twoHashOverPermutation, keccak256OverPermutation, keccakHash, Functor.map_map,
     keccakReading]
-  refine congrArg (· <$> leanXmss.Keccak.keccak256With queryPermutation input)
+  refine congrArg (· <$> leanXMSS.Keccak.keccak256With queryPermutation input)
     (funext fun digest ↦ ?_)
-  simp only [digestBytesEquivBitVec_apply, leanXmss.Keccak.Digest256.toBytes,
+  simp only [digestBytesEquivBitVec_apply, leanXMSS.Keccak.Digest256.toBytes,
     Vector.toList]
 
 theorem simulateQ_thWithHash (parameter : PublicParameter) (fields : AddressFields)
@@ -252,7 +252,7 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-open Verification leanXmss.HashSig.OverPermutation
+open Verification leanXMSS.HashSig.OverPermutation
 
 theorem simulateQ_xofWithHash (input : HashInput) (read : XofRead) :
     simulateQ σ (xofWithHash (m := OracleComp SchemeHashSpec) input read) =
@@ -359,6 +359,6 @@ theorem advantageAtMost_of_overPermutation {bound : ℕ → ℝ≥0∞}
 
 end RandomPermutationModel
 
-end leanXmss.Generic
+end leanXMSS.Generic
 
 end

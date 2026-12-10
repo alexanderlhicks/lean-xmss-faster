@@ -17,7 +17,7 @@ target digest, and reveals of a table entry. Its hazards are the encoding querie
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.FirstLaneOracleSimulation
+namespace leanXMSS.Security.FirstLaneOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -69,7 +69,7 @@ def IsHazardQuery : (World Index).Domain → Prop
 noncomputable instance : DecidablePred (IsHazardQuery (Index := Index)) :=
   Classical.decPred _
 
-end leanXmss.Security.FirstLaneOracleSimulation
+end leanXMSS.Security.FirstLaneOracleSimulation
 end
 
 end

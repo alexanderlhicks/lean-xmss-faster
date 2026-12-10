@@ -10,14 +10,14 @@ section
 # The leanXMSS model
 
 The scheme of `Proof/Generic/Definitions.lean` with precomputed keys: one Merkle tree of height 32 over
-the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXmss.Generic` (and of
+the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXMSS.Generic` (and of
 `Scheme/Spec.lean`): 18-byte values, unpadded; an addressed input `P || A || payload` with FIPS 205's
 22-byte address, the message digest's `R || P || root || F || m || BE_32(idx)`.
 -/
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-! ## The instance: parameters, types, and hash-input layout -/
 
@@ -442,7 +442,7 @@ namespace Seeded
 /-- The scheme's seed `S` and the chain and tree values computed during key generation. -/
 structure SecretKey where
   seed : MasterSeed
-  precomputed : leanXmss.Security.SecretKey
+  precomputed : leanXMSS.Security.SecretKey
 
 /-- Try the randomizers `base + trial, base + trial + 1, ...`, stopping at the first admissible
 encoding. -/
@@ -457,7 +457,7 @@ def signFrom (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
 
 end Seeded
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -27,7 +27,7 @@ related states (`relTriple_programmed_globalFilteredCausalSigningQuery`).
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def programmedGlobalChainTrajectoryMaterialWithBaseHigh
     (parameter : PublicParameter) :
@@ -658,11 +658,11 @@ theorem GlobalSigningRevealsAgree.globalFilteredCausalRevealResultState
   intro candidate candidateValue hcand
   by_cases heq : candidate = index
   · subst candidate
-    simp only [leanXmss.Security.CappedChain.globalFilteredCausalRevealResultState,
+    simp only [leanXMSS.Security.CappedChain.globalFilteredCausalRevealResultState,
       Function.update_self, Option.some.injEq] at hcand
     exact hvalue.trans hcand
   · have hright : rightState.revealed candidate = some candidateValue := by
-      simpa only [leanXmss.Security.CappedChain.globalFilteredCausalRevealResultState,
+      simpa only [leanXMSS.Security.CappedChain.globalFilteredCausalRevealResultState,
         Function.update_of_ne heq] using hcand
     exact hagrees candidate candidateValue hright
 
@@ -1289,7 +1289,7 @@ theorem globalChainTableEdgeInput_not_signingComparable
   rw [hencoding, globalChainInputProbe?_encodingInput] at hprobe
   simp at hprobe
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

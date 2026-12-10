@@ -21,7 +21,7 @@ hit by a later digest (`winning_encoding_event_trace_monitor_decomposition`, whi
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A winning encoding event identifies a genuine returned signature and a distinct forged encoding input with the same cached 144-bit digest. Its transcript contains at most one request per leaf index. -/
 theorem winning_encoding_event_has_signed_collision
@@ -73,7 +73,7 @@ theorem winning_encoding_event_has_signed_collision
         Concrete.CacheView.digestAt_eq_of_cache_eq_some hforgedCached] at hencoding
       exact hencoding.2
   · simp [Concrete.FreshLeafIndexBadEventOccurs,
-      leanXmss.Security.FreshLeafIndexBadEventOccurs] at hfresh
+      leanXMSS.Security.FreshLeafIndexBadEventOccurs] at hfresh
 
 /-- A winning encoding collision is oriented at the matching signing boundary: either the forged encoding input was already cached before signing, or it was still fresh when the signer installed the honest target. -/
 theorem winning_encoding_event_trace_temporal_decomposition
@@ -195,7 +195,7 @@ theorem winning_encoding_event_trace_monitor_decomposition
           apply hdistinct
           rw [← hleafIndex, ← heq]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

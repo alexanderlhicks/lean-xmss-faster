@@ -18,9 +18,9 @@ the kernel evaluates the coefficient as a digit of a power.
 open Finset
 
 
-namespace leanXmss.Generic.Codeword
+namespace leanXMSS.Generic.Codeword
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 /-- A base above every coefficient, so the coefficients are the digits. -/
 def base : Nat := 2 ^ 145
@@ -152,4 +152,4 @@ theorem eq_of_encoding_eq {d d' : Digest}
   have hlocalBit := congrArg (fun value => value.getLsbD (bit % 2)) hextract
   simpa [BitVec.getLsbD_extractLsb', hoffsetBit, hoffset] using hlocalBit
 
-end leanXmss.Generic.Codeword
+end leanXMSS.Generic.Codeword

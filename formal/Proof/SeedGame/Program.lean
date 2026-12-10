@@ -19,40 +19,40 @@ no tweakable input.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
 /-! ## Reading the keys and the chain starts -/
 
 set_option exponentiation.threshold 20000 in
-theorem xofPrefix_chains (x : leanXmss.HashSig.XofOutput) :
-    leanXmss.HashSig.xofPrefix .chains x = x :=
-  BitVec.eq_of_toNat_eq (by rw [leanXmss.Generic.xofPrefix_toNat]; exact Nat.mod_eq_of_lt (x.isLt))
+theorem xofPrefix_chains (x : leanXMSS.HashSig.XofOutput) :
+    leanXMSS.HashSig.xofPrefix .chains x = x :=
+  BitVec.eq_of_toNat_eq (by rw [leanXMSS.Generic.xofPrefix_toNat]; exact Nat.mod_eq_of_lt (x.isLt))
 
 theorem secretOf_chains (w : HashOutput) (i : Nat) :
-    leanXmss.HashSig.secretOf i (leanXmss.HashSig.xofPrefix .chains (xofAnswer w)) =
+    leanXMSS.HashSig.secretOf i (leanXMSS.HashSig.xofPrefix .chains (xofAnswer w)) =
       w.extractLsb' (144 * i) 144 := by
   rw [xofPrefix_chains]
   apply BitVec.eq_of_toNat_eq
-  simp [leanXmss.HashSig.secretOf, xofAnswer, BitVec.extractLsb'_toNat, leanXmss.HashSig.digestBits]
+  simp [leanXMSS.HashSig.secretOf, xofAnswer, BitVec.extractLsb'_toNat, leanXMSS.HashSig.digestBits]
 
 theorem keyParameter_keys (w : HashOutput) :
-    leanXmss.Generic.keyParameter (leanXmss.HashSig.xofPrefix .keys (xofAnswer w)) = truncateHash w := by
+    leanXMSS.Generic.keyParameter (leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)) = truncateHash w := by
   apply BitVec.eq_of_toNat_eq
-  show ((leanXmss.HashSig.xofPrefix .keys (xofAnswer w)).extractLsb' 0 144).toNat =
+  show ((leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)).extractLsb' 0 144).toNat =
     (w.extractLsb' 0 144).toNat
   simp only [BitVec.extractLsb'_toNat,
-    leanXmss.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_zero]
-  rw [show 8 * leanXmss.HashSig.XofRead.keys.bytes = 144 + 256 from rfl, pow_add,
+    leanXMSS.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_zero]
+  rw [show 8 * leanXMSS.HashSig.XofRead.keys.bytes = 144 + 256 from rfl, pow_add,
     Nat.mod_mul_right_mod]
 
 theorem keyPrf_keys (w : HashOutput) :
-    leanXmss.Generic.keyPrf (leanXmss.HashSig.xofPrefix .keys (xofAnswer w)) = w.extractLsb' 144 256 := by
+    leanXMSS.Generic.keyPrf (leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)) = w.extractLsb' 144 256 := by
   apply BitVec.eq_of_toNat_eq
-  simp only [leanXmss.Generic.keyPrf, BitVec.extractLsb'_toNat,
-    leanXmss.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_eq_div_pow]
-  rw [show 8 * leanXmss.HashSig.XofRead.keys.bytes = leanXmss.HashSig.digestBits + 256 from rfl, pow_add,
+  simp only [leanXMSS.Generic.keyPrf, BitVec.extractLsb'_toNat,
+    leanXMSS.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_eq_div_pow]
+  rw [show 8 * leanXMSS.HashSig.XofRead.keys.bytes = leanXMSS.HashSig.digestBits + 256 from rfl, pow_add,
     Nat.mod_mul_right_div_self, Nat.mod_mod]
   rfl
 
@@ -228,7 +228,7 @@ theorem evalDist_programDerivations_draw (seed : MasterSeed) {α : Type}
   unfold drawDerivations
   simp only [bind_assoc, pure_bind]
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

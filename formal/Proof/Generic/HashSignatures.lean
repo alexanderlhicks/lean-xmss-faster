@@ -8,7 +8,7 @@ public import Scheme.Shake
 
 The sizes and types of leanXMSS's proof form; its byte orders, its tweakable hash's input and
 truncation (`hasherInput`, `truncateHash`); what a SHAKE256 call reads (`XofRead`); and, over a
-permutation `π` in any monad (namespace `leanXmss.HashSig.OverPermutation`), the two hashes, Keccak-256
+permutation `π` in any monad (namespace `leanXMSS.HashSig.OverPermutation`), the two hashes, Keccak-256
 (`keccakHash`) and SHAKE256 (`xofHash`), the hash chains and Merkle paths (`walkChain`, `foldPath`) and
 Merkle trees (`buildTree`).
 
@@ -19,7 +19,7 @@ A hash value is 18 bytes, laid out unpadded in hash inputs, as in `Scheme/Spec.l
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.HashSig
+namespace leanXMSS.HashSig
 
 /-! ## The sizes and types -/
 
@@ -145,8 +145,8 @@ noncomputable def sampleMasterSeed : ProbComp MasterSeed :=
 
 namespace OverPermutation
 
-open leanXmss.Model (KeccakState)
-open leanXmss.Keccak (digestBytes keccak256With shake256With)
+open leanXMSS.Model (KeccakState)
+open leanXMSS.Keccak (digestBytes keccak256With shake256With)
 
 /-! ## Chains, Merkle paths and trees, and the two hashes, over a permutation `π` -/
 
@@ -213,6 +213,6 @@ def xofHash (input : HashInput) (read : XofRead) : m XofOutput :=
 
 end OverPermutation
 
-end leanXmss.HashSig
+end leanXMSS.HashSig
 
 end

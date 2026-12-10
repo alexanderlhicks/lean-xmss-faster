@@ -20,7 +20,7 @@ calls) takes nearly all of the module's time.
 
 namespace Tests.Spec
 
-open leanXmss leanXmss.Spec leanXmss.Model OracleComp OracleSpec
+open leanXMSS leanXMSS.Spec leanXMSS.Model OracleComp OracleSpec
 
 /-- The model's oracles answered by Keccak-f[1600] (no coin and no inverse call is made). -/
 def keccakF : QueryImpl RandomPermutationOracles Id

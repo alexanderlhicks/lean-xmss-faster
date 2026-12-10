@@ -17,7 +17,7 @@ from its cache (`evalDist_presample_computation`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 theorem cacheQuery_comm (cache : QueryCache HashSpec) (left right : HashInput)
     (h : left ≠ right) (a b : HashOutput) :
@@ -132,7 +132,7 @@ theorem evalDist_presample_computation {α β : Type} (computation : OracleComp 
         | inr input => exact evalDist_presample_query computation cache input
       · exact EvalDistEq.bind_right _ (fun result => ih result.1 result.2)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

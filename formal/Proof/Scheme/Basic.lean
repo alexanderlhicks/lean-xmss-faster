@@ -17,9 +17,9 @@ the step-by-step equations of the chains, the path fold and the tree.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 @[expose] public section
 
@@ -44,7 +44,7 @@ step by step. -/
 
 namespace Verification
 
-open leanXmss.HashSig.OverPermutation
+open leanXMSS.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] (parameter : PublicParameter)
   (key : LeafIndex)
@@ -102,4 +102,4 @@ end KeyGenerationAndSigning
 
 end
 
-end leanXmss.Generic
+end leanXMSS.Generic

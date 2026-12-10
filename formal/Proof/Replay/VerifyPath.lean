@@ -18,7 +18,7 @@ cache replays it (`verify_true_merkle_query_cached_as_in_largerCache`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 def verificationAfterEncoding (publicKey : PublicKey) (leafIndex : LeafIndex)
     (signature : Signature) (encoding : Encoding) : OracleComp HashSpec Bool := do
@@ -307,7 +307,7 @@ theorem authenticationRoot_query_cached_as_in_largerCache
           refine ⟨output, ?_⟩
           rw [hcurrentEval]
           change resultCache
-            (leanXmss.Security.tweakableHashInput parameter
+            (leanXMSS.Security.tweakableHashInput parameter
               (.merkle ⟨levels, hlevel⟩ (Concrete.CacheView.nodeIndex leafIndex levels))
               (if leafIndex.val.testBit levels = true then
                 Concrete.nodePayload (Concrete.signaturePath signature levels) current
@@ -326,7 +326,7 @@ theorem authenticationRoot_query_cached_as_in_largerCache
           refine ⟨output, ?_⟩
           rw [hcurrentEval]
           change resultCache
-            (leanXmss.Security.tweakableHashInput parameter
+            (leanXMSS.Security.tweakableHashInput parameter
               (.merkle ⟨levels, hlevel⟩ (Concrete.CacheView.nodeIndex leafIndex levels))
               (if leafIndex.val.testBit levels = true then
                 Concrete.nodePayload (Concrete.signaturePath signature levels) current
@@ -370,7 +370,7 @@ theorem verify_true_merkle_query_cached_as_in_largerCache
   rw [hleaf]
   exact ⟨output, hrootLe hcached⟩
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

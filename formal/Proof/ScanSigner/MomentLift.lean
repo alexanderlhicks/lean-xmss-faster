@@ -15,7 +15,7 @@ supermartingale of an encoding step up to `A`, and bounds `V (p n + (1 - p) V)` 
 
 open ENNReal
 
-namespace leanXmss.Security.Partner
+namespace leanXMSS.Security.Partner
 
 noncomputable def F3 (p : ℝ) (Q n v k : ℕ) : ℝ≥0∞ :=
   if n ≤ Q then ENNReal.ofReal (Λ p Q v n n (Q - k) + momentA p Q * n) else ⊤
@@ -78,7 +78,7 @@ theorem ofReal_le_F3 (hp0 : 0 < p) (hp1 : p ≤ 1) (n v k : ℕ) :
   · rw [ENNReal.mul_top (ENNReal.ofReal_pos.mpr (by positivity)).ne']
     exact le_top
 
-end leanXmss.Security.Partner
+end leanXMSS.Security.Partner
 end
 
 end

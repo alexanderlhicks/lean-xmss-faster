@@ -25,7 +25,7 @@ to these.
 
 open OracleComp ENNReal
 
-namespace leanXmss.Security.CappedEncodingMonitor
+namespace leanXMSS.Security.CappedEncodingMonitor
 
 noncomputable def State.pendingRisk
     (state : EncodingMonitor.State) : ℝ≥0∞ :=
@@ -866,7 +866,7 @@ theorem runObserved_empty_eq_true_mono_sublist
   exact EncodingMonitor.runObserved_empty_eq_true_mono_sublist
     (validActions_sublist_of_sublist hsub) hnodup hhit
 
-end leanXmss.Security.CappedEncodingMonitor
+end leanXMSS.Security.CappedEncodingMonitor
 end
 
 end

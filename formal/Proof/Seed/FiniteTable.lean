@@ -16,7 +16,7 @@ distinct inputs absent from the cache it draws a uniform table and records it wi
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 variable (J R : Type) [Fintype J]
 
@@ -72,7 +72,7 @@ theorem evalDist_queryTable_fresh (inputs : J → D) (hinj : Function.Injective 
   funext outputs
   simp only [cacheTable, Equiv.symm_apply_apply]
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

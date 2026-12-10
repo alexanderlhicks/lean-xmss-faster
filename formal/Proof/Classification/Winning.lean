@@ -17,7 +17,7 @@ index (`SigningTranscript.returned_eq_of_same_leafIndex`), and a forged encoding
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A classified bad event on an execution that actually wins the signature game. Keeping the winning condition exposes transcript validity without weakening the deterministic classification. -/
 def WinningOutcomeBadEventOccurs (cache : QueryCache HashSpec)
@@ -78,7 +78,7 @@ theorem WinningOutcomeBadEventOccurs.forgery_decode
   · obtain ⟨forgedEncoding, hvalid, hfreshLeafIndex, hforgedDecode, hbad⟩ := hfresh
     exact ⟨forgedEncoding, hforgedDecode⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

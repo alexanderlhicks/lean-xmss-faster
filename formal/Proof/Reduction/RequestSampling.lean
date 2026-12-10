@@ -18,7 +18,7 @@ memoized adversary's source game has fresh requests (`freshRequests_sourceGame_m
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -27,7 +27,7 @@ noncomputable local instance : SampleableType RandomizerOutputs := randomizerOut
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 
 /-- A request reads only its own entry of the table. -/
-theorem tableSign_own (randomizers : RandomizerOutputs) (secretKey : leanXmss.Security.SecretKey) (message : SignRequest) :
+theorem tableSign_own (randomizers : RandomizerOutputs) (secretKey : leanXMSS.Security.SecretKey) (message : SignRequest) :
     (tableSign randomizers secretKey message.leafIndex message.message : m (Option Signature)) =
       tableSign (fun _ => randomizers message) secretKey message.leafIndex message.message := rfl
 
@@ -36,7 +36,7 @@ attribute [local irreducible] tableSign
 variable {State : Type}
 
 noncomputable def requestKernel (hash : QueryImpl HashSpec (StateT State ProbComp))
-    (secretKey : leanXmss.Security.SecretKey) (message : SignRequest) (tape : HashOutput) :
+    (secretKey : leanXMSS.Security.SecretKey) (message : SignRequest) (tape : HashOutput) :
     StateT State ProbComp (Option Signature) :=
   simulateQ (worldHandler hash) (liftM (tableSign (fun _ => tape) secretKey message.leafIndex message.message :
     OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature))
@@ -76,7 +76,7 @@ theorem tableRun_lift_requests {α Tape : Type}
         simulateQ handler (liftM signing : OracleComp OracleWorld (Option Signature))) (hsign message)
 
 theorem tableRun_requests {α : Type} (hash : QueryImpl HashSpec (StateT State ProbComp))
-    (secretKey : leanXmss.Security.SecretKey) (tapes : RandomizerOutputs)
+    (secretKey : leanXMSS.Security.SecretKey) (tapes : RandomizerOutputs)
     (computation : OracleComp (OracleWorld + SigningSpec) α) :
     tableRun (worldHandler hash) (requestKernel hash secretKey) tapes computation =
       simulateQ (worldHandler hash) (runSigning (fun (message : SignRequest) => tableSign tapes secretKey message.leafIndex message.message) computation) :=
@@ -108,7 +108,7 @@ theorem evalDist_freshRun_of_kernel {α Tape : Type} [SampleableType Tape]
       exact hkernel message state
 
 theorem evalDist_freshRequests {α : Type} (hash : QueryImpl HashSpec (StateT State ProbComp))
-    (secretKey : leanXmss.Security.SecretKey) (computation : OracleComp (OracleWorld + SigningSpec) α) (state : State) :
+    (secretKey : leanXMSS.Security.SecretKey) (computation : OracleComp (OracleWorld + SigningSpec) α) (state : State) :
     ((freshRun (worldHandler hash) (requestKernel hash secretKey) computation).run state) =ᵈ ((simulateQ ((worldHandler hash) + fun (message : SignRequest) => simulateQ (worldHandler hash)
         (Concrete.precomputedCappedSign secretKey message.leafIndex message.message)) computation).run state) :=
   evalDist_freshRun_of_kernel (worldHandler hash) (requestKernel hash secretKey)
@@ -118,7 +118,7 @@ theorem evalDist_freshRequests {α : Type} (hash : QueryImpl HashSpec (StateT St
     computation state
 
 theorem evalDist_tableRequests {α : Type} {used : Set SignRequest}
-    (hash : QueryImpl HashSpec (StateT State ProbComp)) (secretKey : leanXmss.Security.SecretKey)
+    (hash : QueryImpl HashSpec (StateT State ProbComp)) (secretKey : leanXMSS.Security.SecretKey)
     (computation : OracleComp (OracleWorld + SigningSpec) α) (hfresh : FreshRequests used computation) (state : State) :
     (do
       let randomizers ← sampleRandomizerOutputs
@@ -140,7 +140,7 @@ theorem freshRequests_sourceGame_memo (publicKey : PublicKey) (adversary : Adver
   rw [← bind_pure (baseLift (finishGame publicKey result))]
   exact freshRequests_base_bind used (finishGame publicKey result) _ (fun value => .pure value)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

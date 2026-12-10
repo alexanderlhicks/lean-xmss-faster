@@ -24,9 +24,9 @@ answer (`run_query_bind_comm`), and so do two independent computations (`run_bin
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 variable {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
   [∀ t : hs.Domain, SampleableType (hs.Range t)] {α : Type}
@@ -177,11 +177,11 @@ theorem run_query_bind_evalDistEq (t : ι) (oa : OracleComp (unifSpec + hs) α)
   rw [e1, e2]
   exact lhsRun_eq_rhsRun t oa c
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 variable {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
   [∀ t : hs.Domain, SampleableType (hs.Range t)]
@@ -252,4 +252,4 @@ theorem run_bind_bind_comm {β γ δ : Type} (X : OracleComp (unifSpec + hs) β)
           run_query_bind_comm q Y (fun a r ↦ k a >>= fun b ↦ W b r) c
       _ = _ := by simp only [bind_assoc]
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

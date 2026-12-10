@@ -9,19 +9,19 @@ The statement's `sequenceFin` reads its result at an index directly, for compile
 take it, and their own copies of it, in the form `Fin.cases head tail`.
 -/
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 /-- `sequenceFin`'s result is `Fin.cases` of the first result and the rest's. -/
 public theorem sequenceFin_succ {m : Type → Type} [Monad m] {α : Type} {n : ℕ}
     (c : Fin (n + 1) → m α) :
-    leanXmss.HashSig.OverPermutation.sequenceFin c = do
+    leanXMSS.HashSig.OverPermutation.sequenceFin c = do
       let head ← c 0
-      let tail ← leanXmss.HashSig.OverPermutation.sequenceFin fun index : Fin n => c index.succ
+      let tail ← leanXMSS.HashSig.OverPermutation.sequenceFin fun index : Fin n => c index.succ
       return Fin.cases head tail := by
-  simp only [leanXmss.HashSig.OverPermutation.sequenceFin]
+  simp only [leanXMSS.HashSig.OverPermutation.sequenceFin]
   congr 1; funext head; congr 1; funext tail; congr 1; funext i
   induction i using Fin.cases <;> simp
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

@@ -15,11 +15,11 @@ the sponge over the same permutation at the cost of its permutation calls (`KSpe
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
-open leanXmss.Keccak leanXmss.Model
+open leanXMSS.Keccak leanXMSS.Model
 
 /-- The answer of the hash oracle: one block for Keccak-256, `i + 1` blocks for SHAKE256. -/
 @[reducible] def XofAnswer : XofInput → Type
@@ -120,4 +120,4 @@ noncomputable def rpmExperimentH (S : SchemeWithTwoHashes R₁ R₂ K Seed PK SK
 
 end SufCma
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

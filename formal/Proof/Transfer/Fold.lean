@@ -15,9 +15,9 @@ random oracle's cache joins the state (`foldRO`, `run_simulateQ_foldRO`). Lemmas
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {ι' : Type} [DecidableEq ι']
   {hs : OracleSpec.{0, 0} ι'} [∀ t : hs.Domain, SampleableType (hs.Range t)] {σ α : Type}
@@ -51,4 +51,4 @@ theorem run'_simulateQ_foldRO (impl : QueryImpl spec (StateT σ (OracleComp (uni
   simp only [Functor.map_map] at h
   simpa [StateT.run'_eq, simulateQ_map] using h
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

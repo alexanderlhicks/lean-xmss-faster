@@ -17,7 +17,7 @@ a leaf query is fresh on both sides or answered alike, and every other query has
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 open Concrete.CacheReplay
 
@@ -357,7 +357,7 @@ theorem relTriple_honestKeygenFrom_run
 
 end Coupling
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

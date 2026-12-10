@@ -20,7 +20,7 @@ hidden honest chain value or gives a suffix collision (`freshChainValue_or_suffi
 `eq_or_hasLeafCollision` is the same split for leaf hashes.
 -/
 
-namespace leanXmss.Security.Wots
+namespace leanXMSS.Security.Wots
 
 @[simp]
 theorem walk_zero {α : Type} (step : Nat → α → α) (position : Nat) (value : α) :
@@ -286,7 +286,7 @@ theorem eq_or_hasLeafCollision {α β : Type} (leafHash : (ChainIndex → α) �
   · exact Or.inl heq
   · exact Or.inr ⟨heq, hleaf⟩
 
-end leanXmss.Security.Wots
+end leanXMSS.Security.Wots
 end
 
 end

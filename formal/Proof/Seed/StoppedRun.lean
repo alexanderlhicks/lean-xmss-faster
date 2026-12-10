@@ -17,7 +17,7 @@ probability that it stops (`probEvent_le_stopBefore_add_failure`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 theorem run'_lift_sample_bind {α β : Type} (computation : ProbComp α)
     (next : α → OracleComp OracleWorld β) (cache : QueryCache HashSpec) :
@@ -92,7 +92,7 @@ theorem probEvent_le_stopBefore_add_failure {α : Type} (bad : OracleWorld.Domai
         exact tsum_le_tsum fun result =>
           (mul_le_mul' le_rfl (ih result.1 result.2)).trans_eq (mul_add ..)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

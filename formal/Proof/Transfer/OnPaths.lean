@@ -21,7 +21,7 @@ security in that game; `Proof/Transfer/VerifierMode.lean` derives the statement'
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
@@ -50,9 +50,9 @@ def StronglyUnforgeableOnPaths (scheme : SignatureScheme Seed PK SK Index M Sig)
           (Transfer.SufCma.forgeryGame scheme.toSufCma adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
-end leanXmss.Model
+end leanXMSS.Model
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 open Model Transfer
 
@@ -123,6 +123,6 @@ theorem queryCostAtMost_simulateQ {ι₁ ι₂ : Type} {spec₁ : OracleSpec.{0,
       OracleQuery.cont_query, id_map]
     exact ((hstep t).bind fun u ↦ ih u (h.2 u)).mono (by omega)
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

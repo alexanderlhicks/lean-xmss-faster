@@ -28,7 +28,7 @@ and the attacker's action trace, and projects to the game with the encoding trac
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 variable (table : GlobalChainValueIndex → Digest) (keyView : ProgrammedGlobalChainKeygenView)
   (edgeHigh : GlobalChainEdgeIndex → Residual)
@@ -1551,7 +1551,7 @@ theorem simulate_globalFirstLaneEagerTrace_chainProjection {α : Type _}
           RevealProbeOracleSimulation.traceFragment,
           WriterT.run_tell]
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

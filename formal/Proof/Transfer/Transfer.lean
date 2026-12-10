@@ -14,7 +14,7 @@ set_option linter.unusedSectionVars false
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -218,4 +218,4 @@ end Logged
 
 end Setting
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

@@ -18,7 +18,7 @@ nothing, and the result is `final`. It composes over appended traces
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def CausalRevealTransition {Index : Type}
     (before : Index → Option Digest) (index : Index) (value : Digest)
@@ -57,7 +57,7 @@ theorem ReplaysCausalReveals.append
       exact .reveal initial final index value (trace ++ right) changed hchange
         (ih hright)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

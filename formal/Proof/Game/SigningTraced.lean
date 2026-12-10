@@ -24,7 +24,7 @@ post-signing one (`SigningCacheEntry.postSigningFreshForgedEncodingCollision_of_
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def SigningCacheEntry.PreservesOtherValidEncodingInputs
     (secretKey : SecretKey) (entry : SigningCacheEntry) : Prop :=
@@ -603,7 +603,7 @@ theorem SigningCacheEntry.postSigningFreshForgedEncodingCollision_of_valid_fresh
     forgery gameCache hpreserves hcache hevent encoding hdecode,
     signature, hsignature, hsignedFresh⟩
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

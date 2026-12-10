@@ -19,7 +19,7 @@ makes at most `2^145` calls, so the adaptive bound `(q + 1) · rho ^ X + Q² / 2
 
 open ENNReal
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 /-- The attempts of the signing bound. -/
 def triesBound : ℕ := 12_971_541
@@ -103,4 +103,4 @@ theorem adaptive_bound_le {q : ℕ} (hq : q < 2 ^ 144) :
         (mul_add _ _ _).symm
     _ ≤ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := mul_le_mul' le_rfl (rho_pow_add_le hQ)
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

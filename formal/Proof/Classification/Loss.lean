@@ -20,7 +20,7 @@ collision) (`capped_winning_implies_cachedSelection_or_digestBad`), which
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem cappedWinning_encoding_event_trace_postSigning_decomposition
     (adversary : Adversary)
@@ -106,7 +106,7 @@ theorem capped_winning_implies_cachedSelection_or_digestBad
   · exact Or.inr (Or.inr (Or.inl hchain))
   · exact Or.inr (Or.inr (Or.inr hstructural))
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

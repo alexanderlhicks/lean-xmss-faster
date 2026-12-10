@@ -23,7 +23,7 @@ coordinate (`globalHighMonitoredDetailedExecution_support_chainProbed`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 /-! ## Cached chain inputs were probed -/
 
@@ -1065,7 +1065,7 @@ theorem sourceGlobal_origin_implies_right_publicObservedHit
     apply RevealProbeOracleSimulation.runObserved_append_eq_true_of_prefix
     exact right.2.2.1.bad_implies_runObserved right.1.1.2 hbad
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

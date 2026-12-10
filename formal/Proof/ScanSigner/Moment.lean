@@ -14,7 +14,7 @@ supermartingale of an encoding step (a query that lands with probability `p`, ca
 spending one unit of budget), so `X C + (1 - p) X²` is bounded in mean by `A n`.
 -/
 
-namespace leanXmss.Security.Partner
+namespace leanXMSS.Security.Partner
 
 noncomputable def momentK : ℝ := 2 ^ 84
 
@@ -104,7 +104,7 @@ theorem final_bound {p : ℝ} {Q V C n : ℕ} (F : ℕ) (hp : p ≤ 2) (hn : n �
   simp only [Λ]
   linarith
 
-end leanXmss.Security.Partner
+end leanXMSS.Security.Partner
 end
 
 end

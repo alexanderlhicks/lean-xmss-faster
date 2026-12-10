@@ -16,7 +16,7 @@ given handler. A lifted probabilistic computation runs unchanged under it (`worl
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 variable {State : Type}
 
@@ -37,7 +37,7 @@ theorem worldHandler_sampling_bind {α β : Type} (hash : QueryImpl HashSpec (St
   rw [simulateQ_bind, worldHandler_lift_prob]
   simp only [StateT.run_bind, StateT.run_liftM, bind_assoc, pure_bind]
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

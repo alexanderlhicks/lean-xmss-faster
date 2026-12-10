@@ -17,7 +17,7 @@ If `Concrete.verify` accepts and a cache above its final one decodes the signatu
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 theorem verify_true_chain_query_cached_as_in_largerCache
     (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message) (signature : Signature)
@@ -89,7 +89,7 @@ theorem verify_true_chain_query_cached_as_in_largerCache
         (signature.chainValue chain) offset hoffset (by omega) beforeCache afterCache
         largerCache value (by rwa [Concrete.keyChainWalk_eq_chainWalk]) hchainLe
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

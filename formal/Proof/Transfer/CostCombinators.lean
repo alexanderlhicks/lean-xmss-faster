@@ -14,7 +14,7 @@ The permutation calls of Keccak-256 and SHAKE256 over `π`, on every path (`Quer
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -22,7 +22,7 @@ section Combinators
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {w : ι → ℕ}
 
-theorem _root_.leanXmss.Model.QueryCostAtMost.bind_of_support {α β : Type} {oa : OracleComp spec α}
+theorem _root_.leanXMSS.Model.QueryCostAtMost.bind_of_support {α β : Type} {oa : OracleComp spec α}
     {ob : α → OracleComp spec β} {a b : ℕ} (ha : QueryCostAtMost oa w a)
     (hb : ∀ x ∈ support oa, QueryCostAtMost (ob x) w b) : QueryCostAtMost (oa >>= ob) w (a + b) := by
   induction oa using OracleComp.inductionOn generalizing a with
@@ -40,7 +40,7 @@ end Combinators
 
 section Hash
 
-open leanXmss.Keccak
+open leanXMSS.Keccak
 
 local notation "LState" => Model.KeccakState
 
@@ -131,4 +131,4 @@ theorem shake256With_cost (d : List UInt8) (L : ℕ) :
 
 end Hash
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

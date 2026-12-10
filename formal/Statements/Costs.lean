@@ -19,7 +19,7 @@ search a signature makes 242,845 calls, most of them rebuilding the `2^10` one-t
 signed leaf.
 -/
 
-namespace leanXmss
+namespace leanXMSS
 
 open Model
 open scoped ENNReal
@@ -36,4 +36,4 @@ theorem signingCost :
       (failure := fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144) :=
   Spec.signingCost
 
-end leanXmss
+end leanXMSS

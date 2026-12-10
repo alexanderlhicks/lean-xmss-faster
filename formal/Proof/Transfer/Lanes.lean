@@ -18,9 +18,9 @@ bytes (`runK_relabel`).
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Lanes
+namespace leanXMSS.Lanes
 
-open leanXmss.Keccak leanXmss.Model
+open leanXMSS.Keccak leanXMSS.Model
 
 /-- The 200 bytes of a Keccak state: byte `8i + k` is byte `k` of lane `i`, little-endian. -/
 def KState.toRpm (s : KeccakState) : Transfer.KState :=
@@ -34,11 +34,11 @@ def permQueryToRpm : Model.PermutationQuery KeccakState → Model.PermutationQue
   | .forward x => .forward (KState.toRpm x)
   | .inverse y => .inverse (KState.toRpm y)
 
-end leanXmss.Lanes
+end leanXMSS.Lanes
 
-namespace leanXmss.Lanes
+namespace leanXMSS.Lanes
 
-open leanXmss.Keccak leanXmss.Model
+open leanXMSS.Keccak leanXMSS.Model
 
 /-! ## A lane and its bytes -/
 
@@ -804,13 +804,13 @@ theorem toBytes_eq_toRpm (d : Digest256) : d.toBytes = Digest256.toRpm d := by
 theorem toBytes_ofRpm (d : Transfer.DigestBytes) : (Digest256.ofRpm d).toBytes = d := by
   rw [toBytes_eq_toRpm, digestToRpm_ofRpm]
 
-end leanXmss.Lanes
+end leanXMSS.Lanes
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
-open leanXmss.Lanes leanXmss.Keccak
+open leanXMSS.Lanes leanXMSS.Keccak
 
 /-- A game of the model with its permutation queries read on bytes. -/
 def relabel : QueryImpl KSpecH (OracleComp KSpecB)
@@ -893,4 +893,4 @@ theorem isWeightBound_relabel {α : Type} {G : OracleComp KSpecH α} {Q : ℕ}
 def relabelAdv {X β : Type} (A : X → OracleComp KSpecH β) : X → OracleComp KSpecB β :=
   fun x ↦ simulateQ relabel (A x)
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

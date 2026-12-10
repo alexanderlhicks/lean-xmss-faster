@@ -6,7 +6,7 @@ section
 
 @[expose] public section
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The elementary bad events of the reduction, one per part of a signature a forgery can break. -/
 inductive BadEvent where
@@ -16,7 +16,7 @@ inductive BadEvent where
   | leaf
   | merkle (level : Fin treeHeight)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

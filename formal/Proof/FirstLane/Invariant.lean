@@ -18,7 +18,7 @@ observed action.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def CacheGrowthRepresented {Key : Type _} {Action : Type _}
     (target : Key → HashInput) (observe : Key → HashOutput → Action)
@@ -126,7 +126,7 @@ theorem simulateQ_eagerTrace_support_invariant {ι : Type _} {Index : Type _} {�
       simpa using Eq.mp (congrArg (fun candidate =>
         Invariant initialState candidate.2 candidate.1.2) heq) hcomposed
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

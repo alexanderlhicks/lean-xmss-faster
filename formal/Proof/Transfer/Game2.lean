@@ -10,7 +10,7 @@ set_option linter.unusedSectionVars false
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -19,4 +19,4 @@ abbrev hq {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
     [∀ t : hs.Domain, SampleableType (hs.Range t)] (t : ι) : OracleComp (unifSpec + hs) (hs.Range t) :=
   hs.query t
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

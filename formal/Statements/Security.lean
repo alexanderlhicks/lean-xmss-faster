@@ -30,7 +30,7 @@ deterministic one of `Scheme/Spec.lean`; a seed that is not uniformly random; th
 model and an implementation.
 -/
 
-namespace leanXmss
+namespace leanXMSS
 
 open Model
 
@@ -41,4 +41,4 @@ calls of `π` of the final verification, are at most `q`, forges with probabilit
 theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 143 :=
   Rpm.spec_stronglyUnforgeable_143
 
-end leanXmss
+end leanXMSS

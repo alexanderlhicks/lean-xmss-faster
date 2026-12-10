@@ -72,7 +72,7 @@ theorem simulateQ_stateHandler_trace {α : Type _}
 
 end QueryImpl
 
-namespace leanXmss.Security.FirstLaneOracleSimulation
+namespace leanXMSS.Security.FirstLaneOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -436,7 +436,7 @@ theorem eagerExperiment_enforceHazardBound_eq_map {α : Type _}
   rw [map_eq_bind_pure_comp]
   simp only [bind_assoc, pure_bind, Function.comp_apply, enforceEagerResult]
 
-end leanXmss.Security.FirstLaneOracleSimulation
+end leanXMSS.Security.FirstLaneOracleSimulation
 end
 
 end

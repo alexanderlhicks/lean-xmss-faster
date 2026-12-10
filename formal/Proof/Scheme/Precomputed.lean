@@ -19,7 +19,7 @@ verification is `Concrete.verify`.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 namespace Concrete
 
@@ -89,7 +89,7 @@ noncomputable def Concrete.scheme : Scheme SecretKey where
   verify := fun publicKey leafIndex message signature =>
     liftM (Concrete.verify publicKey leafIndex message signature : OracleComp HashSpec Bool)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

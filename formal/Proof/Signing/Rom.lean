@@ -30,7 +30,7 @@ sampled random oracles (`roRun`):
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open Model Transfer HashSig Generic Calls
 
@@ -556,4 +556,4 @@ theorem signTriesWith_rom (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf
     · exact h (hσ _ j)
     · exact h (isSearchInput_dIn hP hroot e hm _ j)
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

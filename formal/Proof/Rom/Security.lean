@@ -15,12 +15,12 @@ translation forwards each hash query once, tagged, and memoization forwards ever
 secrets eliminated at once (`forgeAdvantage_le_clean`), the clean game's expected seed-shaped queries
 are the model adversary's and the verification's (`cleanSeedQueries_le`), and lane 2 pays for the
 adversary's (`concreteScheme_security`): the bound at the adversary's own count
-(`romAdversaryBound`, `leanXmss_security`).
+(`romAdversaryBound`, `leanXMSS_security`).
 -/
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -49,14 +49,14 @@ theorem memoize_own {ι : Type} {base : OracleSpec ι} {Request Answer : Type} [
             exact ⟨Or.inl (not_onWorld_inr p request), fun answer => ih answer n _ (hnext answer)⟩
 
 /-- A query of the statement's world to either hash. -/
-def IsGenericHashQuery : leanXmss.Generic.OracleWorld.Domain → Prop := fun input => input matches .inr _
+def IsGenericHashQuery : leanXMSS.Generic.OracleWorld.Domain → Prop := fun input => input matches .inr _
 
 instance : DecidablePred IsGenericHashQuery := fun input => by
   unfold IsGenericHashQuery; infer_instance
 
 /-- The translation forwards each hash query once, tagged, and adds none. -/
 theorem adversaryImpl_own {α : Type}
-    (computation : OracleComp (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec) α) :
+    (computation : OracleComp (leanXMSS.Generic.OracleWorld + leanXMSS.Generic.SigningOracleSpec) α) :
     ∀ n : ℕ, IsQueryBoundP computation (OnWorld IsGenericHashQuery) n →
       IsQueryBoundP (simulateQ adversaryImpl computation) (OnWorld IsWorldHashQuery) n := by
   induction computation using OracleComp.inductionOn with
@@ -93,13 +93,13 @@ theorem adversaryImpl_own {α : Type}
         exact ⟨Or.inl (not_onWorld_inr _ _), fun answer => by
           simpa only [Function.comp_apply, pure_bind] using ih _ n (hnext _)⟩
 
-theorem realOwn_iff (t : (leanXmss.Generic.OracleWorld + leanXmss.Generic.SigningOracleSpec).Domain) :
+theorem realOwn_iff (t : (leanXMSS.Generic.OracleWorld + leanXMSS.Generic.SigningOracleSpec).Domain) :
     (t matches .inl (.inr _)) = true ↔ OnWorld IsGenericHashQuery t := by
   rcases t with (_ | _) | _ <;> simp [OnWorld, IsGenericHashQuery]
 
 /-- The model adversary's own hash calls are at most the statement adversary's. -/
-theorem modelAdversary_own (adversary : leanXmss.Generic.Security.Adversary) (q : Nat)
-    (hadv : leanXmss.Generic.Security.AdversaryHashQueryBound adversary q) :
+theorem modelAdversary_own (adversary : leanXMSS.Generic.Security.Adversary) (q : Nat)
+    (hadv : leanXMSS.Generic.Security.AdversaryHashQueryBound adversary q) :
     OwnHashBound (modelAdversary adversary) q := by
   intro publicKey
   refine (isQueryBoundP_congr_pred isAdvHashAction_iff).mpr ?_
@@ -134,9 +134,9 @@ noncomputable def romAdversaryBound (q : Nat) : ℝ≥0∞ :=
 
 /-- **leanXMSS at the adversary's own hash calls**, for every own count `q`, in the random-oracle
 model: at most `romAdversaryBound q`. -/
-theorem leanXmss_security (q : Nat) (adversary : leanXmss.Generic.Security.Adversary)
-    (hadv : leanXmss.Generic.Security.AdversaryHashQueryBound adversary q) :
-    leanXmss.Generic.Security.forgeAdvantage adversary ≤ romAdversaryBound q := by
+theorem leanXMSS_security (q : Nat) (adversary : leanXMSS.Generic.Security.Adversary)
+    (hadv : leanXMSS.Generic.Security.AdversaryHashQueryBound adversary q) :
+    leanXMSS.Generic.Security.forgeAdvantage adversary ≤ romAdversaryBound q := by
   by_cases hq : q < 2 ^ 143
   · have hmodel := concreteScheme_security q (modelAdversary adversary)
       (modelAdversary_own adversary q hadv) hq (hashBad SeedShape) offTweakable_seedShape
@@ -146,7 +146,7 @@ theorem leanXmss_security (q : Nat) (adversary : leanXmss.Generic.Security.Adver
     simp only [hterm] at hmodel
     set E := ∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
       modelSeedQueries (modelAdversary adversary) keyResult
-    calc leanXmss.Generic.Security.forgeAdvantage adversary
+    calc leanXMSS.Generic.Security.forgeAdvantage adversary
         ≤ Pr{let x ← cleanGame adversary}[x = true] +
           1 / ((2 ^ 256 : Nat) : ℝ≥0∞) * cleanSeedQueries adversary := forgeAdvantage_le_clean adversary
       _ ≤ Pr{let x ← refGame adversary}[x = true] +
@@ -157,14 +157,14 @@ theorem leanXmss_security (q : Nat) (adversary : leanXmss.Generic.Security.Adver
         rw [refGame_eq, mul_add, add_assoc]
         simp only [div_eq_mul_inv, one_mul, mul_comm]
       _ ≤ romAdversaryBound q := add_le_add hmodel le_rfl
-  · calc leanXmss.Generic.Security.forgeAdvantage adversary ≤ 1 := prEvent_le_one _
+  · calc leanXMSS.Generic.Security.forgeAdvantage adversary ≤ 1 := prEvent_le_one _
       _ = ((2 ^ 144 : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
         (ENNReal.div_self (by norm_num) (ENNReal.natCast_ne_top _)).symm
       _ ≤ ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
         ENNReal.div_le_div (by exact_mod_cast (show 2 ^ 144 ≤ 2 * q + ownModelSlack by omega)) le_rfl
       _ ≤ romAdversaryBound q := le_self_add
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

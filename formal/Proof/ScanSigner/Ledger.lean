@@ -21,7 +21,7 @@ This file proves how one fresh oracle answer moves each of them.
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 open Partner
 
@@ -431,7 +431,7 @@ theorem postPot_sign :
 
 end Sign
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

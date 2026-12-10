@@ -17,7 +17,7 @@ reaches its limit of `2^32` attempts, and the bound is on that event (`Correctne
 
 open ENNReal
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model
 
@@ -29,4 +29,4 @@ theorem correct :
   fun q A hA ↦ (Correctness.correct_of_delta _ Correctness.rho_pow_le q A hA).trans
     (Correctness.bound_le q)
 
-end leanXmss.Spec
+end leanXMSS.Spec

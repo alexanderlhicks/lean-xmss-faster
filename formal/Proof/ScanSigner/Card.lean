@@ -15,12 +15,12 @@ section
 /-!
 # The number of codewords
 
-`validDigests` is in bijection with the digit words of sum `T`, which `leanXmss.Generic.Code` counts.
+`validDigests` is in bijection with the digit words of sum `T`, which `leanXMSS.Generic.Code` counts.
 -/
 
 set_option maxRecDepth 100000
 
-namespace leanXmss.Security.TargetSum
+namespace leanXMSS.Security.TargetSum
 
 /-- A codeword is determined by its digits. -/
 theorem validDigests_card_eq :
@@ -40,11 +40,11 @@ theorem validDigests_card_eq :
 /-- The two libraries' digit words of sum `T` are the same set. -/
 theorem card_valid_eq_codeCount :
     (Finset.univ.filter Valid : Finset Encoding).card =
-      leanXmss.Generic.Codeword.codeCount leanXmss.Generic.targetSum := by
-  have hv : ∀ x : Encoding, Valid x ↔ leanXmss.HashSig.digitSum x = leanXmss.Generic.targetSum := fun _ => by
-    unfold Valid sum leanXmss.HashSig.digitSum
+      leanXMSS.Generic.Codeword.codeCount leanXMSS.Generic.targetSum := by
+  have hv : ∀ x : Encoding, Valid x ↔ leanXMSS.HashSig.digitSum x = leanXMSS.Generic.targetSum := fun _ => by
+    unfold Valid sum leanXMSS.HashSig.digitSum
     exact Iff.rfl
-  unfold leanXmss.Generic.Codeword.codeCount
+  unfold leanXMSS.Generic.Codeword.codeCount
   exact Finset.card_bij (fun x _ => x)
     (fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hv x).mp (Finset.mem_filter.mp hx).2⟩)
     (fun _ _ _ _ h => h)
@@ -53,7 +53,7 @@ theorem card_valid_eq_codeCount :
 
 theorem validDigests_card :
     validDigests.card = 171599407929672932648141304823101934536 := by
-  rw [validDigests_card_eq, card_valid_eq_codeCount, leanXmss.Generic.Codeword.codeCount_target]
+  rw [validDigests_card_eq, card_valid_eq_codeCount, leanXMSS.Generic.Codeword.codeCount_target]
 
 theorem two_pow_127_le_validDigests_card : 2 ^ 127 ≤ validDigests.card := by
   rw [validDigests_card]; norm_num
@@ -61,7 +61,7 @@ theorem two_pow_127_le_validDigests_card : 2 ^ 127 ≤ validDigests.card := by
 theorem validDigests_card_le_two_pow_128 : validDigests.card ≤ 2 ^ 128 := by
   rw [validDigests_card]; norm_num
 
-end leanXmss.Security.TargetSum
+end leanXMSS.Security.TargetSum
 end
 
 end

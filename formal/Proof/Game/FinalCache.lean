@@ -19,7 +19,7 @@ final cache, with the same winning probability (`forgeAdvantage_eq_gameWithCache
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem xmssRom_lift_probComp_cache_eq {α : Type} (computation : ProbComp α)
     (initialCache : QueryCache HashSpec) (result : α × QueryCache HashSpec)
@@ -86,7 +86,7 @@ theorem forgeAdvantage_eq_gameWithCache (scheme : Scheme SecretKey) (adversary :
   unfold forgeAdvantage gameWithCache
   rw [StateT.run'_eq, prEvent_map]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

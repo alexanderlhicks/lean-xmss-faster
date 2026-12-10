@@ -15,7 +15,7 @@ signature; the spec's verifier accepts no other length.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig Generic
 
@@ -80,4 +80,4 @@ theorem verify_length (σ : Equiv.Perm KeccakState) (pk m sig : Bytes)
   · simp at h
   · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr h'))
 
-end leanXmss.Spec
+end leanXMSS.Spec

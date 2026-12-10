@@ -16,14 +16,14 @@ the model's signer. The budget transfers the same way.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
 theorem worldHandler_randomOracle : worldHandler randomOracle = romImpl := rfl
 
 theorem prob_table_le_memo (adversary : Adversary) (randomizers : RandomizerOutputs)
-    (publicKey : PublicKey) (secretKey : leanXmss.Security.SecretKey) (cache : QueryCache HashSpec) :
+    (publicKey : PublicKey) (secretKey : leanXMSS.Security.SecretKey) (cache : QueryCache HashSpec) :
     Pr{let x ← (simulateQ romImpl (gameRest (tableScheme randomizers) adversary publicKey secretKey)).run' cache}[x = true] ≤
       Pr{let x ← ((simulateQ romImpl
         (gameRest (tableScheme randomizers) (memoAdversary adversary) publicKey secretKey)).run' cache)}[x = true] := by
@@ -34,7 +34,7 @@ variable {State : Type}
 
 /-- A uniform table of randomizer bases is the model's signer, once requests are memoized. -/
 theorem evalDist_table_memo_run (hash : QueryImpl HashSpec (StateT State ProbComp)) (adversary : Adversary)
-    (publicKey : PublicKey) (secretKey : leanXmss.Security.SecretKey) (state : State) :
+    (publicKey : PublicKey) (secretKey : leanXMSS.Security.SecretKey) (state : State) :
     (do
       let randomizers ← sampleRandomizerOutputs
       (simulateQ (worldHandler hash)
@@ -49,7 +49,7 @@ theorem evalDist_table_memo_run (hash : QueryImpl HashSpec (StateT State ProbCom
     (freshRequests_sourceGame_memo _ _) state
 
 theorem evalDist_table_memo (adversary : Adversary) (publicKey : PublicKey)
-    (secretKey : leanXmss.Security.SecretKey) (cache : QueryCache HashSpec) :
+    (secretKey : leanXMSS.Security.SecretKey) (cache : QueryCache HashSpec) :
     (do
       let randomizers ← sampleRandomizerOutputs
       (simulateQ romImpl
@@ -60,7 +60,7 @@ theorem evalDist_table_memo (adversary : Adversary) (publicKey : PublicKey)
   have heq := h.map Prod.fst
   simpa only [StateT.run'_eq, map_bind] using heq
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

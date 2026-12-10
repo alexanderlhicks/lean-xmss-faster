@@ -21,7 +21,7 @@ indicator cost as an expected query count. The adversary phase's potentials
 
 open OracleSpec OracleComp ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 section Frame
 
@@ -195,7 +195,7 @@ theorem const_mul_probEvent_le_expectedFinal (f : σ → ℝ≥0∞) (E : σ →
 
 end Frame
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

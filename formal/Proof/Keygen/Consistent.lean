@@ -23,7 +23,7 @@ encoding input and, per chain and step, exactly the input on the honest walk
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def PrecomputedKeyConsistent (keygenCache : QueryCache HashSpec)
     (secretKey : SecretKey) : Prop :=
@@ -268,7 +268,7 @@ theorem Concrete.precomputedKeygen_cache_has_chainValue_preimage
       unfold Wots.signChain
       rw [show digit.val = previous.val + 1 by dsimp only [previous]; omega]
       simp only [Wots.walk, zero_add]
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

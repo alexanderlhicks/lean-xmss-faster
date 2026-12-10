@@ -26,7 +26,7 @@ assembles these at the adversary's own budget.
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def globalFirstLaneExactFullProjection {α : Type}
     (chainPrefix : RevealProbeOracleSimulation.ActionTrace
@@ -1517,7 +1517,7 @@ theorem public_eager_enforcedHit_probability_le
       fuel (FirstLaneOracleSimulation.enforceHazardBound fuel
         (globalFirstLaneExactTracedPublicProgram adversary))
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

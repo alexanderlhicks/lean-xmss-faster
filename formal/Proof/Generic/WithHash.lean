@@ -17,9 +17,9 @@ the random-oracle steps, the sponges over `π` in the random-permutation model
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 /-- Keccak-256: a byte string to 32 bytes. -/
 abbrev HashSpec := HashInput →ₒ HashOutput
@@ -29,12 +29,12 @@ abbrev HashSpec := HashInput →ₒ HashOutput
 abbrev XofCallSpec := (HashInput × XofRead) →ₒ XofOutput
 
 /-- The hash calls of the scheme's algorithms: Keccak-256 and SHAKE256 read to a length
-(`leanXmss.Transfer.TwoHashSpec`). -/
+(`leanXMSS.Transfer.TwoHashSpec`). -/
 abbrev SchemeHashSpec := HashSpec + XofCallSpec
 
 namespace Verification
 
-open leanXmss.HashSig.OverPermutation
+open leanXMSS.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 
@@ -107,7 +107,7 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-open Verification leanXmss.HashSig.OverPermutation
+open Verification leanXMSS.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery XofCallSpec m]
 
@@ -196,7 +196,7 @@ end KeyGenerationAndSigning
 
 namespace RandomPermutationModel
 
-open leanXmss.Model leanXmss.Transfer leanXmss.Transfer.SufCma
+open leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 
 /-- leanXMSS with its two hashes as queries: the seed, key generation, the signer of a request, the
 verifier, and the winning condition: a valid transcript without the forgery
@@ -218,6 +218,6 @@ noncomputable def schemeWithHash :
 
 end RandomPermutationModel
 
-end leanXmss.Generic
+end leanXMSS.Generic
 
 end

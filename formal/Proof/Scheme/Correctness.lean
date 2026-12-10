@@ -8,7 +8,7 @@ section
 
 open OracleSpec
 
-namespace leanXmss.Security.Concrete.CacheReplay
+namespace leanXMSS.Security.Concrete.CacheReplay
 
 def pathNode (leafIndex : LeafIndex) (level : Nat) : MerkleNode :=
   Concrete.merkleNodeOfNat (leafIndex.val / 2 ^ level)
@@ -150,7 +150,7 @@ theorem authentication_step_eq_treeNode (cache : QueryCache HashSpec)
 
 theorem recover_signedChainValues (cache : QueryCache HashSpec)
     (secretKey : SecretKey) (leafIndex : LeafIndex) (encoding : Encoding) :
-    leanXmss.Security.recoveredEndpoints
+    leanXMSS.Security.recoveredEndpoints
         (fun chain => CacheView.chainStep cache secretKey.parameter leafIndex chain)
         encoding (signedChainValues cache secretKey leafIndex encoding) =
       oneTimePublicKey cache secretKey.parameter secretKey.chainStart leafIndex := by
@@ -162,7 +162,7 @@ theorem recover_signedChainValues (cache : QueryCache HashSpec)
 theorem recoveredEndpoints_signWithEncoding (cache : QueryCache HashSpec)
     (secretKey : SecretKey) (leafIndex : LeafIndex) (randomness : Randomness)
     (encoding : Encoding) :
-    leanXmss.Security.recoveredEndpoints
+    leanXMSS.Security.recoveredEndpoints
         (fun chain => CacheView.chainStep cache secretKey.parameter leafIndex chain)
         encoding (signWithEncoding cache secretKey leafIndex randomness encoding).chainValue =
       oneTimePublicKey cache secretKey.parameter secretKey.chainStart leafIndex :=
@@ -172,7 +172,7 @@ theorem leafHash_recovered_signWithEncoding (cache : QueryCache HashSpec)
     (secretKey : SecretKey) (leafIndex : LeafIndex) (randomness : Randomness)
     (encoding : Encoding) :
     CacheView.leafHash cache secretKey.parameter leafIndex
-        (leanXmss.Security.recoveredEndpoints
+        (leanXMSS.Security.recoveredEndpoints
           (fun chain => CacheView.chainStep cache secretKey.parameter leafIndex chain)
           encoding (signWithEncoding cache secretKey leafIndex randomness encoding).chainValue) =
       leafAt cache secretKey.parameter secretKey.chainStart leafIndex := by
@@ -260,7 +260,7 @@ theorem verifyFromCache_signWithEncoding (cache : QueryCache HashSpec)
       authenticationPath_ascends_to_root cache secretKey leafIndex randomness encoding,
       publicKeyFromCache]
 
-end leanXmss.Security.Concrete.CacheReplay
+end leanXMSS.Security.Concrete.CacheReplay
 end
 
 end

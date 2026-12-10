@@ -20,7 +20,7 @@ consistent with its key generation cache (`PrecomputedKeyConsistent`), a signatu
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.precomputedSignBoundedAttempts_success_origin
     (attempts trial : Nat) (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
@@ -138,7 +138,7 @@ theorem Concrete.precomputedCappedSign_success_replay
     secretKey request base keygenCache initialCache resultCache largerCache signature
     hconsistent hkeygenLe hrest hle
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

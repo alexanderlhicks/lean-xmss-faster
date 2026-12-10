@@ -20,7 +20,7 @@ materialized from that cache equals capped signing in distribution
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 theorem simulate_sequenceFin_run_eq_pure {α : Type _}
     {n : Nat} (computation : Fin n → OracleComp HashSpec α)
@@ -278,7 +278,7 @@ theorem Concrete.evalDist_precomputedCappedSign_materialized_eq_cappedSign
     signingAttemptLimit 0 sampled.1 keyResult hkeyResult hstable largerCache hle leafIndex
       message
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

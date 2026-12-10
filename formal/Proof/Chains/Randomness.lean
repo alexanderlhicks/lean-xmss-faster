@@ -20,7 +20,7 @@ at its input (`globalChainRandomnessOfMaterial_output_cached`). Over
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def globalChainTableHighViewOfMaterial
     (parameter : PublicParameter) (material : GlobalChainTrajectoryMaterial) :
@@ -120,7 +120,7 @@ theorem evalDist_outputGlobalChainRandomness_eq_uniform
     _ =ᵈ uniformGlobalChainKeygenRandomness :=
       evalDist_outputTraceRandomness_eq_uniform parameter
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

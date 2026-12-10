@@ -19,7 +19,7 @@ of their probabilities (`capped_forgeAdvantage_le_exactFirstLane_add_secondLane`
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def WinningExactFirstLaneBadEventOccurs
     (execution : CappedEncodingTraceExecution) : Prop :=
@@ -64,7 +64,7 @@ theorem capped_forgeAdvantage_le_exactFirstLane_add_secondLane
         adversary execution hmem hwin
     _ ≤ _ := prEvent_or_le _ _ _
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

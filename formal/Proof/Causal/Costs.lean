@@ -19,7 +19,7 @@ by their inputs (`firstLaneHazardCost`, `Proof/FirstLane/Experiment.lean`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def directHashActionCost :
     (OracleWorld + SigningSpec).Domain → Nat
@@ -36,7 +36,7 @@ theorem attackerActionFragment_hashInputs_length
   · rcases uniformOrHash with n | hashInput <;> rfl
   · rfl
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

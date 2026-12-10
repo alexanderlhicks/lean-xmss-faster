@@ -17,7 +17,7 @@ A scheme whose algorithms query Keccak-256 and SHAKE256 as two hash oracles (`Tw
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model Keccak
 
@@ -55,6 +55,6 @@ def SchemeWithTwoHashes.overPermutation (S : SchemeWithTwoHashes R₁ R₂ K See
   verify pk f := simulateQ (twoHashOverPermutation e₁ len rd) (S.verify pk f)
   winningCondition := S.win
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end

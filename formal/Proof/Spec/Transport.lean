@@ -18,7 +18,7 @@ verifies against `old` and that the signer of `old` did not return (`forgery_win
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 open Transfer
 
@@ -247,6 +247,6 @@ theorem Encoding.stronglyUnforgeableOnPaths (e : Encoding old new)
     _ = Pr{let b ← old.sampleSeed >>= O}[b = true] := by
         rw [← (e.seed_uniform.bind_left _).prEvent_eq, bind_map_left]
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

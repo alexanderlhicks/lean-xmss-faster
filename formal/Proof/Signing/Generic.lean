@@ -19,7 +19,7 @@ every algorithm (`MonadMap`, `MonadMap.keygen`, …), which relates the three.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec.Gen
+namespace leanXMSS.Spec.Gen
 
 open HashSig (XofRead)
 
@@ -331,4 +331,4 @@ def pureMap (M' : Type → Type) [Monad M'] [LawfulMonad M'] : MonadMap Id M' wh
   app_pure _ := rfl
   app_bind x f := by simp
 
-end leanXmss.Spec.Gen
+end leanXMSS.Spec.Gen

@@ -20,7 +20,7 @@ count (`expectedStructuralQueries_detailed_eq_source`).
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem keygenChainTargetInput_encodingInput_eq_self
     (secretKey : SecretKey) (cache : QueryCache HashSpec)
@@ -143,7 +143,7 @@ theorem winningStructuralCollision_probability_le_expectedPostKeygenStructuralQu
   congr 1
   exact expectedStructuralQueries_detailed_eq_source adversary keyResult
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

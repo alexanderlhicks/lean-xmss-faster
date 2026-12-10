@@ -21,9 +21,9 @@ distribution (`forgeAdvantage_eq_tagged`), the inputs of the two tags being apar
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 @[expose] public section
 
@@ -48,16 +48,16 @@ end Security
 
 end
 
-end leanXmss.Generic
+end leanXMSS.Generic
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 @[expose] public section
 
 /-! ## Two hashes in one oracle -/
 
-theorem hashOutputBits_xof : hashOutputBits = 8 * leanXmss.HashSig.xofBytes := by
-  unfold hashOutputBits leanXmss.HashSig.xofBytes
+theorem hashOutputBits_xof : hashOutputBits = 8 * leanXMSS.HashSig.xofBytes := by
+  unfold hashOutputBits leanXMSS.HashSig.xofBytes
   rfl
 
 theorem keccakBits_le : 256 ≤ hashOutputBits := by
@@ -68,11 +68,11 @@ theorem keccakBits_le : 256 ≤ hashOutputBits := by
 def xofTag : HashInput := [1]
 
 /-- Keccak-256's answer: the low 256 bits of the oracle's. -/
-def keccakAnswer (output : HashOutput) : leanXmss.HashSig.HashOutput :=
+def keccakAnswer (output : HashOutput) : leanXMSS.HashSig.HashOutput :=
   output.extractLsb' 0 256
 
 /-- SHAKE256's answer: all of the oracle's. -/
-def xofAnswer (output : HashOutput) : leanXmss.HashSig.XofOutput :=
+def xofAnswer (output : HashOutput) : leanXMSS.HashSig.XofOutput :=
   output.cast hashOutputBits_xof
 
 theorem xofAnswer_bijective : Function.Bijective xofAnswer :=
@@ -115,36 +115,36 @@ theorem evalDist_lowBits (n k : Nat) (hk : k ≤ n) :
         exact OracleComp.EvalDistEq.bind_const ($ᵗ BitVec (n - k)) ($ᵗ BitVec k)
 
 theorem evalDist_keccakAnswer :
-    (keccakAnswer <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ leanXmss.HashSig.HashOutput) :=
+    (keccakAnswer <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ leanXMSS.HashSig.HashOutput) :=
   evalDist_lowBits hashOutputBits 256 keccakBits_le
 
 theorem evalDist_xofAnswer :
-    (xofAnswer <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ leanXmss.HashSig.XofOutput) :=
+    (xofAnswer <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ leanXMSS.HashSig.XofOutput) :=
   SampleableType.map_uniformSample_evalDistEq_of_bijective xofAnswer_bijective
 
 /-- The statement's oracles in the model's: Keccak-256 at `0 :: x`, SHAKE256 at `1 :: y`. -/
-noncomputable def tagImpl : QueryImpl leanXmss.Generic.OracleWorld (OracleComp OracleWorld)
+noncomputable def tagImpl : QueryImpl leanXMSS.Generic.OracleWorld (OracleComp OracleWorld)
   | .inl n => liftM (OracleWorld.query (.inl n))
   | .inr (.inl x) => keccakAnswer <$> liftM (OracleWorld.query (.inr (keccakTag ++ x)))
   | .inr (.inr y) => xofAnswer <$> liftM (OracleWorld.query (.inr (xofTag ++ y)))
 
 /-- The scheme's hash calls in the model's oracle: SHAKE256 read as the call reads it. -/
-noncomputable def tagHash : QueryImpl leanXmss.Generic.SchemeHashSpec (OracleComp HashSpec)
+noncomputable def tagHash : QueryImpl leanXMSS.Generic.SchemeHashSpec (OracleComp HashSpec)
   | .inl x => keccakAnswer <$> Concrete.oracleHash (keccakTag ++ x)
-  | .inr (y, read) => (fun output => leanXmss.HashSig.xofPrefix read (xofAnswer output)) <$>
+  | .inr (y, read) => (fun output => leanXMSS.HashSig.xofPrefix read (xofAnswer output)) <$>
       Concrete.oracleHash (xofTag ++ y)
 
 /-- The statement's game, in the model's oracle. -/
-noncomputable def taggedGame (adversary : leanXmss.Generic.Security.Adversary) :
+noncomputable def taggedGame (adversary : leanXMSS.Generic.Security.Adversary) :
     OracleComp OracleWorld Bool :=
-  simulateQ tagImpl (Transfer.romGame leanXmss.HashSig.xofPrefix
-    leanXmss.Generic.RandomPermutationModel.schemeWithHash adversary.main)
+  simulateQ tagImpl (Transfer.romGame leanXMSS.HashSig.xofPrefix
+    leanXMSS.Generic.RandomPermutationModel.schemeWithHash adversary.main)
 
 /-! ## The one oracle is the two -/
 
 /-- The two oracles' cache that the one oracle's stands for. -/
 def twoCache (c : QueryCache HashSpec) :
-    QueryCache (Transfer.RoSpec leanXmss.HashSig.HashOutput leanXmss.HashSig.XofOutput) :=
+    QueryCache (Transfer.RoSpec leanXMSS.HashSig.HashOutput leanXMSS.HashSig.XofOutput) :=
   QueryCache.ofFn fun t =>
     match t with
     | .inl x => keccakAnswer <$> c (keccakTag ++ x)
@@ -185,9 +185,9 @@ theorem twoCache_empty : twoCache ∅ = ∅ := by
 
 open Transfer in
 /-- One step of the one oracle, its cache projected, is a step of the two. -/
-theorem tagStep (t : leanXmss.Generic.OracleWorld.Domain) (c : QueryCache HashSpec) :
+theorem tagStep (t : leanXMSS.Generic.OracleWorld.Domain) (c : QueryCache HashSpec) :
     Prod.map id twoCache <$> ((romImpl ∘ₛ tagImpl) t).run c =ᵈ
-      (((RoSpec leanXmss.HashSig.HashOutput leanXmss.HashSig.XofOutput).romImpl) t).run
+      (((RoSpec leanXMSS.HashSig.HashOutput leanXMSS.HashSig.XofOutput).romImpl) t).run
         (twoCache c) := by
   rw [QueryImpl.apply_compose]
   change Prod.map id twoCache <$> ((simulateQ HashSpec.romImpl (tagImpl t)).run c) =ᵈ _
@@ -231,25 +231,25 @@ theorem fst_run'_withAddCost {ι σ α : Type} {spec : OracleSpec ι}
 
 /-- **The statement's two oracles are the model's one**: the forgery probability is the tagged
 game's in the model's random oracle. -/
-theorem forgeAdvantage_eq_tagged (adversary : leanXmss.Generic.Security.Adversary) :
-    leanXmss.Generic.Security.forgeAdvantage adversary =
+theorem forgeAdvantage_eq_tagged (adversary : leanXMSS.Generic.Security.Adversary) :
+    leanXMSS.Generic.Security.forgeAdvantage adversary =
       Pr{let x ← (simulateQ romImpl (taggedGame adversary)).run' ∅}[x = true] := by
-  unfold leanXmss.Generic.Security.forgeAdvantage Transfer.romExperiment taggedGame
-  set G := Transfer.romGame leanXmss.HashSig.xofPrefix
-    leanXmss.Generic.RandomPermutationModel.schemeWithHash adversary.main
+  unfold leanXMSS.Generic.Security.forgeAdvantage Transfer.romExperiment taggedGame
+  set G := Transfer.romGame leanXMSS.HashSig.xofPrefix
+    leanXMSS.Generic.RandomPermutationModel.schemeWithHash adversary.main
   refine (prEvent_map _ Prod.fst (· = true)).symm.trans ?_
-  have h1 : (Prod.fst <$> (simulateQ (Transfer.countedImpl leanXmss.HashSig.HashOutput
-      leanXmss.HashSig.XofOutput) G).run.run' ∅) =
-      (simulateQ (Transfer.RoSpec leanXmss.HashSig.HashOutput
-        leanXmss.HashSig.XofOutput).romImpl G).run' ∅ :=
+  have h1 : (Prod.fst <$> (simulateQ (Transfer.countedImpl leanXMSS.HashSig.HashOutput
+      leanXMSS.HashSig.XofOutput) G).run.run' ∅) =
+      (simulateQ (Transfer.RoSpec leanXMSS.HashSig.HashOutput
+        leanXMSS.HashSig.XofOutput).romImpl G).run' ∅ :=
     fst_run'_withAddCost _ _ G ∅
   erw [h1]
   have h2 := Transfer.run'_simulateQ_evalDistEq_of_inv (romImpl ∘ₛ tagImpl)
-    (Transfer.RoSpec leanXmss.HashSig.HashOutput leanXmss.HashSig.XofOutput).romImpl
+    (Transfer.RoSpec leanXMSS.HashSig.HashOutput leanXMSS.HashSig.XofOutput).romImpl
     (fun _ => True) twoCache (fun _ _ _ _ _ => trivial) (fun t s _ => tagStep t s) G ∅ trivial
   rw [twoCache_empty, QueryImpl.simulateQ_compose] at h2
   exact (h2.prEvent_eq _).symm
 
 end
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge

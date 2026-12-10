@@ -17,7 +17,7 @@ distribution.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -91,7 +91,7 @@ theorem erases_memoize {α : Type} (known : QueryCache HashSpec)
               · rw [QueryCache.cacheQuery_of_ne _ _ heq] at hanswer
                 exact hcache request answer hanswer
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

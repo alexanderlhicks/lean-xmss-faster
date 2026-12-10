@@ -16,7 +16,7 @@ same values, encoded. So security carries over (`stronglyUnforgeableOnPaths_of_x
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model HashSig Generic Generic.Verification Generic.KeyGenerationAndSigning Rpm Transfer
 
@@ -79,4 +79,4 @@ theorem stronglyUnforgeableOnPaths_of_xmss {slack securityBits : ℕ}
     StronglyUnforgeableOnPaths scheme slack securityBits :=
   encoding.stronglyUnforgeableOnPaths h
 
-end leanXmss.Spec
+end leanXMSS.Spec

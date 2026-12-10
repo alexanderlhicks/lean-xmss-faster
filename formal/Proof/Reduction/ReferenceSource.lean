@@ -17,7 +17,7 @@ simulates the computation with the handler and the simulated signer (`simulateQ_
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -50,7 +50,7 @@ theorem runWorldSigning_withRequestLog {α : Type} (sign : SignRequest → Oracl
             congrArg (fun computation : OracleComp OracleWorld (α × QueryLog SigningSpec) =>
               (fun result => (result.1, ⟨input, answer⟩ :: result.2)) <$> computation) (ih answer)
 
-theorem runWorldSigning_sourceGame (secretKey : leanXmss.Security.SecretKey)
+theorem runWorldSigning_sourceGame (secretKey : leanXMSS.Security.SecretKey)
     (publicKey : PublicKey) (adversary : Adversary) :
     runWorldSigning (fun (request : SignRequest) => Concrete.precomputedCappedSign secretKey request.leafIndex request.message) (sourceGame publicKey adversary) =
       gameRest Concrete.scheme adversary publicKey secretKey := by
@@ -81,7 +81,7 @@ theorem simulateQ_runWorldSigning {α State : Type}
       exact simulateQ_spec_query handler input
   | inr input => rfl
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

@@ -16,7 +16,7 @@ and earlier signatures, except with a small probability (`SignsWithin`).
 open OracleComp OracleSpec
 open scoped ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 /-- A computation with the total cost of the queries it makes, a query `t` costing `cost t`. -/
 noncomputable def withQueryCost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (cost : ι → ℕ)
@@ -93,6 +93,6 @@ def SignsWithin [DecidableEq Index]
       Pr{let out ← runWithRandomPermutation (signingCostGame scheme adversary)}[
         out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤ failure q
 
-end leanXmss.Model
+end leanXMSS.Model
 
 end

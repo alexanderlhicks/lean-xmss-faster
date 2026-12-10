@@ -22,7 +22,7 @@ the cache and the map
 
 open OracleComp ENNReal
 
-namespace leanXmss.Security.Rom
+namespace leanXMSS.Security.Rom
 
 open OracleSpec
 
@@ -412,7 +412,7 @@ theorem mixed_adaptiveFreshDigestCollision_after_prefix_le_expectedMovedContinua
       intro prefixResult
       rw [div_eq_mul_inv, mul_assoc]
 
-end leanXmss.Security.Rom
+end leanXMSS.Security.Rom
 end
 
 end

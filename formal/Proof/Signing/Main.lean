@@ -19,7 +19,7 @@ at least one.
 
 open ENNReal
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model
 
@@ -40,4 +40,4 @@ theorem signingCost :
           gcongr
           exact_mod_cast (show 2 ^ 144 ≤ q + 1 by omega)
 
-end leanXmss.Spec
+end leanXMSS.Spec

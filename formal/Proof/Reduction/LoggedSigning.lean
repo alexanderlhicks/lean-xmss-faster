@@ -16,7 +16,7 @@ hash-computation signer (`runSigning`) is `loggedRun` (`runSigning_withRequestLo
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -54,7 +54,7 @@ theorem runSigning_withRequestLog {α : Type} (sign : Request → OracleComp Has
             congrArg (fun computation : OracleComp OracleWorld (α × QueryLog (Request →ₒ Answer)) =>
               (fun result => (result.1, ⟨input, answer⟩ :: result.2)) <$> computation) (ih answer)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

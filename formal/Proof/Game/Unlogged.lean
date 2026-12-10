@@ -19,7 +19,7 @@ detailed game after key generation projected to the forgery and the verdict
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 noncomputable def cappedSourceUnloggedMappedAdversaryImpl
     (_publicKey : PublicKey) (secretKey : SecretKey) :
@@ -89,7 +89,7 @@ theorem cappedDetailedGameAfterKeygen_unloggedProjection
     unloggedAdversary >>= finish
   rw [← bind_map_left, hprojection]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

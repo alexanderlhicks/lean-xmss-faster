@@ -18,7 +18,7 @@ values of the precomputed key generation gives the lazy one (`erasePrecomputedKe
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A key with its secrets but no stored chain values or nodes. -/
 def SecretKey.withoutPrecomputation
@@ -112,7 +112,7 @@ theorem erasePrecomputedKeygen_eq_keygen :
 
 end Concrete
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

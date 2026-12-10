@@ -15,7 +15,7 @@ The statement stores the precomputed secret key as `evalWithAnswerFn (replayHash
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 @[simp]
 theorem truncateHash_zero : truncateHash 0 = 0 := by
@@ -33,7 +33,7 @@ def digestAt (cache : QueryCache HashSpec) (input : HashInput) : Digest :=
 
 def tweakableHash (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (domain : HashDomain) (payload : HashInput) : Digest :=
-  digestAt cache (leanXmss.Security.tweakableHashInput parameter domain payload)
+  digestAt cache (leanXMSS.Security.tweakableHashInput parameter domain payload)
 
 def encodingInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (input : Message × Randomness) : HashInput :=
@@ -41,17 +41,17 @@ def encodingInput (parameter : PublicParameter) (root : Digest) (leafIndex : Lea
 
 def chainInput (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex)
     (position : ChainStep) (value : Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (.chain leafIndex chain position)
+  leanXMSS.Security.tweakableHashInput parameter (.chain leafIndex chain position)
     (Concrete.digestBytes value)
 
 def leafInput (parameter : PublicParameter) (leafIndex : LeafIndex)
     (endpoints : ChainIndex → Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (.leaf leafIndex)
+  leanXMSS.Security.tweakableHashInput parameter (.leaf leafIndex)
     (Concrete.leafPayload endpoints)
 
 def merkleInput (parameter : PublicParameter) (level : MerkleLevel)
     (node : MerkleNode) (left right : Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (.merkle level node)
+  leanXMSS.Security.tweakableHashInput parameter (.merkle level node)
     (Concrete.nodePayload left right)
 
 def encodingHash (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest)
@@ -85,7 +85,7 @@ def authenticationNodePayload (leafIndex : LeafIndex) (level : Nat)
 
 def nodeInput (parameter : PublicParameter) (leafIndex : LeafIndex) (level : MerkleLevel)
     (current sibling : Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (.merkle level (nodeIndex leafIndex level.val))
+  leanXMSS.Security.tweakableHashInput parameter (.merkle level (nodeIndex leafIndex level.val))
     (authenticationNodePayload leafIndex level.val current sibling)
 
 def nodeHash (cache : QueryCache HashSpec) (parameter : PublicParameter)
@@ -177,7 +177,7 @@ end CacheReplay
 
 end Concrete
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

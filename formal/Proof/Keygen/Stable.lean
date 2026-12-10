@@ -18,7 +18,7 @@ replayed from it stay fixed (`TreeCacheStable.authenticationPath_eq`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 def TreeCacheStable
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -71,9 +71,9 @@ theorem TreeCacheStable.authenticationPath_eq
       (by omega) (authenticationPathNode_subtreeValid leafIndex level)
         largerCache hle
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem keygen_support_treeCacheStable
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -90,7 +90,7 @@ theorem keygen_support_treeCacheStable
   rw [Concrete.CacheReplay.eval_treeNode]
   rfl
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

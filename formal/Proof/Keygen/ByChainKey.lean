@@ -15,7 +15,7 @@ The facts of `Proof/Keygen/TreeBound.lean`, `Proof/Keygen/Cache.lean` and
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.keygen_cache_unique_keyChainAddress
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -68,7 +68,7 @@ theorem Concrete.keygen_cache_keyLeafInput_eq_none_of_ne
       none :=
   Concrete.keygen_cache_leafInput_eq_none_of_ne keyResult hmem key endpoints hne
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -13,9 +13,9 @@ a hash domain's address, `P || A || payload`, and the signing transcript's forge
 
 @[expose] public section
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 /-- The 22 address bytes of a hash domain. -/
 def tweakBytes (domain : HashDomain) : HashInput :=
@@ -31,9 +31,9 @@ theorem thInput_hashDomainFields (parameter : PublicParameter) (domain : HashDom
     thInput parameter (hashDomainFields domain) payload =
       tweakableHashInput parameter domain payload := rfl
 
-/-- The signer returned the forgery (`leanXmss.Transfer.SufCma.SignerReturnedForgery` at the requests'
+/-- The signer returned the forgery (`leanXMSS.Transfer.SufCma.SignerReturnedForgery` at the requests'
 messages). -/
 abbrev SigningTranscript.Contains (log : OracleSpec.QueryLog SigningOracleSpec) (forgery : Forgery) : Prop :=
-  leanXmss.Transfer.SufCma.SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature
+  leanXMSS.Transfer.SufCma.SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature
 
-end leanXmss.Generic
+end leanXMSS.Generic

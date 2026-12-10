@@ -24,7 +24,7 @@ middle computation (`relTriple_trans_exists`).
 open OracleComp OracleSpec ENNReal
 open OracleComp.ProgramLogic.Relational
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 section GeneralFiberCoupling
 
@@ -472,7 +472,7 @@ theorem relTriple_trans_exists
 
 end GeneralRelTriple
 
-end leanXmss.Security
+end leanXMSS.Security
 
 
 end

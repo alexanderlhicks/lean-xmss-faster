@@ -16,7 +16,7 @@ how one oracle answer or one signing request moves the caches the potentials rea
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Ghost
+namespace leanXMSS.Security.Ghost
 
 open Partner
 
@@ -232,7 +232,7 @@ theorem frozen_sign_agree {request : SignRequest} {cache : QueryCache HashSpec}
       · rw [frozen_of_none ((first_append_of_ne _ hleaf).trans hf)]
         exact sign_other_leaf secretKey hr hleaf y
 
-end leanXmss.Security.Ghost
+end leanXMSS.Security.Ghost
 end
 
 end

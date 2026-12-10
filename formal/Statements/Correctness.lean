@@ -15,7 +15,7 @@ the signer returns none when its search reaches its limit of `2^32` attempts, an
 that event.
 -/
 
-namespace leanXmss
+namespace leanXMSS
 
 open Model
 open scoped ENNReal
@@ -27,4 +27,4 @@ theorem correctness :
     Correct Spec.scheme fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
   Spec.correct
 
-end leanXmss
+end leanXMSS

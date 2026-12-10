@@ -15,7 +15,7 @@ and the model key built from the run equals the model's key generation.
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Bridge
+namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
 
@@ -129,13 +129,13 @@ theorem run_lift_hash_bind {α β : Type} (c : OracleComp HashSpec α) (next : �
 /-! ## The key distribution -/
 
 /-- The game after key generation, on the model key a run of key generation gives. -/
-noncomputable def keyCont {β : Type} (H : PublicKey → leanXmss.Security.SecretKey → QueryCache HashSpec → ProbComp β)
+noncomputable def keyCont {β : Type} (H : PublicKey → leanXMSS.Security.SecretKey → QueryCache HashSpec → ProbComp β)
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
     (p : Digest × QueryCache HashSpec) : ProbComp β :=
   H ⟨p.1, parameter⟩ (Concrete.precomputedSecretKey parameter p.1 secret p.2) p.2
 
 /-- The prepared model key over a uniform table has the model's key distribution. -/
-theorem evalDist_keygen {β : Type} (H : PublicKey → leanXmss.Security.SecretKey → QueryCache HashSpec → ProbComp β) :
+theorem evalDist_keygen {β : Type} (H : PublicKey → leanXMSS.Security.SecretKey → QueryCache HashSpec → ProbComp β) :
     (drawDerivations >>= fun d => (simulateQ randomOracle (honestRun d).withQueryLog).run ∅ >>= fun p =>
         H (modelPublicKey d p.1) (modelSecretKey d p.1) p.2) =ᵈ
       ((simulateQ romImpl Concrete.precomputedKeygen).run ∅ >>= fun k => H k.1.1 k.1.2 k.2) := by
@@ -167,7 +167,7 @@ theorem evalDist_keygen {β : Type} (H : PublicKey → leanXmss.Security.SecretK
   simp only [honestRun, Derivations.parameter, secret_eq]
   exact (evalDist_drop_randomizers _).trans (hlogged _ _).symm
 
-end leanXmss.Security.Bridge
+end leanXMSS.Security.Bridge
 end
 
 end

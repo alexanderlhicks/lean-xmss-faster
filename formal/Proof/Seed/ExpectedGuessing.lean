@@ -19,7 +19,7 @@ fixed cache outside the seed's inputs changes an event's probability by at most 
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 /-- An input names a sampled seed with probability at most `ε`, and only an input of shape `shape`
 names one. -/
@@ -116,7 +116,7 @@ theorem probEvent_sampled_cache_change_le {σ : Type} {sampler : ProbComp σ}
         simp only [ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
     _ ≤ _ := add_le_add le_rfl (probOutput_stopBefore_le_expected hhit computation cache)
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

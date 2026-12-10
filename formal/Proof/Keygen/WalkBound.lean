@@ -19,7 +19,7 @@ most once and no other (`Concrete.leafAt_queryBound_leafAddress`), and no Merkle
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.chainWalk_queryBound_zero_of_avoids
     (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex)
@@ -305,7 +305,7 @@ theorem Concrete.encodingHash_queryBound_zero_at_other_input
     show ¬Concrete.encodingHashInput parameter root leafIndex message randomness = target by
         simpa only [Concrete.CacheView.encodingInput] using hne]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -18,7 +18,7 @@ the honest chain input at the same address (`keygenChainTargetInput`,
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security.CappedChain
+namespace leanXMSS.Security.CappedChain
 
 noncomputable def OutcomeChainValueRevealed (cache : QueryCache HashSpec)
     (outcome : GameOutcome) (chain : ChainIndex) : Prop :=
@@ -189,7 +189,7 @@ theorem chain_event_afterKeygen_revealed_or_collision
     refine ⟨hevent.1, forgedEncoding, hforgedDecode, ?_⟩
     exact hchain
 
-end leanXmss.Security.CappedChain
+end leanXMSS.Security.CappedChain
 end
 
 end

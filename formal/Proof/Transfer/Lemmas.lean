@@ -8,7 +8,7 @@ public import Proof.Transfer.Defs
 
 /-! # The permutation calls of a hash -/
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 open Model
 
@@ -43,4 +43,4 @@ theorem xofOuts_length_le (m : XofInput) : (xofPadding.outs m).length ≤ m.call
   · simp only [xofPadding, xofOuts, List.length_map, List.length_range, XofInput.calls]
     omega
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

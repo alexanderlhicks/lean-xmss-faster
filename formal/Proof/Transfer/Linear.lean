@@ -18,7 +18,7 @@ bounds in bits: `sq_add_sq_le` folds a birthday bound and a transfer term into t
 
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
 /-- **A quadratic term, linear under a cap**: for `q ≤ 2^k`, `q² / 2^(k + e) ≤ q · 2^-e`. -/
 theorem sq_div_le_mul_inv_pow {q k : ℕ} (e : ℕ) (hq : q ≤ 2 ^ k) :
@@ -84,4 +84,4 @@ theorem sq_add_sq_le {Q : ℕ} (hQ : Q ≤ 2 ^ 128) :
     _ = ((Q : ℝ≥0∞) ^ 2 + Q) * (2 : ℝ≥0∞)⁻¹ ^ 256 := (add_mul _ _ _).symm
     _ ≤ ((Q : ℝ≥0∞) + 1) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 256 := by gcongr
 
-end leanXmss.Transfer
+end leanXMSS.Transfer

@@ -17,7 +17,7 @@ another kind of the adversary's own queries at `2^-256` each, the seed guesses o
 
 open OracleComp OracleSpec ENNReal
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- The model's constant: lane 1's charge on the verification (`CappedChain.verifierHazardCalls`)
 and its forgery probes, and lane 2's charge on the verification (`verifyHashCalls`). -/
@@ -47,7 +47,7 @@ theorem concreteScheme_security (q : Nat) (adversary : Adversary) (hown : OwnHas
       (q + verifyHashCalls) ≤
     2 * q + ownModelSlack by simp only [ownModelSlack]; omega)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -16,7 +16,7 @@ a one-time key. The chain walks, steps and inputs of a chain key are those of it
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 /-- A one-time key, by its leaf index. -/
 abbrev ChainKey := LeafIndex
@@ -79,7 +79,7 @@ namespace CacheView
 /-- The input of a chain step of a key. -/
 def keyChainInput (parameter : PublicParameter) (key : ChainKey) (chain : ChainIndex)
     (position : ChainStep) (value : Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter (key.chainDomain chain position)
+  leanXMSS.Security.tweakableHashInput parameter (key.chainDomain chain position)
     (Concrete.digestBytes value)
 
 theorem keyChainInput_eq_iff (parameter : PublicParameter)
@@ -127,7 +127,7 @@ theorem keyChainStep_eq (cache : QueryCache HashSpec) (parameter : PublicParamet
 /-- The leaf input of a key. -/
 def keyLeafInput (parameter : PublicParameter) (key : ChainKey)
     (endpoints : ChainIndex → Digest) : HashInput :=
-  leanXmss.Security.tweakableHashInput parameter key.leafDomain (Concrete.leafPayload endpoints)
+  leanXMSS.Security.tweakableHashInput parameter key.leafDomain (Concrete.leafPayload endpoints)
 
 theorem keyLeafInput_eq_iff (parameter : PublicParameter) (leftKey rightKey : ChainKey)
     (left right : ChainIndex → Digest) :
@@ -158,7 +158,7 @@ end CacheReplay
 
 end Concrete
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

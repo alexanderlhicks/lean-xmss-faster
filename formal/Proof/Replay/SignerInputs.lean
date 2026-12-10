@@ -22,7 +22,7 @@ itself is cached and decodes (`Concrete.precomputedCappedSign_success_encodingIn
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.precomputedSignAttempt_queryBound_zero_at_other_encodingInput
     (secretKey : SecretKey) (leafIndex targetLeafIndex : LeafIndex)
@@ -383,7 +383,7 @@ theorem Concrete.precomputedCappedSign_success_encodingInput_cached
   exact Concrete.CacheView.encodingInput_cached_of_decode_some finalCache
     secretKey.parameter secretKey.root request.leafIndex request.message signature.randomness encoding hdecode
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

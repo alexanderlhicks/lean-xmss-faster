@@ -18,7 +18,7 @@ an encoding query, an encoding signing attempt or a plain uniform sample
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 inductive EncodingSampleKind where
   | side
@@ -42,7 +42,7 @@ theorem randomOracle_run_none_eq_uniformHashOutput
   rw [randomOracle, QueryImpl.withCaching_run_none _ hcache]
   rw [uniformSampleImpl_hash_eq]
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

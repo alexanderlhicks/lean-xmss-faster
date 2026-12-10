@@ -19,7 +19,7 @@ rest of the security game (`runSigning_sourceGame`).
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.Seeded
+namespace leanXMSS.Security.Seeded
 
 open DeterministicSigning
 
@@ -54,7 +54,7 @@ noncomputable def transcriptReduction (publicKey : PublicKey) (adversary : Adver
       OracleComp OracleWorld Bool)
   return (transcriptWin result.1.1 result.1.2 verified, transcriptWin result.1.1 result.2 verified)
 
-theorem runSigning_sourceGame (randomizers : RandomizerOutputs) (secretKey : leanXmss.Security.SecretKey)
+theorem runSigning_sourceGame (randomizers : RandomizerOutputs) (secretKey : leanXMSS.Security.SecretKey)
     (publicKey : PublicKey) (adversary : Adversary) :
     runSigning (fun (request : SignRequest) => tableSign randomizers secretKey request.leafIndex request.message) (sourceGame publicKey adversary) =
       gameRest (tableScheme randomizers) adversary publicKey secretKey := by
@@ -87,7 +87,7 @@ theorem transcriptReduction_win (publicKey : PublicKey) (adversary : Adversary)
   obtain ⟨logs, hlogs, verified, _, rfl⟩ := hresult
   exact transcriptWin_mono _ _ _ (memoize_log_sublist _ ∅ logs hlogs) verified
 
-end leanXmss.Security.Seeded
+end leanXMSS.Security.Seeded
 end
 
 end

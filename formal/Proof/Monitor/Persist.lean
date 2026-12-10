@@ -17,7 +17,7 @@ section
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security.RevealProbeOracleSimulation
+namespace leanXMSS.Security.RevealProbeOracleSimulation
 
 variable {Index : Type} [Fintype Index] [DecidableEq Index]
 
@@ -102,7 +102,7 @@ theorem runObserved_append_eq_true_of_prefix
                 exact ih (state.install index (table index)) hhit
 
 
-end leanXmss.Security.RevealProbeOracleSimulation
+end leanXMSS.Security.RevealProbeOracleSimulation
 end
 
 end

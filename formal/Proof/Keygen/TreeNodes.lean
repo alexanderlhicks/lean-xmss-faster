@@ -15,7 +15,7 @@ nodes below `2^(h - ℓ - 1)`): the input made of the two honest children, and n
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 theorem Concrete.precomputedKeygen_cache_has_forestMerkleInput_in_largerCache
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
@@ -70,7 +70,7 @@ theorem Concrete.precomputedKeygen_forestMerkleChildren_eq_of_cache_le
   Concrete.keygen_merkleChildren_eq_of_cache_le _
     (Concrete.precomputedKeygen_support_oldKeygen keyResult hmem) largerCache hle level node hnode
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

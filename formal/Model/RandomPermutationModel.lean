@@ -22,7 +22,7 @@ oracles of the model, the run of a computation in it, and its cost in calls of `
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Model
+namespace leanXMSS.Model
 
 /-! ## The state of the permutation -/
 
@@ -115,4 +115,4 @@ noncomputable def runWithRandomPermutation {α : Type}
     (game : OracleComp RandomPermutationOracles α) : ProbComp α :=
   (simulateQ lazyRandomPermutationOracles game).run' []
 
-end leanXmss.Model
+end leanXMSS.Model

@@ -17,9 +17,9 @@ has one key.
 open OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
-namespace leanXmss.Transfer
+namespace leanXMSS.Transfer
 
-open leanXmss.Model
+open leanXMSS.Model
 
 /-! ## The SUF-CMA game of a hash-based signature scheme, in the random-permutation model -/
 
@@ -91,6 +91,6 @@ def AdvantageAtMost
 
 end SufCma
 
-end leanXmss.Transfer
+end leanXMSS.Transfer
 
 end

@@ -18,7 +18,7 @@ leaf index its caller gives, and the caller must never give one leaf index twice
 
 open OracleComp OracleSpec
 
-namespace leanXmss.Spec
+namespace leanXMSS.Spec
 
 open Model
 
@@ -223,4 +223,4 @@ noncomputable def scheme :
   sign secretKey e message := sign secretKey e message.toList
   verify publicKey message signature := verify publicKey message.toList signature
 
-end leanXmss.Spec
+end leanXMSS.Spec

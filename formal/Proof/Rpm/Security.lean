@@ -14,7 +14,7 @@ the proofs' bound on the game of `sufCmaScheme` alone gives the security of `Spe
 
 open ENNReal
 
-namespace leanXmss.Rpm
+namespace leanXMSS.Rpm
 
 open Model Transfer Generic
 
@@ -39,6 +39,6 @@ theorem stronglyUnforgeable_of_scaled {N a c k bits : ℕ} {bound : ℕ → ℝ�
     StronglyUnforgeable Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_spec_of_scaled h hN hbound ha hc Spec.encoding
 
-end leanXmss.Rpm
+end leanXMSS.Rpm
 
 end

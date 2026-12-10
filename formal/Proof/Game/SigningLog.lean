@@ -20,7 +20,7 @@ to (`cappedMappedAdversary_signingLog_consistent`). So every execution of `detai
 open OracleComp OracleSpec ENNReal
 open scoped BigOperators
 
-namespace leanXmss.Security
+namespace leanXMSS.Security
 
 def SigningLogConsistent (cache : QueryCache HashSpec) (secretKey : SecretKey)
     (log : QueryLog SigningSpec) : Prop :=
@@ -177,7 +177,7 @@ theorem capped_detailed_execution_consistent
   capped_detailed_execution_consistent_of_signing adversary execution hmem
     (capped_detailed_execution_signingLog_consistent adversary execution hmem)
 
-end leanXmss.Security
+end leanXMSS.Security
 end
 
 end

@@ -6,7 +6,7 @@ public import Proof.Generic.HashSignatures
 # leanXMSS, the proofs' form
 
 The leanXMSS scheme (key generation, signing, verification, hashing with Keccak-256 and SHAKE256
-over a permutation `π`) with structured keys and signatures (namespace `leanXmss.Generic`), on the
+over a permutation `π`) with structured keys and signatures (namespace `leanXMSS.Generic`), on the
 types and combinators of `Proof/Generic/HashSignatures.lean`, and the internal SUF-CMA game of
 `Proof/Transfer/SufCma.lean` instantiated with it (`RandomPermutationModel.sufCmaScheme`). Over a
 fixed permutation it computes what `Scheme/Spec.lean` computes, byte for byte: the same hash inputs;
@@ -43,9 +43,9 @@ one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
   codeword.
 -/
 
-namespace leanXmss.Generic
+namespace leanXMSS.Generic
 
-open leanXmss.HashSig
+open leanXMSS.HashSig
 
 /-! ### leanXMSS's parameters, types and hash-input layout -/
 
@@ -186,8 +186,8 @@ def randomizerOf (output : HashOutput) : Randomizer :=
 
 section TweakableHash
 
-open leanXmss.Model (KeccakState)
-open leanXmss.HashSig.OverPermutation
+open leanXMSS.Model (KeccakState)
+open leanXMSS.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
@@ -219,8 +219,8 @@ end Codeword
 
 namespace Verification
 
-open leanXmss.Model (KeccakState)
-open leanXmss.HashSig.OverPermutation
+open leanXMSS.Model (KeccakState)
+open leanXMSS.HashSig.OverPermutation
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
@@ -286,12 +286,12 @@ end Verification
 /-- **leanXMSS verification as deployed**: over Keccak-f[1600], the hash Keccak-256. The leaf index
 is the signature's. -/
 def verifyWithKeccak (publicKey : PublicKey) (message : Message) (signature : Signature) : Bool :=
-  Id.run (Verification.verify (m := Id) leanXmss.Keccak.keccakF1600 publicKey message signature)
+  Id.run (Verification.verify (m := Id) leanXMSS.Keccak.keccakF1600 publicKey message signature)
 
 namespace KeyGenerationAndSigning
 
-open Verification leanXmss.HashSig.OverPermutation
-open leanXmss.Model (KeccakState)
+open Verification leanXMSS.HashSig.OverPermutation
+open leanXMSS.Model (KeccakState)
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 
@@ -393,7 +393,7 @@ end SigningTranscript
 
 namespace RandomPermutationModel
 
-open leanXmss.Model leanXmss.Transfer leanXmss.Transfer.SufCma
+open leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 
 /-- leanXMSS in the generic SUF-CMA game, over `π` (`queryPermutation`): the seed, key generation,
 the signer of a request, the verifier, and the winning condition: a valid transcript without the
@@ -411,6 +411,6 @@ noncomputable def sufCmaScheme :
 
 end RandomPermutationModel
 
-end leanXmss.Generic
+end leanXMSS.Generic
 
 end
