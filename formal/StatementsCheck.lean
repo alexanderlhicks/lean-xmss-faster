@@ -10,20 +10,20 @@ is not the one written here.
 
 /--
 info: leanXMSS.security : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 143
+  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.security
 
 /--
-info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1017907249152 112
+info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1142461300736 126
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.fixedCosts
 
 /--
-info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme 13214386 fun q =>
-  (↑q + 1) * 2⁻¹ ^ 144
+info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme 9627535 fun q =>
+  (↑q + 1) * 2⁻¹ ^ 160
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost
@@ -77,17 +77,47 @@ example : leanXMSS.Spec.scheme.verify =
       leanXMSS.Spec.verify pk e m.toList signature :=
   rfl
 
+/-! The key generation: the derivation of `P` and `SK.prf` (the tag, its padding to `N` bytes, the first and last
+leaf index), the one-time keys and the tree. -/
+
+/--
+info: def leanXMSS.Spec.keygen : leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (leanXMSS.Spec.Bytes × leanXMSS.Spec.SecretKey) :=
+fun S => do
+  let o ←
+    leanXMSS.Spec.shake256
+        (leanXMSS.Spec.TAG ++ List.replicate 4 0 ++ leanXMSS.Spec.be 4 0 ++
+              leanXMSS.Spec.be 4 (2 ^ leanXMSS.Spec.H - 1) ++
+            leanXMSS.Spec.adrs leanXMSS.Spec.KEYS ++
+          S)
+        (leanXMSS.Spec.N + 32)
+  have P : List UInt8 := List.take leanXMSS.Spec.N o
+  have prf : List UInt8 := List.drop leanXMSS.Spec.N o
+  let leaves ← List.mapM (fun e => leanXMSS.Spec.wotsPk P S e) (List.range (2 ^ leanXMSS.Spec.H))
+  let levels ← leanXMSS.Spec.merkle (leanXMSS.Spec.treeNode P) 0 leanXMSS.Spec.H leaves
+  have root : leanXMSS.Spec.Bytes := (levels.getD leanXMSS.Spec.H []).getD 0 []
+  pure (root ++ P, { S := S, P := P, prf := prf, root := root, upper := List.drop leanXMSS.Spec.CACHED levels })
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.keygen
+
+example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
+example : leanXMSS.Spec.TAG.length + 4 + 4 + 4 = leanXMSS.Spec.N := by decide +kernel
+
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
-example : leanXMSS.Spec.N = 18 := rfl
-example : leanXMSS.Spec.V = 72 := rfl
+example : leanXMSS.Spec.N = 20 := rfl
+example : leanXMSS.Spec.V = 80 := rfl
 example : leanXMSS.Spec.W = 4 := rfl
-example : leanXMSS.Spec.T = 147 := rfl
+example : leanXMSS.Spec.T = 160 := rfl
 example : leanXMSS.Spec.H = 32 := rfl
 example : leanXMSS.Spec.CACHED = 10 := rfl
-example : leanXMSS.Spec.MSG_LEN = 36 := rfl
-example : leanXMSS.Spec.SIG = 1890 := rfl
+example : leanXMSS.Spec.MSG_LEN = 40 := rfl
+example : leanXMSS.Spec.SIG = 2260 := rfl
 example : leanXMSS.Spec.ATTEMPTS = 4294967296 := rfl
+example : leanXMSS.Spec.CONTEXT = "leanXMSS:h32w4T160".toUTF8.toList := rfl
+example : leanXMSS.Spec.FRAME =
+    [0x00, 0x12, 0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x68, 0x33, 0x32, 0x77, 0x34, 0x54, 0x31, 0x36, 0x30] := by
+  decide +kernel
 
 
 /-! ## The model

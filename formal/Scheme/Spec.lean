@@ -30,28 +30,29 @@ abbrev Perm := OracleComp RandomPermutationOracles
 /-! ### Parameters -/
 
 /-- The bytes of a hash value. -/
-def N : ℕ := 18
+def N : ℕ := 20
 /-- WOTS+C: `V` chains of `W` positions, digits of sum `T`. -/
-def V : ℕ := 72
+def V : ℕ := 80
 def W : ℕ := 4
-def T : ℕ := 147
+def T : ℕ := 160
 /-- The height of the tree: `2^H` one-time keys, one per leaf index. -/
 def H : ℕ := 32
 /-- The secret key keeps the levels of the tree from `CACHED` up; the signer rebuilds the levels
 below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
-def MSG_LEN : ℕ := 36
-/-- The bytes of a signature: the randomizer, the chain values and the path, 1,890. -/
+def MSG_LEN : ℕ := 40
+/-- The bytes of a signature: the randomizer, the chain values and the path, 2,260. -/
 def SIG : ℕ := N + V * N + H * N
 /-- The signer's search stops after this many attempts. -/
 def ATTEMPTS : ℕ := 2 ^ 32
 
 def TAG : Bytes := "leanXMSS".toUTF8.toList
-/-- The context of a message, 26 bytes: the parameter set. -/
-def CONTEXT : Bytes := "leanXMSS:n18:h32:w4v72T147".toUTF8.toList
+/-- The context of a message, 18 bytes: the scheme's name, the tree's height, `W` and `T`. It does not
+name `N` or `V`: the hash inputs' lengths depend on `N`, and `V = 8 N / 2` for `W = 4`. -/
+def CONTEXT : Bytes := "leanXMSS:h32w4T160".toUTF8.toList
 /-- FIPS 205's framing of a message under a context: `0x00 ‖ len(CONTEXT) ‖ CONTEXT`. -/
-def FRAME : Bytes := [0x00, 0x1a] ++ CONTEXT
+def FRAME : Bytes := [0x00, 0x12] ++ CONTEXT
 
 /-! ### Address types: 0, 1, 2 and 5 are FIPS 205's -/
 
@@ -156,7 +157,7 @@ structure SecretKey where
 binds the key's first and last leaf index, `0` and `2^H - 1`; the public key is `root ‖ P`. Every
 one of the `2^H` one-time keys is hashed. -/
 def keygen (S : Bytes) : Perm (Bytes × SecretKey) := do
-  let o ← shake256 (TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S) (N + 32)
+  let o ← shake256 (TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S) (N + 32)
   let P := o.take N
   let prf := o.drop N
   let leaves ← (List.range (2 ^ H)).mapM fun e ↦ wotsPk P S e
