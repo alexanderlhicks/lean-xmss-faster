@@ -88,7 +88,8 @@ theorem simulate_keccak (σ : Equiv.Perm KeccakState) (d : Bytes) :
 
 theorem simulate_shake (σ : Equiv.Perm KeccakState) (d : Bytes) (k : XofRead) :
     simulateQ (permutationImpl σ) (shake d k) = (pureMap ProbComp).app (shakeOf σ d k) := by
-  rw [shake, Spec.shake256, simulateQ_map]
+  unfold shake oracleShake Spec.shake256
+  rw [simulateQ_map]
   change Vector.toList <$> (simulateMap (permutationImpl σ)).app
     (Keccak.shake256With queryPermutation d k.bytes) = _
   rw [MonadMap.shake256With, fixed_permutation, ← MonadMap.shake256With (pureMap ProbComp)]

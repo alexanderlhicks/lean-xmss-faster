@@ -1,0 +1,62 @@
+module
+
+public import Fast.Nodes
+
+@[expose] public section
+
+namespace leanXMSS.Fast
+
+open Spec FastKeccak
+
+/-- The public seed and the address through its key-pair word, occupying four lanes. -/
+def treePrefix (P : Bytes) : Bytes :=
+  P ++ be 1 0 ++ be 8 0 ++ be 1 TREE ++ be 4 0
+
+def heightLane (height : Nat) : UInt64 :=
+  (height >>> 24).toUInt8.toUInt64 |||
+  ((height >>> 16).toUInt8.toUInt64 <<< 8) |||
+  ((height >>> 8).toUInt8.toUInt64 <<< 16) |||
+  (height.toUInt8.toUInt64 <<< 24)
+
+def withHeight (header : Packed) (height : Nat) : Packed :=
+  { header with a04 := heightLane height }
+
+/-- The 76-byte parent input followed by Keccak padding. The right child's lanes start
+18 bytes after the left child's lanes, so their boundary falls inside lane 7. -/
+def parentBlock (template : Packed) (index : Nat) (left right : Node) : Packed :=
+  { template with
+    a04 := template.a04 ||| counterLane index
+    a05 := left.lo
+    a06 := left.mid
+    a07 := left.hi.toUInt64 ||| (right.lo <<< 16)
+    a08 := (right.lo >>> 48) ||| (right.mid <<< 16)
+    a09 := (right.mid >>> 48) ||| (right.hi.toUInt64 <<< 16) ||| 0x100000000
+    a16 := 0x8000000000000000 }
+
+def parentHash (header : Packed) (height index : Nat) (left right : Node) : Node :=
+  digestNode (permute (parentBlock (withHeight header height) index left right))
+
+/-- The levels from leaves to root. Each level gives constant-time access to its packed nodes. -/
+def merkleNodes (node : Nat → Nat → Node → Node → Node) (first : Nat) :
+    Nat → Array Node → List (Array Node)
+  | 0, leaves => [leaves]
+  | height + 1, leaves =>
+    let levels := merkleNodes node first height leaves
+    let low := levels.getLastD #[]
+    let high := (List.range (low.size / 2)).map fun i ↦
+      node (height + 1) (first / 2 ^ (height + 1) + i) (low.getD (2 * i) ⟨0, 0, 0⟩) (low.getD (2 * i + 1) ⟨0, 0, 0⟩)
+    levels ++ [high.toArray]
+
+def nodeAt (levels : List (Array Node)) (z i : Nat) : Bytes :=
+  (((levels.getD z #[])[i]?).map writeNode).getD []
+
+def treeParent (P : Bytes) : Nat → Nat → Node → Node → Node :=
+  parentHash (singleInit (treePrefix P).toArray)
+
+def treeNode (P : Bytes) (height index : Nat) (children : Bytes) : Bytes :=
+  if P.length = N ∧ children.length = 2 * N then
+    writeNode (treeParent P height index (readNode (children.take N)) (readNode (children.drop N)))
+  else
+    Gen.treeNode (M := Id) keccak P height index children
+
+end leanXMSS.Fast

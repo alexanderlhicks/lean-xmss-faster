@@ -27,7 +27,7 @@ namespace Calls
 /-- The verifier: at most `verifyCalls` calls, and exactly `verifyCalls` when it accepts. -/
 theorem runs_verify (pk : Bytes) (e : ℕ) (m sig : Bytes) :
     Runs (verify pk e m sig) fun b n ↦ n ≤ verifyCalls ∧ (b = true → n = verifyCalls) := by
-  unfold verify
+  unfold verify Gen.verify
   split
   · exact Runs.pure _ ⟨Nat.zero_le _, fun h ↦ by cases h⟩
   · next hlen =>

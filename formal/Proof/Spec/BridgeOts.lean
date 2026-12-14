@@ -36,10 +36,10 @@ theorem runFixed_chain (P : Digest) (key : LeafIndex) (ci : ChainIndex) (v : Dig
     ∀ steps : ℕ, start + steps ≤ chainLength - 1 →
       runFixed σ (chain (encDigest P) key.val ci.val (encDigest v) start (start + steps)) =
         encDigest (chainWalk (idπ σ) P key ci start steps v)
-  | 0, _ => by simp [chain, chainWalk, walkChain]; rfl
+  | 0, _ => by simp [chain, Gen.chain, chainWalk, walkChain]; rfl
   | steps + 1, h => by
     have ih := runFixed_chain P key ci v start steps (by omega)
-    simp only [chain, runFixed_foldlM] at ih ⊢
+    simp only [chain, Gen.chain, runFixed_foldlM] at ih ⊢
     rw [show start + steps - start = steps by omega] at ih
     rw [show start + (steps + 1) - start = steps + 1 by omega, List.range'_concat, List.foldl_append,
       ih, List.foldl_cons, List.foldl_nil, Nat.one_mul,
@@ -72,10 +72,10 @@ theorem runFixed_wotsSecrets (P : Digest) (s : MasterSeed) (key : LeafIndex) :
       (List.ofFn (otsSecrets (m := Id) (idπ σ) P key s)).map encDigest := by
   set l := runFixed σ (shake256 (secretsInput P key s) xofBytes) with hl
   have hlen : l.length = V * N := shake256_length σ _ _
-  rw [wotsSecrets, secrets, runFixed_map, ← secretsInput_eq, show V * N = xofBytes from rfl, ← hl,
+  rw [wotsSecrets, Gen.wotsSecrets, oracleShake, runFixed_map, ← secretsInput_eq, show XofRead.chains.bytes = xofBytes from rfl, ← hl,
     List.map_ofFn, otsSecrets_id]
   have hchunks := toChunks_length N (by decide) V l hlen
-  refine List.ext_getElem (by simp only [chunks] at *; simp [hchunks, V, chainCount]) fun i h1 h2 ↦ ?_
+  refine List.ext_getElem (by simp only [chunks_eq_toChunks] at *; simp [hchunks, V, chainCount]) fun i h1 h2 ↦ ?_
   have hi : i < V := (by simpa using h2 : i < chainCount)
   simp only [List.getElem_ofFn, Function.comp_apply]
   rw [encDigest_secretOf hlen le_rfl hi, ← getD_eq_getElem']
@@ -115,7 +115,7 @@ theorem runFixed_walks (P : Digest) (key : LeafIndex) (v : ChainIndex → Digest
 theorem runFixed_wotsPk (P : Digest) (s : MasterSeed) (key : LeafIndex) :
     runFixed σ (wotsPk (encDigest P) (le 32 s.toNat) key.val) =
       encDigest (leafHash (idπ σ) P key (oneTimePublicKey (m := Id) (idπ σ) P key s)) := by
-  simp only [wotsPk, runFixed_bind]
+  simp only [wotsPk, Gen.wotsPk, runFixed_bind]
   rw [runFixed_wotsSecrets, runFixed_walks σ P key _ (fun _ ↦ 0) (fun _ ↦ W - 1)
     (fun _ ↦ chainLength - 1) (fun _ ↦ rfl) (fun _ ↦ le_rfl), flatten_map_encDigest, adrs_eq,
     runFixed_th_enc, oneTimePublicKey_id]
@@ -150,7 +150,7 @@ theorem digestInput_eq (R : Randomizer) (P root : Digest) (msg : Message) (key :
 theorem runFixed_digits (P root : Digest) (key : LeafIndex) (msg : Message) (R : Randomizer) :
     runFixed σ (digits (encDigest P) (encDigest root) key.val (encMessage msg) (encRandomizer R)) =
       digitList (messageDigest (m := Id) (idπ σ) P root key msg R) := by
-  simp only [digits, runFixed_bind, runFixed_pure]
+  simp only [digits, Gen.digits, Gen.digestInput, Gen.digitsOf, runFixed_bind, runFixed_pure]
   rw [← digestInput_eq, ← le_keccakHash]
   refine map_range_eq_ofFn (n := chainCount) _ _ fun i ↦ ?_
   have hi : i.val < 72 := i.isLt
@@ -227,9 +227,9 @@ theorem runFixed_randomizer (P root : Digest) (key : LeafIndex) (message : Messa
     runFixed σ (randomizer (encDigest P) (encDigest root) key.val (encMessage message) base.toNat a t) =
       (firstCodeword σ P root key message base a t).map fun rd ↦
         (encRandomizer rd.1, digitList rd.2)
-  | 0, _ => by simp [randomizer, firstCodeword]
+  | 0, _ => by simp [randomizer, Gen.randomizer, firstCodeword]
   | a + 1, t => by
-    simp only [randomizer, runFixed_bind, be_randomizer, runFixed_digits, firstCodeword]
+    simp only [randomizer, Gen.randomizer, runFixed_bind, be_randomizer, runFixed_digits, firstCodeword]
     by_cases hv : Codeword.Valid (messageDigest (m := Id) (idπ σ) P root key message
       (base + BitVec.ofNat digestBits t))
     · rw [ite_eq_left hv]

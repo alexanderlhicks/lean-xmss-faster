@@ -38,7 +38,7 @@ run_cmd do
   let mut bad : Array (Name × Name) := #[]
   for h : i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]
-    unless m == `leanXMSS || [`Model, `Scheme, `Statements, `Proof].contains m.getRoot do continue
+    unless m == `leanXMSS || [`Model, `Scheme, `Statements, `Proof, `Fast].contains m.getRoot do continue
     for name in env.header.moduleData[i]!.constNames do
       for axiomName in ← collectAxioms name do
         unless allowed.contains axiomName do bad := bad.push (name, axiomName)

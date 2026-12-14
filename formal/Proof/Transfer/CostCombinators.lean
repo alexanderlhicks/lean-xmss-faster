@@ -118,7 +118,7 @@ theorem shake256With_cost (d : List UInt8) (L : ℕ) :
       (d.length / 136 + 1 + (L - 1) / 136) := by
   have h := isWeightBound_absorbWith Keccak.shakePadFirst (g := fun state ↦
       Keccak.squeezeWith queryPermutation ((L - 1) / Keccak.rate) state >>= fun blocks ↦
-        (pure (Vector.ofFn fun j : Fin L ↦ (blocks.flatMap Vector.toList).getD j.val 0) :
+        (pure (Keccak.readPrefix L (blocks.flatMap Vector.toList)) :
           OracleComp RandomPermutationOracles _))
     (Q' := 0 + (L - 1) / Keccak.rate)
     (fun s ↦ isWeightBound_squeezeWith _ (fun _ ↦ isWeightBound_pure _ _ 0) s)

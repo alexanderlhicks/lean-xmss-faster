@@ -102,8 +102,8 @@ theorem runFixed_keygen (seed : Vector UInt8 32) :
   have hP : o.take N = encDigest (keyParameter (xofReading o)) := (encDigest_keyParameter hlen).symm
   have hprf : o.drop N = le 32 (keyPrf (xofReading o)).toNat := (le_keyPrf hlen).symm
   have hs : seed.toList = le 32 (decSeed seed).toNat := by rw [seed_toList, le32_eq]
-  simp only [keygen, runFixed_bind, runFixed_pure, runFixed_mapM]
-  rw [← keysInput_eq, show N + 32 = XofRead.keys.bytes from rfl, ← ho, hP, hprf, hs,
+  simp only [keygen, Gen.keygen, Gen.keygenWith, Gen.keysInput, oracleShake, runFixed_bind, runFixed_pure, runFixed_mapM]
+  rw [← keysInput_eq, ← ho, hP, hprf, hs,
     runFixed_levels, levelsOf_getD σ _ _ le_rfl (by simp)]
   simp only [keygenFromSeed, deriveKeys, id_bind, id_pure, xofHash_id, ← ho]
   rfl

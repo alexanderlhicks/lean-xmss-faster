@@ -180,8 +180,8 @@ theorem full_of_signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MS
     simp [cellGain, hcw]
   · rw [hs1] at ho
     dsimp only at ho
-    simp only [roRun_bind, mem_support_bind_iff, roRun_pure, support_pure,
-      Set.mem_singleton_iff] at ho
+    simp only [Gen.signatureBytes, bind_assoc, pure_bind, roRun_bind, mem_support_bind_iff,
+      roRun_pure, support_pure, Set.mem_singleton_iff] at ho
     obtain ⟨_, -, _, -, _, -, rfl⟩ := ho
     cases hnone
 

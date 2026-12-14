@@ -6,6 +6,37 @@ theorem (`Statements/`), a definition of the model (`Model/`) or a parameter of 
 is not the one written here.
 -/
 
+section NativeImplementation
+
+open leanXMSS leanXMSS.Spec OracleComp
+
+local notation "runReviewed" => simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+
+example (pk : Bytes) (e : Nat) (m sig : Bytes) :
+    runReviewed (Spec.verify pk e m sig) = .ok (Fast.verify pk e m sig) :=
+  Implementation.verify_eq_reviewed pk e m sig
+
+example (count height cached : Nat) (seed : Bytes) :
+    runReviewed (Gen.keygenWith keccak256 oracleShake count height cached seed) =
+      .ok (Fast.keygenWith count height cached seed) :=
+  Implementation.keygenWith_eq count height cached seed
+
+example (seed : Bytes) : runReviewed (Spec.keygen seed) = .ok (Fast.keygen seed) :=
+  Implementation.keygen_eq_reviewed seed
+
+example (key : SecretKey) (e : Nat) (m : Bytes) :
+    runReviewed (Spec.sign key e m) = .ok (Fast.sign key e m) :=
+  Implementation.sign_eq_reviewed key e m
+
+example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
+  Implementation.keccak_eq_reviewed data
+
+example (data : Bytes) (length : Nat) :
+    runReviewed (Spec.shake256 data length) = .ok (Fast.shake data length) :=
+  Implementation.shake_eq_reviewed data length
+
+end NativeImplementation
+
 /-! ## The headline theorems -/
 
 /--
@@ -167,7 +198,7 @@ The random permutation model (`Model/RandomPermutationModel.lean`), stateful sig
 
 /--
 info: @[reducible] def leanXMSS.Model.KeccakState : Type :=
-Vector UInt64 25
+leanXMSS.KeccakState
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.KeccakState

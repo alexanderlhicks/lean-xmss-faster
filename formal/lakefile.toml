@@ -1,6 +1,6 @@
 name = "leanxmss"
 version = "0.1.0"
-defaultTargets = ["leanXMSS", "Tests"]
+defaultTargets = ["leanXMSS", "Tests", "ref", "fast"]
 
 [[require]]
 name = "VCVio"
@@ -23,3 +23,25 @@ leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.u
 name = "Tests"
 globs = ["Tests.+"]
 leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false, pp.unicode.fun = true }
+
+[[lean_lib]]
+name = "Fast"
+globs = ["Fast.+"]
+leanOptions = { autoImplicit = false }
+
+[[lean_lib]]
+name = "Runner"
+globs = ["Runner.+"]
+leanOptions = { autoImplicit = false }
+
+[[lean_exe]]
+name = "ref"
+root = "Runner.Reference"
+
+[[lean_exe]]
+name = "fast"
+root = "Runner.Fast"
+
+[[lean_exe]]
+name = "benchVerify"
+root = "Runner.Bench"

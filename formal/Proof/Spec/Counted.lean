@@ -2,6 +2,7 @@ module
 
 public import Scheme.Spec
 public import Model.Costs
+public import Proof.Spec.Lists
 import all Batteries.Data.List.Basic
 
 @[expose] public section
@@ -299,13 +300,13 @@ theorem toChunks_mul {α : Type} (n : ℕ) (hn : 0 < n) : ∀ (c : ℕ) (l : Lis
 /-- The number of chunks of a list of `c` chunks. -/
 theorem chunks_length (c n : ℕ) (hn : 0 < n) (l : Bytes) (hl : l.length = c * n) :
     (chunks l n).length = c := by
-  rw [chunks, toChunks_mul n hn c l hl, List.length_map, List.length_range]
+  rw [chunks_eq_toChunks, toChunks_mul n hn c l hl, List.length_map, List.length_range]
 
 /-- The length of a chunk of a list of `c` chunks. -/
 theorem chunks_mem_length (c n : ℕ) (hn : 0 < n) (l : Bytes) (hl : l.length = c * n) :
     ∀ x ∈ chunks l n, x.length = n := by
   intro x hx
-  rw [chunks, toChunks_mul n hn c l hl, List.mem_map] at hx
+  rw [chunks_eq_toChunks, toChunks_mul n hn c l hl, List.mem_map] at hx
   obtain ⟨i, hi, rfl⟩ := hx
   have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt (List.mem_range.mp hi))
   rw [Nat.succ_mul] at this

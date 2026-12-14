@@ -36,7 +36,7 @@ theorem merkleCalls_H : merkleCalls (2 ^ H) H = 2 ^ H - 1 := by decide +kernel
 /-- Key generation from a 32-byte seed: `keygenCalls` calls, a well-formed secret key. -/
 theorem runs_keygen (S : Bytes) (hS : S.length = 32) :
     Runs (keygen S) fun out n ↦ out.2.WellFormed ∧ n = keygenCalls := by
-  unfold keygen
+  unfold keygen Gen.keygen Gen.keygenWith Gen.keysInput oracleShake
   refine (runs_shake256 _ _).bind fun o n ho ↦ ?_
   have hP : (o.take N).length = N := by rw [List.length_take, ho.1]; rfl
   have hprf : (o.drop N).length = 32 := by rw [List.length_drop, ho.1]; rfl
@@ -51,14 +51,16 @@ theorem runs_keygen (S : Bytes) (hS : S.length = 32) :
         cases h
     · rw [h]
       exact Nat.zero_le _
-  · rw [ho.2, hl.2, hk.2.2, ← hl.1.length_eq, List.length_range, merkleCalls_H, sum_map_const,
-      List.length_range, List.length_append, List.length_append, List.length_append,
-      List.length_append, List.length_append, TAG_length, List.length_replicate, be_length,
-      be_length, adrs_length, hS]
-    unfold keygenCalls
-    generalize 2 ^ H = M
-    simp only [N]
-    omega
+  · have hseed : n = 1 := by
+      rw [ho.2]
+      simp only [List.length_append, TAG_length, List.length_replicate, be_length, adrs_length, hS]
+      rfl
+    have hleaves : m = 2 ^ H * 236 := by
+      rw [hl.2, sum_map_const, List.length_range]
+    have hlevels : k = 2 ^ H - 1 := by
+      rw [hk.2.2, ← hl.1.length_eq, List.length_range, merkleCalls_H]
+    change n + (m + (k + 0)) = keygenCalls
+    rw [Nat.add_zero, hseed, hleaves, hlevels, keygenCalls, Nat.add_assoc]
 
 end Calls
 

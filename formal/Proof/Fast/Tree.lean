@@ -1,0 +1,141 @@
+module
+
+public import Fast.Tree
+public import Proof.Fast.Nodes
+import Mathlib.Tactic.IntervalCases
+
+@[expose] public section
+
+namespace leanXMSS.Fast
+
+open Spec FastKeccak
+
+private theorem appendByte (head tail : Bytes) (i : Nat) :
+    byte (head ++ tail).toArray i =
+      if i < head.length then byte head.toArray i else byte tail.toArray (i - head.length) := by
+  simp only [byte_list, List.getElem?_append]
+  split <;> rfl
+
+private theorem treePrefix_length (P : Bytes) (hP : P.length = N) :
+    (treePrefix P).length = 32 := by
+  simp [treePrefix, hP, be_length, N]
+
+private theorem treePrefix_words (P value : Bytes) (z i : Nat) :
+    (treePrefix P ++ be 4 z) ++ be 4 i ++ value =
+      P ++ adrs TREE 0 z i ++ value := by
+  simp [treePrefix, adrs, List.append_assoc]
+
+private theorem withHeight_eq (head : Bytes) (height : Nat) (hh : head.length = 32) :
+    withHeight (singleInit head.toArray) height = singleInit (head ++ be 4 height).toArray := by
+  have hout (i : Nat) (hi : 32 ≤ i) : head[i]? = none :=
+    List.getElem?_eq_none (by simpa only [hh] using hi)
+  simp only [withHeight, singleInit, loadBlock, readWord, appendByte head, hh]
+  simp (disch := decide) [heightLane, be4_bytes, byte_list, hout]
+  rfl
+
+set_option maxHeartbeats 1500000 in
+private theorem parentBlock_eq (head left right : Bytes) (index : Nat)
+    (hh : head.length = 36) (hl : left.length = 18) (hr : right.length = 18) :
+    parentBlock (singleInit head.toArray) index (readNode left) (readNode right) =
+      singleInit (padSingle (head ++ be 4 index ++ (left ++ right))) := by
+  have hd : (head ++ be 4 index ++ (left ++ right)).length = 76 := by
+    simp [hh, hl, hr, be_length]
+  have hp := padSingle_byte (head ++ be 4 index ++ (left ++ right)) (by omega)
+  simp only [parentBlock, readNode, singleInit, loadBlock, readWord, hp, hd,
+    chainDataByte _ _ _ hh, appendByte left right, hl]
+  simp [hh, hl, hr, byte_list, counterLane, UInt64.or_assoc, be4_bytes,
+    -UInt64.toUInt64_toUInt16, -UInt64.toUInt16_or]
+  refine ⟨?_, ?_, ?_⟩
+  all_goals
+    apply UInt64.eq_of_toBitVec_eq
+    apply BitVec.eq_of_getLsbD_eq
+    intro j hj
+    interval_cases j <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq',
+      -UInt64.toUInt64_toUInt16, -UInt64.toUInt16_or]
+
+private theorem shortDigest_eq (data : Bytes) (h : data.length < Keccak.rate) :
+    (Keccak.digestBytes (singleDigest data)).take N = (keccak data).take N := by
+  simp only [keccak, digestBytes_eq, keccak256Short_eq, ← singleDigest_eq data h]
+
+/-- The packed parent hash applies the shared Keccak path to the byte encoding of a pair of nodes. -/
+theorem parentHash_eq (P left right : Bytes) (z i : Nat)
+    (hP : P.length = N) (hl : left.length = N) (hr : right.length = N) :
+    writeNode (parentHash (singleInit (treePrefix P).toArray)
+      z i (readNode left) (readNode right)) =
+      Gen.th (M := Id) keccak P (adrs TREE 0 z i) (left ++ right) := by
+  have hp := treePrefix_length P hP
+  have hz : (treePrefix P ++ be 4 z).length = 36 := by simp [hp, be_length]
+  unfold parentHash
+  rw [withHeight_eq _ _ hp, parentBlock_eq _ _ _ _ hz hl hr, writeNode_digest]
+  change (Keccak.digestBytes (singleDigest (_ ++ be 4 i ++ (left ++ right)))).take N = _
+  rw [treePrefix_words]
+  exact shortDigest_eq _ (by simp [hP, hl, hr, adrs, be_length, N, Keccak.rate])
+
+theorem treeParent_eq (P : Bytes) (z i : Nat) (left right : Node) (hP : P.length = N) :
+    writeNode (treeParent P z i left right) =
+      Gen.treeNode (M := Id) keccak P z i (writeNode left ++ writeNode right) := by
+  have h := parentHash_eq P (writeNode left) (writeNode right) z i hP
+    (writeNode_length left) (writeNode_length right)
+  rwa [readNode_writeNode, readNode_writeNode] at h
+
+def writeLevels (levels : List (Array Node)) : List (List Bytes) :=
+  levels.map fun level ↦ level.toList.map writeNode
+
+theorem nodeAt_eq (levels : List (Array Node)) (z i : Nat) :
+    nodeAt levels z i = ((writeLevels levels).getD z []).getD i [] := by
+  simp only [nodeAt, writeLevels, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases levels[z]? <;> simp [List.getElem?_map, Array.getElem?_toList]
+
+private theorem getD_writeNode (low : Array Node) (i : Nat) (hi : i < low.size) :
+    writeNode (low.getD i ⟨0, 0, 0⟩) = (low.toList.map writeNode).getD i [] := by
+  rw [← Array.getElem_eq_getD _ (h := hi)]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_map, Array.getElem?_toList, getElem?_pos low i hi]
+
+theorem merkleNodes_eq (node : Nat → Nat → Node → Node → Node)
+    (hash : Nat → Nat → Bytes → Id Bytes)
+    (h : ∀ z i l r, writeNode (node z i l r) = hash z i (writeNode l ++ writeNode r))
+    (first : Nat)
+    (height : Nat) (leaves : Array Node) :
+    writeLevels (merkleNodes node first height leaves) =
+      Gen.merkle hash first height (leaves.toList.map writeNode) := by
+  induction height with
+  | zero => rfl
+  | succ height ih =>
+    rw [merkleNodes, Gen.merkle, ← ih]
+    simp only [Bind.bind, Pure.pure, writeLevels, List.map_append, List.map_cons, List.map_nil,
+      List.map_map]
+    congr 2
+    have lowEq : ((merkleNodes node first height leaves).map (fun x ↦ x.toList.map writeNode)).getLastD [] =
+        ((merkleNodes node first height leaves).getLastD #[]).toList.map writeNode := by
+      exact List.getLastD_map (a := (#[] : Array Node))
+    rw [lowEq, List.length_map, Array.length_toList]
+    rw [show ∀ {α β : Type} (xs : List α) (f : α → Id β),
+      (xs.mapM f : List β) = xs.map f from fun _ _ ↦ List.idRun_mapM]
+    apply List.map_congr_left
+    intro i hi
+    have hn := List.mem_range.mp hi
+    let low := (merkleNodes node first height leaves).getLastD #[]
+    have h0 : 2 * i < low.size := by
+      change i < low.size / 2 at hn
+      omega
+    have h1 : 2 * i + 1 < low.size := by
+      change i < low.size / 2 at hn
+      omega
+    change writeNode (node (height + 1) (first / 2 ^ (height + 1) + i) (low.getD (2 * i) ⟨0, 0, 0⟩)
+      (low.getD (2 * i + 1) ⟨0, 0, 0⟩)) = hash (height + 1) (first / 2 ^ (height + 1) + i)
+        ((low.toList.map writeNode).getD (2 * i) [] ++ (low.toList.map writeNode).getD (2 * i + 1) [])
+    rw [h, getD_writeNode low _ h0, getD_writeNode low _ h1]
+
+theorem treeNode_eq (P : Bytes) (height index : Nat) (children : Bytes) :
+    treeNode P height index children = Gen.treeNode (M := Id) keccak P height index children := by
+  unfold treeNode
+  split
+  · rename_i h
+    have hl : (children.take N).length = N := by simp [h.2, N]
+    have hr : (children.drop N).length = N := by simp [h.2, N]
+    have he := parentHash_eq P (children.take N) (children.drop N) height index h.1 hl hr
+    rw [List.take_append_drop] at he
+    exact he
+  · rfl
+
+end leanXMSS.Fast

@@ -46,11 +46,10 @@ theorem decIndex_injective : Function.Injective decIndex := fun _ _ h ↦
 theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
     (List.ofFn fun i : Fin c ↦ decDigest ((chunks l N).getD i.val [])).flatMap encDigest = l := by
   have hlen := toChunks_length N (by decide) c l hl
-  rw [List.flatMap_def, List.map_ofFn]
-  have hfun : (encDigest ∘ fun i : Fin c ↦ decDigest ((chunks l N).getD i.val [])) =
-      fun i : Fin c ↦ (chunks l N).getD i.val [] :=
+  rw [chunks_eq_toChunks, List.flatMap_def, List.map_ofFn]
+  have hfun : (encDigest ∘ fun i : Fin c ↦ decDigest ((l.toChunks N).getD i.val [])) =
+      fun i : Fin c ↦ (l.toChunks N).getD i.val [] :=
     funext fun i ↦ encDigest_decDigest (toChunks_getD_length N (by decide) c l hl i.isLt)
-  unfold chunks at hfun ⊢
   rw [hfun, ofFn_getD _ _ hlen]
   exact flatten_toChunks N (by decide) _ l le_rfl
 
@@ -72,7 +71,7 @@ theorem encSignature_decSignature {b : Bytes} (h : b.length = SIG) :
 /-- The spec's verifier accepts only signatures of `SIG` bytes. -/
 theorem verify_length (σ : Equiv.Perm KeccakState) (pk : Bytes) (e : ℕ) (m sig : Bytes)
     (h : runFixed σ (verify pk e m sig) = true) : sig.length = SIG := by
-  unfold verify at h
+  unfold verify Gen.verify at h
   split at h
   · simp at h
   · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr (.inr h')))

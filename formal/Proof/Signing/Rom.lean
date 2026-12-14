@@ -70,7 +70,7 @@ theorem le_xofReading {l : Bytes} {n : ℕ} (hl : l.length = n) (hn : n ≤ xofB
 
 theorem simulate_shH (d : Bytes) (k : XofRead) : simulateQ overPi (shH d k) = shake d k := by
   simp only [shH, simulateQ_map, simulateQ_spec_query, twoHashOverPermutation,
-    shake256OverPermutation, Functor.map_map, shake, Spec.shake256]
+    shake256OverPermutation, Functor.map_map, shake]
   refine congrArg (· <$> _) (funext fun v ↦ ?_)
   exact le_xofReading (by rw [Vector.length_toList]; rfl) (XofRead.bytes_le k)
 
@@ -281,7 +281,6 @@ theorem allQ_wotsSecrets (S : Bytes) (e : ℕ) :
   refine ⟨allQ_map _ (allQ_shH _ _), fun v hv ↦ ?_⟩
   rw [wotsSecrets, support_map] at hv
   obtain ⟨o, ho, rfl⟩ := hv
-  simp only [referenceChunks_eq_chunks]
   exact chunks_mem_length V N (by decide) o (length_of_mem_support_shH ho)
 
 theorem allQ_wotsPk (S : Bytes) (e : ℕ) :
@@ -547,7 +546,8 @@ theorem signTriesWith_rom (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf
     rcases o with ⟨⟨_ | ⟨R, x⟩, tries⟩, s⟩
     · exact Or.inl rfl
     · dsimp only at hmem
-      simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hmem
+      simp only [signatureBytes, bind_assoc, pure_bind, mem_support_bind_iff, support_pure,
+        Set.mem_singleton_iff] at hmem
       obtain ⟨_, -, _, -, _, -, h⟩ := hmem
       rw [h] at hev
       simpa using hev

@@ -14,11 +14,15 @@ def keccak (f : KeccakState → KeccakState) (data : Bytes) : Bytes :=
 def shake (f : KeccakState → KeccakState) (data : Bytes) (length : Nat) : Bytes :=
   (Id.run (Keccak.shake256With f data length)).toList
 
+def keygenWith (f : KeccakState → KeccakState) (count height cached : Nat) (S : Bytes) :
+    Bytes × SecretKey :=
+  Id.run (Gen.keygenWith (keccak f) (fun d r ↦ shake f d r.bytes) count height cached S)
+
 def keygen (f : KeccakState → KeccakState) (S : Bytes) : Bytes × SecretKey :=
-  Id.run (Gen.keygen (keccak f) (fun d r ↦ shake f d r.bytes) S)
+  keygenWith f (2 ^ H) H CACHED S
 
 def sign (f : KeccakState → KeccakState) (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes :=
-  (Id.run (Gen.signTries (keccak f) (fun d r ↦ shake f d r.bytes) sk e m)).1
+  Id.run (Gen.sign (keccak f) (fun d r ↦ shake f d r.bytes) sk e m)
 
 def verify (f : KeccakState → KeccakState) (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
   Id.run (Gen.verify (keccak f) pk e m sig)

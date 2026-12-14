@@ -28,8 +28,9 @@ theorem flatMap_encDigest_length {n : ℕ} (f : Fin n → Digest) :
   simp [List.length_flatMap, encDigest_length, List.sum_ofFn]
 
 theorem chunks_flatMap_encDigest {n : ℕ} (f : Fin n → Digest) :
-    chunks ((List.ofFn f).flatMap encDigest) N = (List.ofFn f).map encDigest :=
-  toChunks_flatMap N (by decide) encDigest encDigest_length _
+    chunks ((List.ofFn f).flatMap encDigest) N = (List.ofFn f).map encDigest := by
+  rw [chunks_eq_toChunks]
+  exact toChunks_flatMap N (by decide) encDigest encDigest_length _
 
 theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).length = SIG := by
   simp only [encSignature, List.length_append, encRandomizer_length, flatMap_encDigest_length]
@@ -98,9 +99,9 @@ theorem runFixed_verify_enc (pk : PublicKey) (key : LeafIndex) (msg : Message)
     exact ⟨by decide, hlt, by decide⟩
   have hroot : (encPublicKey pk).take N = encDigest pk.root := List.take_left' (encDigest_length _)
   have hP : (encPublicKey pk).drop N = encDigest pk.parameter := List.drop_left' (encDigest_length _)
-  rw [verify, ite_eq_right hcond]
+  rw [verify, Gen.verify, ite_eq_right hcond]
   simp only [runFixed_bind, hroot, hP, randomizer_encSignature,
-    values_encSignature, chunks_flatMap_encDigest, path_encSignature, wotsPkFromSig,
+    values_encSignature, chunks_flatMap_encDigest, path_encSignature, Gen.wotsPkFromSig,
     runFixed_digits]
   simp only [Verification.verify, otsLeaf, id_bind]
   unfold Codeword.decode

@@ -578,7 +578,7 @@ theorem shake256With_eq_xof (π' : KeccakState → m KeccakState) (data : List U
       (fun blocks : Fin ((L - 1) / 136 + 1) → Transfer.RateBytes ↦
           Transfer.readBlocks L (List.ofFn blocks)) <$>
         Transfer.xofHashLanes π' (.inr (data, (L - 1) / 136)) := by
-  simp only [shake256With, Transfer.xofHashLanes, rate, Transfer.readBlocks, Transfer.squeezeWith_eq,
+  simp only [shake256With, readPrefix_eq, Transfer.xofHashLanes, rate, Transfer.readBlocks, Transfer.squeezeWith_eq,
     map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
 
 end Sponge

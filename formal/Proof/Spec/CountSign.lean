@@ -20,27 +20,10 @@ namespace leanXMSS.Spec
 open Model Calls
 
 /-- `randomizer`, with the number of digits it hashed. -/
-def randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
-    (attempts c : ℕ) → Perm (Option (Bytes × List ℕ) × ℕ)
-  | 0, _ => pure (none, 0)
-  | attempts + 1, c => do
-      let R := be N ((R0 + c) % 2 ^ (8 * N))
-      let x ← digits P root e m R
-      if x.sum = T then pure (some (R, x), 1)
-      else (fun r ↦ (r.1, r.2 + 1)) <$> randomizerTries P root e m R0 attempts (c + 1)
+abbrev randomizerTries := Gen.randomizerTries keccak256
 
 /-- `sign`, with the number of attempts of its search. -/
-def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes × ℕ) := do
-  if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then pure (none, 0) else do
-    let o ← keccak256 (sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e)
-    let r ← randomizerTries sk.P sk.root e m (toNat (o.take N)) ATTEMPTS 0
-    match r with
-    | (none, tries) => pure (none, tries)
-    | (some (R, x), tries) => do
-      let starts ← wotsSecrets sk.P sk.S e
-      let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
-      let path ← path sk e
-      pure (some (R ++ values.flatten ++ path.flatten), tries)
+abbrev signTries := Gen.signTries keccak256 oracleShake
 
 /-- The signer's calls of `π` outside its search: `R0`, the 10 calls of the secrets, the `T` chain
 steps up to the digits, and the `2^CACHED` one-time public keys and the `2^CACHED − 1` nodes of the
@@ -56,9 +39,9 @@ theorem signCalls_eq : signCalls = 4_295_210_141 := by decide
 
 theorem randomizerTries_fst (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) : ∀ attempts c,
     Prod.fst <$> randomizerTries P root e m R0 attempts c = randomizer P root e m R0 attempts c
-  | 0, _ => by simp [randomizerTries, randomizer]
+  | 0, _ => by simp [randomizerTries, Gen.randomizerTries, randomizer, Gen.randomizer]
   | attempts + 1, c => by
-    rw [randomizerTries, randomizer, map_bind]
+    rw [randomizerTries, Gen.randomizerTries, randomizer, Gen.randomizer, map_bind]
     refine bind_congr fun x ↦ ?_
     split
     · simp
@@ -68,16 +51,17 @@ theorem randomizerTries_fst (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) : 
 /-- Forgetting the attempts gives the signer back. -/
 theorem signTries_fst (sk : SecretKey) (e : ℕ) (m : Bytes) :
     Prod.fst <$> signTries sk e m = sign sk e m := by
-  rw [signTries, sign]
+  unfold signTries Gen.signTries Gen.signTriesWith sign Gen.sign
   split
   · simp
   · rw [map_bind]
     refine bind_congr fun o ↦ ?_
+    change _ = (randomizer _ _ _ _ _ _ _ >>= _)
     rw [← randomizerTries_fst, bind_map_left, map_bind]
     refine bind_congr fun r ↦ ?_
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
     · simp
-    · simp only [map_bind, map_pure]
+    · simp only [bind_pure_comp, Functor.map_map]
 
 namespace Calls
 
@@ -88,7 +72,7 @@ theorem runs_randomizerTries {P root m : Bytes} (e : ℕ) (R0 : ℕ) (hP : P.len
       ∀ R x, r.1 = some (R, x) → x.sum = T ∧ x.length = V
   | 0, _ => Runs.pure _ ⟨rfl, le_rfl, fun _ _ h ↦ by cases h⟩
   | attempts + 1, c => by
-    rw [randomizerTries]
+    rw [randomizerTries, Gen.randomizerTries]
     refine (runs_digits e hP hroot hm (be_length _ _)).bind fun x n hx ↦ ?_
     split
     · next hsum =>
@@ -101,7 +85,7 @@ theorem runs_randomizerTries {P root m : Bytes} (e : ℕ) (R0 : ℕ) (hP : P.len
 /-- The path: the `2^CACHED` one-time public keys and the `2^CACHED − 1` nodes of the subtree. -/
 theorem runs_path (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) :
     Runs (path sk e) fun _ n ↦ n = 242_687 := by
-  unfold path
+  unfold path Gen.path Gen.pathWith
   dsimp only
   refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 236) _ fun j _ ↦
     runs_wotsPk _ hsk.P hsk.S).bind fun leaves m hl ↦
@@ -115,7 +99,7 @@ exactly that many when it signs, and at most `ATTEMPTS` attempts. -/
 theorem runs_signTries (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) (m : Bytes) :
     Runs (signTries sk e m) fun r n ↦ r.2 ≤ ATTEMPTS ∧ n ≤ signFixed + r.2 ∧
       (r.1.isSome → n = signFixed + r.2) := by
-  unfold signTries
+  unfold signTries Gen.signTries Gen.signTriesWith
   split
   · exact Runs.pure _ ⟨Nat.zero_le _, Nat.zero_le _, fun h ↦ by cases h⟩
   · next hv =>
@@ -124,7 +108,7 @@ theorem runs_signTries (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) (m : Byt
       exact hv (Or.inl h)
     refine ((runs_keccak256 _).mono (Q := fun _ n ↦ n = 1) fun _ _ h ↦ by
         rw [h.2]
-        simp only [List.length_append, hsk.prf, hsk.P, FRAME_length, hm, be_length]
+        simp only [Gen.prfInput, List.length_append, hsk.prf, hsk.P, FRAME_length, hm, be_length]
         rfl).bind fun o n hn ↦
       (runs_randomizerTries e _ hsk.P hsk.root hm ATTEMPTS 0).bind fun r k hr ↦ ?_
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
@@ -134,6 +118,7 @@ theorem runs_signTries (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) (m : Byt
       clear hr
       omega
     · obtain ⟨hsum, hlen⟩ := hr.2.2 R x rfl
+      simp only [Gen.signatureBytes, bind_assoc, pure_bind] at ⊢
       dsimp only at hr ⊢
       refine (runs_wotsSecrets e hsk.P hsk.S).bind fun starts s hs ↦
         (Runs.mapM (Q := fun _ _ ↦ True) (fun p ↦ x.getD p.2 0) _ fun p hp ↦

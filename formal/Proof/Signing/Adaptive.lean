@@ -144,6 +144,7 @@ theorem allQ_signTries (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.le
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
     · exact allQueriesSatisfy_pure _ _
     · refine hoff ?_
+      simp only [signatureBytes, bind_assoc, pure_bind]
       have hs := allQ_wotsSecrets hP sk.S e
       refine allQ_bind_support hs.1 fun starts hst ↦ ?_
       have hvals := allQ_mapM (f := fun (p : Bytes × ℕ) ↦ chain khH sk.P e p.2 p.1 0 (x.getD p.2 0))
@@ -451,6 +452,14 @@ theorem tsum_mul_const_add {β : Type} (oa : ProbComp β) (a : ℝ≥0∞) (f : 
     ∑' w, Pr{let y ← oa}[y = w] * (a + f w) = a + ∑' w, Pr{let y ← oa}[y = w] * f w := by
   simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, tsum_prEvent_eq_one, one_mul]
 
+/-- The adversary and the final check, with an existing transcript and cache. -/
+noncomputable def runRomPhase (X : Nat) (pk : Bytes × SecretKey)
+    (oa : OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line)
+    (log : SignLog) (c : Cache) : ProbComp Bool :=
+  (simulateQ (RoSpec HashOutput XofOutput).romImpl
+    (romPhase X pk.2 oa >>= fun z ↦ romTail X pk (z.1, log ++ z.2))).run' c
+
+attribute [local irreducible] Gen.signTries Gen.keygen in
 /-- **The adversary's line, by induction on the adversary**: from a cache and a transcript, an
 adversary of at most `q` hash queries picks a slow line at an unused leaf index with probability at
 most `q · rho ^ X + rho ^ X` plus the potential. -/
@@ -458,11 +467,11 @@ theorem prEvent_romPhase_le {X : ℕ} (hX : X ≤ ATTEMPTS) (pk : Bytes × Secre
     (hsh : Shaped pk.2)
     (oa : OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line) :
     ∀ (q : ℕ) (c : Cache) (log : SignLog), QueryCostAtMost oa advHashCalls q →
-      Pr{let b ← (simulateQ (RoSpec HashOutput XofOutput).romImpl
-          (romPhase X pk.2 oa >>= fun z ↦ romTail X pk (z.1, log ++ z.2))).run' c}[b = true] ≤
+      Pr{let b ← runRomPhase X pk oa log c}[b = true] ≤
         q * rho ^ X + rho ^ X + slowPotential X pk.2 (log.map fun e ↦ e.1.1) c := by
   classical
   obtain ⟨-, hP, hprf, hroot⟩ := id hsh
+  unfold runRomPhase
   induction oa using OracleComp.inductionOn with
   | pure f =>
     intro q c log _
@@ -506,7 +515,11 @@ theorem prEvent_romPhase_le {X : ℕ} (hX : X ≤ ATTEMPTS) (pk : Bytes × Secre
           List.cons_append, List.nil_append] at this
         exact this
       · rw [tsum_mul_const_add]
-        exact add_le_add le_rfl (tsum_slowPotential_sign_le X hP hprf hroot _ r c)
+        dsimp only [S, Ψ]
+        have hpot := tsum_slowPotential_sign_le X (sk := pk.2) hP hprf hroot
+          (log.map fun entry ↦ entry.1.1) r c
+        refine add_le_add le_rfl ?_
+        exact hpot
 
 /-- The random-oracle game, its steps named. -/
 theorem romGame_eq {R₁ R₂ K Seed PK SK Req Resp F : Type} (cut : K → R₂ → R₂)
@@ -526,44 +539,62 @@ theorem run_hashW_cut {α : Type} (Y : OracleComp Hashes α) (c : Cache) :
 
 theorem adaptiveScheme_keygen (X : ℕ) (seed : Vector UInt8 32) :
     (adaptiveScheme X).keygen seed =
-      (fun keys ↦ (keys, keys.2)) <$> keygen khH shH seed.toList := by
-  simp only [adaptiveScheme]
+      (fun keys ↦ (keys, keys.2)) <$> keygen khH shH seed.toList := rfl
 
 set_option exponentiation.threshold 20000 in
 /-- From key generation on: after it the potential is zero, so the adversary's line is slow at an
 unused leaf index with probability at most `(q + 1) · rho ^ X`. -/
-theorem prEvent_keygen_le {X : ℕ} (hX : X ≤ ATTEMPTS) (q : ℕ)
+private theorem prEvent_keygenWith_le {X : ℕ} (hX : X ≤ ATTEMPTS) (q n h c : ℕ)
     (main : Bytes × SecretKey →
       OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line)
     (hq : ∀ pk, QueryCostAtMost (main pk) advHashCalls q) (S : Bytes) (hS : S.length = 32)
     (c₀ : Cache) (hc₀ : KeysIn c₀) :
-    Pr{let b ← (roRun ((fun keys : Bytes × SecretKey ↦ (keys, keys.2)) <$> keygen khH shH S) c₀ >>=
-      fun a ↦ (fun x ↦ x.1) <$> (simulateQ (RoSpec HashOutput XofOutput).romImpl do
-        let z ← (simulateQ (QueryImpl.ofLift (World HashOutput XofOutput)
-            (WriterT SignLog (OracleComp (World HashOutput XofOutput))) +
-          signingOracle xofReadingOf.cut (adaptiveScheme X) a.1.2) (main a.1.1)).run
-        let v ← simulateQ (hashW xofReadingOf.cut) ((adaptiveScheme X).verify a.1.1 z.1)
-        pure ((adaptiveScheme X).win z.2 z.1 && v)).run a.2)}[b = true] ≤
+    Pr{let b ← (roRun (keygenWith khH shH n h c S) c₀ >>=
+      fun a ↦ runRomPhase X a.1 (main a.1) [] a.2)}[b = true] ≤
       ((q : ℝ≥0∞) + 1) * rho ^ X := by
-  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun a ha ↦ ?_
-  rw [roRun_map, support_map] at ha
-  obtain ⟨o, ho, rfl⟩ := ha
-  have hkg : NoSearch (keygen khH shH S) ∧ ∀ keys ∈ support (keygen khH shH S),
-      keys.2.P.length = N ∧ keys.2.prf.length = 32 ∧
-        (keys.2.root.length = 0 ∨ keys.2.root.length = N) :=
-    allQ_keygenWith (2 ^ H) H CACHED S
-  have hsh : Shaped o.1.2 := shaped_of_mem_support_keygenWith (n := 2 ^ H) (h := H) (c := CACHED) hS
-    (mem_support_of_roRun ho)
+  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun o ho ↦ ?_
+  have hkg := (allQ_keygenWith n h c S).1
+  have hmem : o.1 ∈ support (keygenWith khH shH n h c S) :=
+    mem_support_of_roRun ho
+  have hsh : Shaped o.1.2 :=
+    shaped_of_mem_support_keygenWith (n := n) (h := h) (c := c) hS hmem
   obtain ⟨-, hP, -, hroot⟩ := id hsh
-  have hk : KeysIn o.2 := keysIn_roRun hkg.1 _ hc₀ o ho
+  have hk : KeysIn o.2 := keysIn_roRun hkg _ hc₀ o ho
   have h0 : slowPotential X o.1.2 (([] : SignLog).map fun e ↦ e.1.1) o.2 = 0 := by
     refine tsum_eq_zero_iff.mpr fun L ↦ ite_eq_right fun h ↦ ?_
     obtain ⟨r, -, hne⟩ := h.1
     exact hk _ hne (isSearchInput_linePoint hP hroot L r)
   have h := prEvent_romPhase_le hX o.1 hsh (main o.1) q o.2 [] (hq o.1)
-  simp only [h0, add_zero, List.nil_append] at h
-  rw [← StateT.run'_eq]
-  exact h.trans (le_of_eq (by ring))
+  simp only [h0, add_zero] at h
+  have hsum : (q : ℝ≥0∞) * rho ^ X + rho ^ X = ((q : ℝ≥0∞) + 1) * rho ^ X := by
+    rw [add_mul, one_mul]
+  rw [← hsum]
+  exact h
+
+theorem prEvent_keygen_le {X : ℕ} (hX : X ≤ ATTEMPTS) (q : ℕ)
+    (main : Bytes × SecretKey →
+      OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line)
+    (hq : ∀ pk, QueryCostAtMost (main pk) advHashCalls q) (S : Bytes) (hS : S.length = 32)
+    (c₀ : Cache) (hc₀ : KeysIn c₀) :
+    Pr{let b ← (roRun (keygen khH shH S) c₀ >>=
+      fun a ↦ runRomPhase X a.1 (main a.1) [] a.2)}[b = true] ≤
+      ((q : ℝ≥0∞) + 1) * rho ^ X :=
+  prEvent_keygenWith_le hX q (2 ^ H) H CACHED main hq S hS c₀ hc₀
+
+private theorem adaptiveRomGame_eq (X : Nat)
+    (main : Bytes × SecretKey →
+      OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line) :
+    romGame xofReadingOf.cut (adaptiveScheme X) main =
+      liftM (adaptiveScheme X).sample >>= fun seed ↦
+        simulateQ (hashW xofReadingOf.cut) ((adaptiveScheme X).keygen seed) >>= fun keys ↦
+          romPhase X keys.2 (main keys.1) >>= fun z ↦ romTail X keys.1 (z.1, z.2) :=
+  rfl
+
+private theorem runRomPhase_nil (X : Nat) (pk : Bytes × SecretKey)
+    (oa : OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line) (c : Cache) :
+    (simulateQ (RoSpec HashOutput XofOutput).romImpl
+      (romPhase X pk.2 oa >>= fun z ↦ romTail X pk (z.1, z.2))).run' c =
+      runRomPhase X pk oa [] c := rfl
 
 set_option exponentiation.threshold 20000 in
 /-- **The adversary's line with the random oracles**: an adversary that itself makes at most `q`
@@ -572,10 +603,13 @@ hash queries picks a line at a leaf index it never requested whose signer fails 
 theorem romBoundAdv_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) (n : ℕ) :
     RomBoundAdv xofReadingOf.cut (adaptiveScheme X) (fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X) n := by
   intro q main hq _
-  rw [prob_romExperiment, romGame_eq, simulateQ_bind, StateT.run'_eq, StateT.run_bind,
+  rw [prob_romExperiment, adaptiveRomGame_eq, simulateQ_bind, StateT.run'_eq, StateT.run_bind,
     simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
   refine prEvent_bind_le_of_forall_le _ _ _ fun seed ↦ ?_
   rw [simulateQ_bind, StateT.run_bind, run_hashW_cut, adaptiveScheme_keygen, map_bind]
+  rw [roRun_map, bind_map_left]
+  dsimp only [Function.comp_apply]
+  simp only [← StateT.run'_eq, runRomPhase_nil]
   exact prEvent_keygen_le hX q main hq _ (by simp) _ fun x hx ↦ by simp at hx
 
 end leanXMSS.Spec.Gen

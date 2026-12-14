@@ -35,12 +35,35 @@ def squeezeWith : (more : Nat) → KeccakState → m (List (Vector UInt8 136))
     let rest ← squeezeWith more next
     pure (rateBytes state :: rest)
 
+/-- Take the requested prefix, retaining the zero-default semantics for short input. -/
+def readPrefix (n : Nat) (bytes : List UInt8) : Vector UInt8 n :=
+  ⟨((bytes.take n).rightpad n 0).toArray, by
+    simp only [List.size_toArray, List.rightpad, List.length_append, List.length_replicate]
+    have h := List.length_take_le n bytes
+    omega⟩
+
+theorem readPrefix_eq (n : Nat) (bytes : List UInt8) :
+    readPrefix n bytes = Vector.ofFn (fun j : Fin n => bytes.getD j.val 0) := by
+  apply Vector.ext
+  intro i hi
+  simp only [readPrefix, Vector.getElem_mk, List.getElem_toArray, List.rightpad,
+    Vector.getElem_ofFn, List.getD_eq_getElem?_getD]
+  by_cases h : i < bytes.length
+  · have ht : i < (bytes.take n).length := by rw [List.length_take]; omega
+    rw [List.getElem_append_left ht, List.getElem_take, List.getElem?_eq_getElem h]
+    rfl
+  · have ht : (bytes.take n).length ≤ i := by
+      rw [List.length_take]
+      exact Nat.le_trans (Nat.min_le_right ..) (Nat.le_of_not_gt h)
+    rw [List.getElem_append_right ht, List.getElem_replicate, List.getElem?_eq_none (Nat.le_of_not_gt h)]
+    rfl
+
 /-- SHAKE256 over a permutation `π`, read to `outputBytes` bytes: absorb the padded message, squeeze
 `⌊(outputBytes - 1) / 136⌋ + 1` blocks and keep their first `outputBytes` bytes. -/
 def shake256With (data : List UInt8) (outputBytes : Nat) : m (Vector UInt8 outputBytes) := do
   let state ← absorbWith π shakePadFirst (data.length / rate) (Vector.replicate 25 0) data
   let blocks ← squeezeWith π ((outputBytes - 1) / rate) state
-  pure (Vector.ofFn fun j : Fin outputBytes ↦ (blocks.flatMap Vector.toList).getD j.val 0)
+  pure (readPrefix outputBytes (blocks.flatMap Vector.toList))
 
 end With
 

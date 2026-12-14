@@ -109,21 +109,21 @@ private theorem liftingHashes :
   · funext d r
     exact lifts_shake256 σ d r.bytes
 
-theorem keygen (S : Bytes) :
-    simulateQ (forwardOnly σ) (Spec.keygen S) = .ok (Ref.keygen σ S) := by
-  rw [Gen.keygen_eq]
+theorem keygenWith (count height cached : Nat) (S : Bytes) :
+    simulateQ (forwardOnly σ) (Gen.keygenWith keccak256 Gen.shake count height cached S) =
+      .ok (Ref.keygenWith σ count height cached S) := by
   change (Gen.simulateMap (forwardOnly σ)).app _ = (Gen.pureMap (Except String)).app _
-  rw [Gen.MonadMap.keygen, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.keygen]
+  rw [Gen.MonadMap.keygenWith, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.keygenWith]
+
+theorem keygen (S : Bytes) :
+    simulateQ (forwardOnly σ) (Spec.keygen S) = .ok (Ref.keygen σ S) :=
+  keygenWith σ (2 ^ H) H CACHED S
 
 theorem sign (sk : SecretKey) (e : Nat) (m : Bytes) :
     simulateQ (forwardOnly σ) (Spec.sign sk e m) = .ok (Ref.sign σ sk e m) := by
-  rw [Gen.sign_eq, simulateQ_map]
-  have h : simulateQ (forwardOnly σ) (Gen.signTries keccak256 Gen.shake sk e m) =
-      .ok (Id.run (Gen.signTries (Ref.keccak σ) (fun d r ↦ Ref.shake σ d r.bytes) sk e m)) := by
-    change (Gen.simulateMap (forwardOnly σ)).app _ = (Gen.pureMap (Except String)).app _
-    rw [Gen.MonadMap.signTries, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.signTries]
-  rw [h]
-  rfl
+  change (Gen.simulateMap (forwardOnly σ)).app
+    (Gen.sign keccak256 Gen.shake sk e m) = (Gen.pureMap (Except String)).app _
+  rw [Gen.MonadMap.sign, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.sign]
 
 theorem verify (pk : Bytes) (e : Nat) (m sig : Bytes) :
     simulateQ (forwardOnly σ) (Spec.verify pk e m sig) = .ok (Ref.verify σ pk e m sig) := by

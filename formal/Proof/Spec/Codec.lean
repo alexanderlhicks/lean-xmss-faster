@@ -134,7 +134,7 @@ theorem runFixed_th_enc (σ : Equiv.Perm KeccakState) (P : PublicParameter) (fie
     (payload : HashInput) :
     runFixed σ (th (encDigest P) (addressBytes fields) payload) =
       encDigest (Generic.th (m := Id) (idπ σ) P fields payload) := by
-  simp only [th, runFixed_map, Generic.th, thInput, hasherInput, id_bind, id_pure, encDigest_eq]
+  simp only [th, Gen.th, runFixed_map, Generic.th, thInput, hasherInput, id_bind, id_pure, encDigest_eq]
   rw [← le_keccakHash]
   exact (encDigest_truncateHash _).symm.trans (encDigest_eq _)
 
@@ -156,7 +156,7 @@ theorem xofReading_toNat {l : Bytes} (h : l.length ≤ xofBytes) : (xofReading l
 /-- Bytes `18 i .. 18 i + 17` of a SHAKE256 output, read, are chunk `i`. -/
 theorem encDigest_secretOf {c : ℕ} {l : Bytes} (hl : l.length = c * N) (hc : c * N ≤ xofBytes)
     {i : ℕ} (hi : i < c) : encDigest (secretOf i (xofReading l)) = (chunks l N).getD i [] := by
-  rw [chunks, toChunks_mul N (by decide) c l hl, getD_eq_getElem' (by simpa using hi)]
+  rw [chunks_eq_toChunks, toChunks_mul N (by decide) c l hl, getD_eq_getElem' (by simpa using hi)]
   simp only [List.getElem_map, List.getElem_range]
   have hlen : ((l.drop (i * N)).take N).length = N := by
     rw [List.length_take, List.length_drop, hl]

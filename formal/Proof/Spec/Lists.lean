@@ -68,6 +68,22 @@ theorem toChunks_eq_cons {α : Type} (n : ℕ) (hn : 0 < n) (l : List α) (hl : 
     · simp
     · exact Nat.succ_ne_zero k
 
+theorem chunks_eq_toChunks {α : Type} (xs : List α) (n : Nat) :
+    chunks xs n = xs.toChunks n := by
+  match xs, n with
+  | [], n => simp [chunks, List.toChunks]
+  | x :: tail, 0 => simp [chunks, List.toChunks]
+  | x :: tail, n + 1 =>
+    have h := leanXMSS.Spec.toChunks_eq_cons (n + 1) (Nat.succ_pos n) (x :: tail) (by simp)
+    rw [h, chunks]
+    simp only [List.take_succ_cons, List.drop_succ_cons]
+    rw [chunks_eq_toChunks (tail.drop n) (n + 1)]
+termination_by xs.length
+decreasing_by
+  simp only [List.length_drop, List.length_cons]
+  exact Nat.lt_succ_of_le (Nat.sub_le _ _)
+
+
 /-- Lists of `n` elements, concatenated, in chunks of `n`. -/
 theorem toChunks_flatMap {α β : Type} (n : ℕ) (hn : 0 < n) (f : β → List α)
     (hf : ∀ b, (f b).length = n) : ∀ L : List β, (L.flatMap f).toChunks n = L.map f

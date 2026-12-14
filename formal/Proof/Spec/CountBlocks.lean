@@ -86,7 +86,7 @@ digits, each below `W`. -/
 theorem runs_digits {P root m R : Bytes} (e : ℕ) (hP : P.length = N) (hroot : root.length ≤ N)
     (hm : m.length = MSG_LEN) (hR : R.length = N) :
     Runs (digits P root e m R) fun x n ↦ x.length = V ∧ (∀ a ∈ x, a < W) ∧ n = 1 := by
-  unfold digits
+  unfold digits Gen.digits Gen.digestInput Gen.digitsOf
   refine (runs_keccak256 _).bind fun d n hn ↦ Runs.pure _ ⟨by simp, ?_, ?_⟩
   · intro a ha
     simp only [List.mem_map] at ha
@@ -187,7 +187,7 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
           n = merkleCalls leaves.length height
   | 0, leaves, h => Runs.pure _ ⟨by simpa using h, by simp, rfl⟩
   | height + 1, leaves, h => by
-    rw [merkle]
+    rw [merkle, Gen.merkle]
     refine (runs_merkle first hP height leaves h).bind fun levels n hl ↦ ?_
     have hlow : ∀ k, (levels.getLastD [] |>.getD k []).length ≤ N := fun k ↦ by
       rcases getD_mem_or (levels.getLastD []) k [] with hk | hk

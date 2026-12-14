@@ -82,7 +82,7 @@ theorem runFixed_path (sk : Generic.SecretKey) (key : LeafIndex) :
     show key.val / 1024 * 1024 + 1024 ≤ 2 ^ 32
     have : key.val < 2 ^ 32 := hkey
     omega
-  simp only [path, runFixed_bind, runFixed_pure, runFixed_mapM]
+  simp only [path, Gen.path, Gen.pathWith, runFixed_bind, runFixed_pure, runFixed_mapM]
   rw [show (encSecretKey σ sk).P = encDigest P from rfl,
     show (encSecretKey σ sk).S = le 32 s.toNat from rfl,
     runFixed_leaves σ P s _ _ hfirst,
@@ -155,10 +155,9 @@ theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Mess
     have : key.val < 2 ^ H := key.isLt
     simp only [encMessage, le_length, MSG_LEN]
     omega
-  rw [sign, ite_eq_right hcond]
+  rw [sign, Gen.sign, Gen.prfInput, ite_eq_right hcond]
   simp only [runFixed_bind]
   rw [show (encSecretKey σ sk).P = encDigest sk.parameter from rfl,
-    show (encSecretKey σ sk).S = le 32 sk.seed.toNat from rfl,
     show (encSecretKey σ sk).prf = le 32 sk.prfKey.toNat from rfl,
     show (encSecretKey σ sk).root = encDigest sk.root from rfl, runFixed_randomizerBase,
     show ATTEMPTS = randomizerAttemptLimit from rfl, runFixed_randomizer]
@@ -167,8 +166,12 @@ theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Mess
   rcases firstCodeword σ sk.parameter sk.root key msg _ randomizerAttemptLimit 0 with _ | ⟨r, d⟩
   · simp only [Option.map_none, runFixed_pure]
     rfl
-  · simp only [Option.map_some, runFixed_bind, runFixed_pure]
-    rw [runFixed_wotsSecrets, runFixed_values, runFixed_path]
+  · simp only [Option.map_some, Gen.signatureBytes, runFixed_map, runFixed_bind, runFixed_pure]
+    rw [show (encSecretKey σ sk).P = encDigest sk.parameter from rfl,
+      show (encSecretKey σ sk).S = le 32 sk.seed.toNat from rfl]
+    rw [runFixed_wotsSecrets, runFixed_values]
+    change some (_ ++ _ ++ (runFixed σ (path (encSecretKey σ sk) key.val)).flatten) = _
+    rw [runFixed_path]
     simp only [id_pure, Option.map_some, encSignature, List.flatMap_def]
 
 end leanXMSS.Spec

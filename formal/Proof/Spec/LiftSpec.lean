@@ -35,12 +35,15 @@ theorem fixed_secrets (P S : Bytes) (count : ℕ) (address : Bytes) :
     Fixed σ impl (secrets P S count address) :=
   .map _ (fixed_shake256 h _ _)
 
+theorem fixed_wotsSecrets (P S : Bytes) (e : Nat) : Fixed σ impl (wotsSecrets P S e) :=
+  .map _ (fixed_shake256 h _ _)
+
 theorem fixed_chain (P : Bytes) (e i : ℕ) (value : Bytes) (start stop : ℕ) :
     Fixed σ impl (chain P e i value start stop) :=
   .foldlM _ fun _ _ _ ↦ fixed_th h _ _ _
 
 theorem fixed_wotsPk (P S : Bytes) (e : ℕ) : Fixed σ impl (wotsPk P S e) :=
-  .bind (fixed_secrets h _ _ _ _) fun _ ↦ .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _)
+  .bind (fixed_wotsSecrets h P S e) fun _ ↦ .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _)
     fun _ ↦ fixed_th h _ _ _
 
 theorem fixed_merkle (P : Bytes) (first : ℕ) :
@@ -76,8 +79,9 @@ theorem fixed_sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Fixed σ impl (sign 
     .bind (fixed_randomizer h _ _ _ _ _ _ _) fun r ↦ ?_
   rcases r with _ | ⟨R, x⟩
   · exact .pure _
-  · exact .bind (fixed_secrets h _ _ _ _) fun _ ↦ .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _)
-      fun _ ↦ .bind (fixed_path h _ _) fun _ ↦ .pure _
+  · exact .map _ (.bind (fixed_wotsSecrets h sk.P sk.S e) fun _ ↦
+      .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _) fun _ ↦
+        .bind (fixed_path h _ _) fun _ ↦ .pure _)
 
 theorem fixed_wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) :
     Fixed σ impl (wotsPkFromSig P root e m R values) :=

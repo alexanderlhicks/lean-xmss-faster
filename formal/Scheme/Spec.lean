@@ -36,10 +36,10 @@ def keccak256 (data : Bytes) : Perm Bytes :=
 def shake256 (data : Bytes) (length : ℕ) : Perm Bytes :=
   Vector.toList <$> Keccak.shake256With queryPermutation data length
 
-def chunks (x : Bytes) (size : ℕ) : List Bytes := x.toChunks size
+abbrev th := Gen.th keccak256
 
-def th (P address x : Bytes) : Perm Bytes :=
-  (·.take N) <$> keccak256 (P ++ address ++ x)
+/-- SHAKE256 over `π` with the read length selected by the reference. -/
+def oracleShake (data : Bytes) (read : HashSig.XofRead) : Perm Bytes := shake256 data read.bytes
 
 /-- `count` secrets from one SHAKE256 call, `N` bytes each, in order. -/
 def secrets (P S : Bytes) (count : ℕ) (address : Bytes) : Perm (List Bytes) :=
@@ -48,104 +48,47 @@ def secrets (P S : Bytes) (count : ℕ) (address : Bytes) : Perm (List Bytes) :=
 /-- The levels of a tree of height `height` above `leaves`, the leaves from index `first` on, a
 multiple of `2^height`: level `z` holds the nodes from `first / 2^z` on; `node z j x` hashes the two
 children `x` of node `j` at height `z`. -/
-def merkle (node : ℕ → ℕ → Bytes → Perm Bytes) (first : ℕ) :
-    (height : ℕ) → List Bytes → Perm (List (List Bytes))
-  | 0, leaves => pure [leaves]
-  | height + 1, leaves => do
-      let levels ← merkle node first height leaves
-      let low := levels.getLastD []
-      let high ← (List.range (low.length / 2)).mapM fun j ↦
-        node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) [])
-      pure (levels ++ [high])
+abbrev merkle := Gen.merkle (M := Perm)
 
 /-- The root from the leaf at index `e` and its siblings. -/
-def climb (node : ℕ → ℕ → Bytes → Perm Bytes) (value : Bytes) (e : ℕ) (path : List Bytes) :
-    Perm Bytes :=
-  path.zipIdx.foldlM (fun value (sibling, z) ↦
-    node (z + 1) (e / 2 ^ (z + 1))
-      (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value)) value
+abbrev climb := Gen.climb (M := Perm)
 
 /-! ### WOTS+C: the one-time key at leaf index `e` -/
 
-def chain (P : Bytes) (e i : ℕ) (value : Bytes) (start stop : ℕ) : Perm Bytes :=
-  (List.range' start (stop - start)).foldlM (fun value j ↦ th P (adrs CHAIN e i j) value) value
+abbrev chain := Gen.chain keccak256
 
 /-- The `V` digits of the digest of `m` at leaf index `e` under the randomizer `R`, two bits each,
 most significant first in each byte. -/
-def digits (P root : Bytes) (e : ℕ) (m R : Bytes) : Perm (List ℕ) := do
-  let d ← keccak256 (R ++ P ++ root ++ FRAME ++ m ++ be 4 e)
-  pure ((List.range V).map fun i ↦ (d.getD (i / 4) 0).toNat / 4 ^ (3 - i % 4) % 4)
+abbrev digits := Gen.digits keccak256
 
-def wotsSecrets (P S : Bytes) (e : ℕ) : Perm (List Bytes) :=
-  secrets P S V (adrs WOTS_PRF e)
+abbrev wotsSecrets := Gen.wotsSecrets oracleShake
 
-def wotsPk (P S : Bytes) (e : ℕ) : Perm Bytes := do
-  let starts ← wotsSecrets P S e
-  let ends ← starts.zipIdx.mapM fun (x, i) ↦ chain P e i x 0 (W - 1)
-  th P (adrs WOTS_PK e) ends.flatten
+abbrev wotsPk := Gen.wotsPk keccak256 oracleShake
 
-def wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) : Perm (Option Bytes) := do
-  let x ← digits P root e m R
-  if x.sum ≠ T then pure none else do
-    let ends ← (chunks values N).zipIdx.mapM fun (value, i) ↦ chain P e i value (x.getD i 0) (W - 1)
-    some <$> th P (adrs WOTS_PK e) ends.flatten
+abbrev wotsPkFromSig := Gen.wotsPkFromSig keccak256
 
-def treeNode (P : Bytes) : ℕ → ℕ → Bytes → Perm Bytes :=
-  fun z j x ↦ th P (adrs TREE 0 z j) x
+abbrev treeNode := Gen.treeNode keccak256
 
 /-! ### Key generation, signing, verification -/
 
 /-- The key of the seed `S`: `P` and the randomizer's secret from one SHAKE256 call, whose input
 binds the key's first and last leaf index, `0` and `2^H - 1`; the public key is `root ‖ P`. Every
 one of the `2^H` one-time keys is hashed. -/
-def keygen (S : Bytes) : Perm (Bytes × SecretKey) := do
-  let o ← shake256 (TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S) (N + 32)
-  let P := o.take N
-  let prf := o.drop N
-  let leaves ← (List.range (2 ^ H)).mapM fun e ↦ wotsPk P S e
-  let levels ← merkle (treeNode P) 0 H leaves
-  let root := (levels.getD H []).getD 0 []
-  pure (root ++ P, ⟨S, P, prf, root, levels.drop CACHED⟩)
+def keygen := Gen.keygen keccak256 oracleShake
 
 /-- The least randomizer `R0 + c`, big-endian modulo `2^(8 N)`, `c` from `c` on, whose digits sum to
 `T`, with the digits, in `attempts` tries. -/
-def randomizer (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
-    (attempts c : ℕ) → Perm (Option (Bytes × List ℕ))
-  | 0, _ => pure none
-  | attempts + 1, c => do
-      let R := be N ((R0 + c) % 2 ^ (8 * N))
-      let x ← digits P root e m R
-      if x.sum = T then pure (some (R, x)) else randomizer P root e m R0 attempts (c + 1)
+abbrev randomizer := Gen.randomizer keccak256
 
 /-- The path of leaf `e`: the levels below `CACHED` rebuilt from the `2^CACHED` one-time keys under
 the node of level `CACHED` above `e`, the levels from `CACHED` up read from the key. -/
-def path (sk : SecretKey) (e : ℕ) : Perm (List Bytes) := do
-  let first := e / 2 ^ CACHED * 2 ^ CACHED
-  let leaves ← (List.range (2 ^ CACHED)).mapM fun j ↦ wotsPk sk.P sk.S (first + j)
-  let lower ← merkle (treeNode sk.P) first CACHED leaves
-  pure ((List.range H).map fun z ↦
-    if z < CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
-    else (sk.upper.getD (z - CACHED) []).getD ((e / 2 ^ z).xor 1) [])
+abbrev path := Gen.path keccak256 oracleShake
 
 /-- The signature of `m` at leaf index `e`: the least randomizer from `R0` on whose digits sum to
 `T`, the chains opened at its digits, the path. -/
-def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
-  if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then pure none else do
-    let o ← keccak256 (sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e)
-    let some (R, x) ← randomizer sk.P sk.root e m (toNat (o.take N)) ATTEMPTS 0 | pure none
-    let starts ← wotsSecrets sk.P sk.S e
-    let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
-    let path ← path sk e
-    pure (some (R ++ values.flatten ++ path.flatten))
+abbrev sign := Gen.sign keccak256 oracleShake
 
-def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : Perm Bool := do
-  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
-    let root := pk.take N
-    let P := pk.drop N
-    let some leaf ← wotsPkFromSig P root e m (sig.take N) ((sig.drop N).take (V * N))
-      | pure false
-    let top ← climb (treeNode P) leaf e (chunks (sig.drop (N + V * N)) N)
-    pure (top == root)
+abbrev verify := Gen.verify keccak256
 
 /-! ### The scheme in the model -/
 

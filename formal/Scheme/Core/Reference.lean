@@ -83,11 +83,11 @@ def adrs (typ : Nat) (keypair word2 word3 : Nat := 0) : Bytes :=
 
 /-- Split into consecutive chunks, keeping a final partial chunk. A zero width leaves a nonempty
 list whole. -/
-def referenceChunks {α : Type} (xs : List α) (size : Nat) : List (List α) :=
+def chunks {α : Type} (xs : List α) (size : Nat) : List (List α) :=
   match xs, size with
   | [], _ => []
   | x :: rest, 0 => [x :: rest]
-  | x :: rest, n + 1 => (x :: rest.take n) :: referenceChunks (rest.drop n) (n + 1)
+  | x :: rest, n + 1 => (x :: rest.take n) :: chunks (rest.drop n) (n + 1)
 termination_by xs.length
 decreasing_by
   simp only [List.length_drop, List.length_cons]
@@ -133,7 +133,7 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : M (List Nat) := do
   pure (digitsOf d)
 
 def wotsSecrets (P S : Bytes) (e : Nat) : M (List Bytes) :=
-  (referenceChunks · N) <$> sh (P ++ adrs WOTS_PRF e ++ S) .chains
+  (chunks · N) <$> sh (P ++ adrs WOTS_PRF e ++ S) .chains
 
 def wotsPk (P S : Bytes) (e : Nat) : M Bytes := do
   let starts ← wotsSecrets sh P S e
@@ -143,7 +143,7 @@ def wotsPk (P S : Bytes) (e : Nat) : M Bytes := do
 def wotsPkFromSig (P root : Bytes) (e : Nat) (m R values : Bytes) : M (Option Bytes) := do
   let x ← digits kh P root e m R
   if x.sum ≠ T then pure none else do
-    let ends ← (referenceChunks values N).zipIdx.mapM fun (value, i) ↦ chain kh P e i value (x.getD i 0) (W - 1)
+    let ends ← (chunks values N).zipIdx.mapM fun (value, i) ↦ chain kh P e i value (x.getD i 0) (W - 1)
     some <$> th kh P (adrs WOTS_PK e) ends.flatten
 
 def treeNode (P : Bytes) : Nat → Nat → Bytes → M Bytes :=
@@ -182,6 +182,16 @@ def keygenWith (n h c : Nat) (S : Bytes) : M (Bytes × SecretKey) := do
 
 def keygen (S : Bytes) : M (Bytes × SecretKey) := keygenWith kh sh (2 ^ H) H CACHED S
 
+/-- The least randomizer `R0 + c`, big-endian modulo `2^(8 N)`, `c` from `c` on, whose digits sum to
+`T`, with the digits, in `attempts` tries. -/
+def randomizer (P root : Bytes) (e : Nat) (m : Bytes) (R0 : Nat) :
+    (attempts c : Nat) → M (Option (Bytes × List Nat))
+  | 0, _ => pure none
+  | attempts + 1, c => do
+      let R := be N ((R0 + c) % 2 ^ (8 * N))
+      let x ← digits kh P root e m R
+      if x.sum = T then pure (some (R, x)) else randomizer P root e m R0 attempts (c + 1)
+
 def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (R0 : Nat) :
     (attempts c : Nat) → M (Option (Bytes × List Nat) × Nat)
   | 0, _ => pure (none, 0)
@@ -207,6 +217,21 @@ def path (sk : SecretKey) (e : Nat) : M (List Bytes) := pathWith kh sh CACHED H 
 def prfInput (sk : SecretKey) (e : Nat) (m : Bytes) : Bytes :=
   sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e
 
+/-- Open the chains at the selected digits and attach the authentication path. -/
+def signatureBytes (c h : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (x : List Nat) : M Bytes := do
+  let starts ← wotsSecrets sh sk.P sk.S e
+  let values ← starts.zipIdx.mapM fun (start, i) ↦ chain kh sk.P e i start 0 (x.getD i 0)
+  let path ← pathWith kh sh c h sk e
+  pure (R ++ values.flatten ++ path.flatten)
+
+/-- The signature of `m` at leaf index `e`: the least randomizer from `R0` on whose digits sum to
+`T`, the chains opened at its digits, the path. -/
+def sign (sk : SecretKey) (e : Nat) (m : Bytes) : M (Option Bytes) := do
+  if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then pure none else do
+    let o ← kh (prfInput sk e m)
+    let some (R, x) ← randomizer kh sk.P sk.root e m (toNat (o.take N)) ATTEMPTS 0 | pure none
+    some <$> signatureBytes kh sh CACHED H sk e R x
+
 /-- The signer with `A` attempts, the path of `pathWith c h`, leaf indices below `B` (the scheme's:
 `ATTEMPTS`, `CACHED`, `H`, `2^H`). -/
 def signTriesWith (A c h B : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) : M (Option Bytes × Nat) := do
@@ -216,10 +241,8 @@ def signTriesWith (A c h B : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) : M (Op
     match r with
     | (none, tries) => pure (none, tries)
     | (some (R, x), tries) => do
-      let starts ← wotsSecrets sh sk.P sk.S e
-      let values ← starts.zipIdx.mapM fun (start, i) ↦ chain kh sk.P e i start 0 (x.getD i 0)
-      let path ← pathWith kh sh c h sk e
-      pure (some (R ++ values.flatten ++ path.flatten), tries)
+      let sig ← signatureBytes kh sh c h sk e R x
+      pure (some sig, tries)
 
 def signTries (sk : SecretKey) (e : Nat) (m : Bytes) : M (Option Bytes × Nat) :=
   signTriesWith kh sh ATTEMPTS CACHED H (2 ^ H) sk e m
@@ -230,7 +253,7 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : M Bool := do
     let P := pk.drop N
     let some leaf ← wotsPkFromSig kh P root e m (sig.take N) ((sig.drop N).take (V * N))
       | pure false
-    let top ← climb (treeNode kh P) leaf e (referenceChunks (sig.drop (N + V * N)) N)
+    let top ← climb (treeNode kh P) leaf e (chunks (sig.drop (N + V * N)) N)
     pure (top == root)
 
 end Algorithms

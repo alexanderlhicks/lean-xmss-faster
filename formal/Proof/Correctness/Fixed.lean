@@ -244,8 +244,8 @@ theorem climb_run (P S : Bytes) (e : ℕ) : ∀ n,
 /-! ### Bytes -/
 
 theorem chunks_flatten {n : ℕ} (hn : 0 < n) :
-    ∀ L : List Bytes, (∀ x ∈ L, x.length = n) → referenceChunks L.flatten n = L
-  | [], _ => by simp [referenceChunks]
+    ∀ L : List Bytes, (∀ x ∈ L, x.length = n) → chunks L.flatten n = L
+  | [], _ => by simp [chunks]
   | x :: L, hL => by
     have hx := hL x List.mem_cons_self
     have hne : x ++ L.flatten ≠ [] := by
@@ -253,8 +253,8 @@ theorem chunks_flatten {n : ℕ} (hn : 0 < n) :
       have := congrArg List.length h
       simp only [List.length_append, List.length_nil] at this
       omega
-    rw [List.flatten_cons, referenceChunks_eq_toChunks, Calls.toChunks_eq_cons n hn _ hne, List.take_left' hx,
-      List.drop_left' hx, ← referenceChunks_eq_toChunks, chunks_flatten hn L fun y hy ↦ hL y (List.mem_cons_of_mem _ hy)]
+    rw [List.flatten_cons, chunks_eq_toChunks, Calls.toChunks_eq_cons n hn _ hne, List.take_left' hx,
+      List.drop_left' hx, ← chunks_eq_toChunks, chunks_flatten hn L fun y hy ↦ hL y (List.mem_cons_of_mem _ hy)]
 
 theorem flatten_length (L : List Bytes) (hL : ∀ v ∈ L, v.length = N) :
     L.flatten.length = L.length * N :=
@@ -287,7 +287,7 @@ variable (hg : ∀ d k, (g d k).run.length = k.bytes)
 include hg
 
 theorem wotsSecrets_length (P S : Bytes) (e : ℕ) : (wotsSecrets g P S e).run.length = V := by
-  simp only [wotsSecrets, Id.run_map, referenceChunks_eq_chunks]
+  simp only [wotsSecrets, Id.run_map]
   exact Calls.chunks_length V N (by decide) _ (hg _ _)
 
 theorem wotsSecrets_run (P S : Bytes) (e : ℕ) :
@@ -301,7 +301,7 @@ theorem start_length (P S : Bytes) (e : ℕ) {i : ℕ} (hi : i < V) :
   unfold start
   have hi' : i < (wotsSecrets g P S e).run.length := by rw [wotsSecrets_length g hg]; exact hi
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
-  simp only [wotsSecrets, Id.run_map, referenceChunks_eq_chunks]
+  simp only [wotsSecrets, Id.run_map]
   exact Calls.chunks_mem_length V N (by decide) _ (hg _ _) _ (List.getElem_mem _)
 
 theorem wotsPk_run (P S : Bytes) (e : ℕ) :
@@ -342,7 +342,7 @@ theorem signTriesWith_some {A c h : ℕ} (P S prf : Bytes) {e : ℕ} {m sig : By
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
     · simp at hsig
     · obtain ⟨hR, hx, hs⟩ := randomizerTries_some f P _ e m _ A 0 (by rw [hr])
-      simp only [Id.run_bind, Id.run_pure, List.idRun_mapM, Option.some.injEq] at hsig
+      simp only [signatureBytes, Id.run_bind, Id.run_pure, List.idRun_mapM, Option.some.injEq] at hsig
       rw [pathWith_run f g P S prf _ he, wotsSecrets_run g hg, zipIdx_map_range, List.map_map]
         at hsig
       exact ⟨he, hm, R, x, hR, hx, hs, hsig.symm⟩
@@ -420,7 +420,7 @@ theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H
     rw [List.append_assoc, List.drop_left' hR, List.take_left' hvlen]
   have hp' : (R ++ vals.flatten ++ pth.flatten).drop (N + V * N) = pth.flatten :=
     List.drop_left' (by rw [List.length_append, hR, hvlen])
-  have hclimb : (climb (treeNode f P) (tree f g P S 0 e) e (referenceChunks pth.flatten N)).run =
+  have hclimb : (climb (treeNode f P) (tree f g P S 0 e) e (chunks pth.flatten N)).run =
       tree f g P S H 0 := by
     rw [chunks_flatten (by decide) pth hpl, ← hpth, climb_run, Nat.div_eq_of_lt he]
   unfold verify

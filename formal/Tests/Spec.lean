@@ -443,7 +443,7 @@ def R0 : Bytes := hex "ce8844dae35a55d508b67f2f667aff315743"
 #guard (run (randomizer lowP (lowPublicKey.take N) 7 message (toNat R0) ATTEMPTS 0)).map (·.1) =
   some (lowSignature.take N)
 
--- `sign` reproduces `xmss.py`'s signature: the one evaluation that rebuilds `2^10` one-time keys.
-#guard run (sign lowSecretKey 7 message) = some lowSignature
+-- `Tests/SigningCorpus.jsonl` replays this key and signature through both native runners.
+-- This case rebuilds `2^10` one-time keys.
 
 end Tests.Spec

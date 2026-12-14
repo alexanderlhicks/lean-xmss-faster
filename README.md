@@ -1,6 +1,11 @@
-# leanXMSS
+# lean-xmss-faster
 
-A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its security.
+This downstream repository packages the readable leanXMSS reference and a proved native Lean
+implementation for replay, differential testing, and benchmarking. It starts at the audited
+leanXMSS commit `8bb05c9`. The [transition](https://github.com/alexanderlhicks/lean-xmss-faster/commit/2900b60)
+checks the generic reference against the reviewed oracle algorithms while both are present. The
+[transition fixup](https://github.com/alexanderlhicks/lean-xmss-faster/commit/3bc59ef) pins the reviewed
+domain strings, address encodings, key layout, and SHAKE read types in `StatementsCheck.lean`.
 
 > [!WARNING]
 > **Under audit.** The scheme is currently undergoing an audit and may change for security reasons. Do not use in production.
@@ -22,7 +27,8 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 
 | Task                       | Read                                                           |
 | -------------------------- | -------------------------------------------------------------- |
-| Implement the scheme       | [formal/Scheme/Spec.lean](formal/Scheme/Spec.lean) (normative) |
+| Implement the scheme       | [formal/Scheme/Core/Reference.lean](formal/Scheme/Core/Reference.lean) |
+| Run the native implementations | [formal/README.md](formal/README.md#native-runners)  |
 | Check the security claims  | [formal/README.md](formal/README.md)                           |
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |
 | Produce signatures         | [evm/xmss.py](evm/xmss.py) (Python reference signer)           |
