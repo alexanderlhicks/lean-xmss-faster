@@ -2,6 +2,7 @@ module
 
 public import Proof.Transfer.SufCma
 public import Scheme.Shake
+public import Scheme.Core.Reference
 
 /-!
 # Hash values, serialization and the generic combinators
@@ -50,22 +51,8 @@ abbrev HashInput := List UInt8
 
 /-! ## What a SHAKE256 call reads -/
 
-/-- The bytes of the longest SHAKE256 read, a one-time key's `72` chain starts: `1296`. -/
-def xofBytes : Nat := 18 * 72
-
 /-- An answer of SHAKE256 as a random oracle: `xofBytes` bytes, byte `i` its bits `8 i .. 8 i + 7`. -/
 abbrev XofOutput := BitVec (8 * xofBytes)
-
-/-- What a SHAKE256 call is read to: `P` and `SK.prf`, or the chain starts of a one-time key. -/
-inductive XofRead where
-  | keys
-  | chains
-deriving DecidableEq
-
-/-- The bytes read: `18 + 32` and `18 · 72`. -/
-def XofRead.bytes : XofRead → Nat
-  | .keys => 50
-  | .chains => xofBytes
 
 theorem XofRead.bytes_le (read : XofRead) : read.bytes ≤ xofBytes := by
   cases read <;> simp [XofRead.bytes, xofBytes]

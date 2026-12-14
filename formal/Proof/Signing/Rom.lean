@@ -281,6 +281,7 @@ theorem allQ_wotsSecrets (S : Bytes) (e : ℕ) :
   refine ⟨allQ_map _ (allQ_shH _ _), fun v hv ↦ ?_⟩
   rw [wotsSecrets, support_map] at hv
   obtain ⟨o, ho, rfl⟩ := hv
+  simp only [referenceChunks_eq_chunks]
   exact chunks_mem_length V N (by decide) o (length_of_mem_support_shH ho)
 
 theorem allQ_wotsPk (S : Bytes) (e : ℕ) :

@@ -240,6 +240,7 @@ public import Proof.Spec.Counted
 public import Proof.Spec.Decode
 public import Proof.Spec.Eager
 public import Proof.Spec.Fixed
+public import Proof.Spec.Forward
 public import Proof.Spec.LiftRpm
 public import Proof.Spec.LiftSpec
 public import Proof.Spec.Lists

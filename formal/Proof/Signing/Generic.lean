@@ -1,20 +1,16 @@
 module
 
 public import Proof.Spec.Costs
-public import Proof.Generic.HashSignatures
+public import Proof.Spec.Lists
+import all Batteries.Data.List.Basic
 
 @[expose] public section
 
 /-!
-# The scheme over any two hashes
+# Reference specialization and maps of monads
 
-The algorithms of `Scheme/Spec.lean`, written over any monad `M`, any hash `kh : Bytes → M Bytes`
-(Keccak-256) and any extendable-output hash `sh : Bytes → XofRead → M Bytes` (SHAKE256, read to the
-call's length) (`Gen`): with `M` the model's computations and the two sponges over `π` they are the
-specification's algorithms (`keygen_eq`, `signTries_eq`, `verify_eq`); with `M` the computations
-that query two hash oracles they are the oracle form of the random-oracle steps; with `M = Id` they
-are the scheme under a fixed permutation. A map of monads that keeps `pure` and `>>=` commutes with
-every algorithm (`MonadMap`, `MonadMap.keygen`, …), which relates the three.
+The specialization equalities connect the reference algorithms to the reviewed oracle spec.
+A map of monads that keeps `pure` and `>>=` commutes with the algorithms.
 -/
 
 open OracleComp OracleSpec
@@ -23,130 +19,24 @@ namespace leanXMSS.Spec.Gen
 
 open HashSig (XofRead)
 
-section Algorithms
+theorem referenceChunks_eq_toChunks {α : Type} (xs : List α) (n : Nat) :
+    referenceChunks xs n = xs.toChunks n := by
+  match xs, n with
+  | [], n => simp [referenceChunks, List.toChunks]
+  | x :: tail, 0 => simp [referenceChunks, List.toChunks]
+  | x :: tail, n + 1 =>
+    have h := leanXMSS.Spec.toChunks_eq_cons (n + 1) (Nat.succ_pos n) (x :: tail) (by simp)
+    rw [h, referenceChunks]
+    simp only [List.take_succ_cons, List.drop_succ_cons]
+    rw [referenceChunks_eq_toChunks (tail.drop n) (n + 1)]
+termination_by xs.length
+decreasing_by
+  simp only [List.length_drop, List.length_cons]
+  exact Nat.lt_succ_of_le (Nat.sub_le _ _)
 
-variable {M : Type → Type} [Monad M] (kh : Bytes → M Bytes) (sh : Bytes → XofRead → M Bytes)
-
-def th (P address x : Bytes) : M Bytes :=
-  (·.take N) <$> kh (P ++ address ++ x)
-
-def chain (P : Bytes) (e i : ℕ) (value : Bytes) (start stop : ℕ) : M Bytes :=
-  (List.range' start (stop - start)).foldlM (fun value j ↦ th kh P (adrs CHAIN e i j) value) value
-
-/-- The `V` digits of a digest, two bits each, most significant first in each byte. -/
-def digitsOf (d : Bytes) : List ℕ :=
-  (List.range V).map fun i ↦ (d.getD (i / 4) 0).toNat / 4 ^ (3 - i % 4) % 4
-
-/-- The input of the digest of `m` at leaf index `e` under the randomizer `R`. -/
-def digestInput (P root : Bytes) (e : ℕ) (m R : Bytes) : Bytes :=
-  R ++ P ++ root ++ FRAME ++ m ++ be 4 e
-
-def digits (P root : Bytes) (e : ℕ) (m R : Bytes) : M (List ℕ) := do
-  let d ← kh (digestInput P root e m R)
-  pure (digitsOf d)
-
-def wotsSecrets (P S : Bytes) (e : ℕ) : M (List Bytes) :=
-  (chunks · N) <$> sh (P ++ adrs WOTS_PRF e ++ S) .chains
-
-def wotsPk (P S : Bytes) (e : ℕ) : M Bytes := do
-  let starts ← wotsSecrets sh P S e
-  let ends ← starts.zipIdx.mapM fun (x, i) ↦ chain kh P e i x 0 (W - 1)
-  th kh P (adrs WOTS_PK e) ends.flatten
-
-def wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) : M (Option Bytes) := do
-  let x ← digits kh P root e m R
-  if x.sum ≠ T then pure none else do
-    let ends ← (chunks values N).zipIdx.mapM fun (value, i) ↦ chain kh P e i value (x.getD i 0) (W - 1)
-    some <$> th kh P (adrs WOTS_PK e) ends.flatten
-
-def treeNode (P : Bytes) : ℕ → ℕ → Bytes → M Bytes :=
-  fun z j x ↦ th kh P (adrs TREE 0 z j) x
-
-def merkle (node : ℕ → ℕ → Bytes → M Bytes) (first : ℕ) :
-    (height : ℕ) → List Bytes → M (List (List Bytes))
-  | 0, leaves => pure [leaves]
-  | height + 1, leaves => do
-      let levels ← merkle node first height leaves
-      let low := levels.getLastD []
-      let high ← (List.range (low.length / 2)).mapM fun j ↦
-        node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) [])
-      pure (levels ++ [high])
-
-def climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : ℕ) (path : List Bytes) :
-    M Bytes :=
-  path.zipIdx.foldlM (fun value (sibling, z) ↦
-    node (z + 1) (e / 2 ^ (z + 1))
-      (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value)) value
-
-/-- The input of the SHAKE256 call of the keys. -/
-def keysInput (S : Bytes) : Bytes :=
-  TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S
-
-/-- Key generation over `n` one-time keys, a tree of height `h`, the levels from `c` up kept (the
-scheme's: `2^H`, `H`, `CACHED`). -/
-def keygenWith (n h c : ℕ) (S : Bytes) : M (Bytes × SecretKey) := do
-  let o ← sh (keysInput S) .keys
-  let P := o.take N
-  let prf := o.drop N
-  let leaves ← (List.range n).mapM fun e ↦ wotsPk kh sh P S e
-  let levels ← merkle (treeNode kh P) 0 h leaves
-  let root := (levels.getD h []).getD 0 []
-  pure (root ++ P, ⟨S, P, prf, root, levels.drop c⟩)
-
-def keygen (S : Bytes) : M (Bytes × SecretKey) := keygenWith kh sh (2 ^ H) H CACHED S
-
-def randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
-    (attempts c : ℕ) → M (Option (Bytes × List ℕ) × ℕ)
-  | 0, _ => pure (none, 0)
-  | attempts + 1, c => do
-      let R := be N ((R0 + c) % 2 ^ (8 * N))
-      let x ← digits kh P root e m R
-      if x.sum = T then pure (some (R, x), 1)
-      else (fun r ↦ (r.1, r.2 + 1)) <$> randomizerTries P root e m R0 attempts (c + 1)
-
-/-- The path, the levels below `c` rebuilt, in a tree of height `h` (the scheme's: `CACHED`,
-`H`). -/
-def pathWith (c h : ℕ) (sk : SecretKey) (e : ℕ) : M (List Bytes) := do
-  let first := e / 2 ^ c * 2 ^ c
-  let leaves ← (List.range (2 ^ c)).mapM fun j ↦ wotsPk kh sh sk.P sk.S (first + j)
-  let lower ← merkle (treeNode kh sk.P) first c leaves
-  pure ((List.range h).map fun z ↦
-    if z < c then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
-    else (sk.upper.getD (z - c) []).getD ((e / 2 ^ z).xor 1) [])
-
-def path (sk : SecretKey) (e : ℕ) : M (List Bytes) := pathWith kh sh CACHED H sk e
-
-/-- The input of `R0`. -/
-def prfInput (sk : SecretKey) (e : ℕ) (m : Bytes) : Bytes :=
-  sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e
-
-/-- The signer with `A` attempts, the path of `pathWith c h`, leaf indices below `B` (the scheme's:
-`ATTEMPTS`, `CACHED`, `H`, `2^H`). -/
-def signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) := do
-  if m.length ≠ MSG_LEN ∨ B ≤ e then pure (none, 0) else do
-    let o ← kh (prfInput sk e m)
-    let r ← randomizerTries kh sk.P sk.root e m (toNat (o.take N)) A 0
-    match r with
-    | (none, tries) => pure (none, tries)
-    | (some (R, x), tries) => do
-      let starts ← wotsSecrets sh sk.P sk.S e
-      let values ← starts.zipIdx.mapM fun (start, i) ↦ chain kh sk.P e i start 0 (x.getD i 0)
-      let path ← pathWith kh sh c h sk e
-      pure (some (R ++ values.flatten ++ path.flatten), tries)
-
-def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) :=
-  signTriesWith kh sh ATTEMPTS CACHED H (2 ^ H) sk e m
-
-def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : M Bool := do
-  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
-    let root := pk.take N
-    let P := pk.drop N
-    let some leaf ← wotsPkFromSig kh P root e m (sig.take N) ((sig.drop N).take (V * N))
-      | pure false
-    let top ← climb (treeNode kh P) leaf e (chunks (sig.drop (N + V * N)) N)
-    pure (top == root)
-
-end Algorithms
+theorem referenceChunks_eq_chunks (xs : Bytes) (n : Nat) :
+    referenceChunks xs n = Spec.chunks xs n :=
+  referenceChunks_eq_toChunks xs n
 
 /-! ### The specification is the scheme over Keccak-256 and SHAKE256 -/
 
@@ -170,24 +60,46 @@ theorem randomizerTries_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
     simp only [randomizerTries_eq P root e m R0 attempts (c + 1)]
     rfl
 
+private theorem wotsSecrets_migration (P S : Bytes) (e : Nat) :
+    Spec.wotsSecrets P S e = wotsSecrets shake P S e := by
+  simp only [Spec.wotsSecrets, Spec.secrets, wotsSecrets, chunks, referenceChunks_eq_toChunks]
+  rfl
+
+private theorem wotsPk_migration (P S : Bytes) (e : Nat) :
+    Spec.wotsPk P S e = wotsPk keccak256 shake P S e := by
+  unfold Spec.wotsPk wotsPk
+  rw [wotsSecrets_migration]
+  rfl
+
+private theorem wotsPkFromSig_migration (P root : Bytes) (e : Nat) (m R values : Bytes) :
+    Spec.wotsPkFromSig P root e m R values = wotsPkFromSig keccak256 P root e m R values := by
+  simp only [Spec.wotsPkFromSig, wotsPkFromSig, chunks, referenceChunks_eq_toChunks]
+  rfl
+
 theorem keygen_eq (S : Bytes) : Spec.keygen S = keygen keccak256 shake S := by
   unfold Spec.keygen keygen keygenWith
-  simp only [merkle_eq]
+  simp only [merkle_eq, wotsPk_migration]
   rfl
 
 theorem path_eq (sk : SecretKey) (e : ℕ) : Spec.path sk e = path keccak256 shake sk e := by
   unfold Spec.path path pathWith
-  simp only [merkle_eq]
-  rfl
+  simp only [merkle_eq, wotsPk_migration]
 
 theorem signTries_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
     Spec.signTries sk e m = signTries keccak256 shake sk e m := by
   unfold Spec.signTries signTries signTriesWith
-  simp only [randomizerTries_eq, path_eq]
+  simp only [randomizerTries_eq, path_eq, wotsSecrets_migration]
   rfl
 
 theorem verify_eq (pk : Bytes) (e : ℕ) (m sig : Bytes) :
-    Spec.verify pk e m sig = verify keccak256 pk e m sig := rfl
+    Spec.verify pk e m sig = verify keccak256 pk e m sig := by
+  simp only [Spec.verify, verify, wotsPkFromSig_migration, chunks, referenceChunks_eq_toChunks]
+  rfl
+
+/-- The reviewed signer is the reference signer with the count erased. -/
+theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
+    Spec.sign sk e m = Prod.fst <$> signTries keccak256 shake sk e m := by
+  rw [← signTries_eq, Spec.signTries_fst]
 
 /-! ### Maps of monads -/
 

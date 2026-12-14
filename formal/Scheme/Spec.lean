@@ -1,6 +1,7 @@
 module
 
 public import Scheme.Shake
+public import Scheme.Core.Reference
 public import Model.SignatureScheme
 
 @[expose] public section
@@ -22,45 +23,8 @@ namespace leanXMSS.Spec
 
 open Model
 
-abbrev Bytes := List UInt8
-
 /-- A computation that calls the permutation. -/
 abbrev Perm := OracleComp RandomPermutationOracles
-
-/-! ### Parameters -/
-
-/-- The bytes of a hash value. -/
-def N : ℕ := 18
-/-- WOTS+C: `V` chains of `W` positions, digits of sum `T`. -/
-def V : ℕ := 72
-def W : ℕ := 4
-def T : ℕ := 147
-/-- The height of the tree: `2^H` one-time keys, one per leaf index. -/
-def H : ℕ := 32
-/-- The secret key keeps the levels of the tree from `CACHED` up; the signer rebuilds the levels
-below, under the signed leaf. -/
-def CACHED : ℕ := 10
-/-- The bytes of a message. -/
-def MSG_LEN : ℕ := 36
-/-- The bytes of a signature: the randomizer, the chain values and the path, 1,890. -/
-def SIG : ℕ := N + V * N + H * N
-/-- The signer's search stops after this many attempts. -/
-def ATTEMPTS : ℕ := 2 ^ 32
-
-def TAG : Bytes := "leanXMSS".toUTF8.toList
-/-- The context of a message, 26 bytes: the parameter set. -/
-def CONTEXT : Bytes := "leanXMSS:n18:h32:w4v72T147".toUTF8.toList
-/-- FIPS 205's framing of a message under a context: `0x00 ‖ len(CONTEXT) ‖ CONTEXT`. -/
-def FRAME : Bytes := [0x00, 0x1a] ++ CONTEXT
-
-/-! ### Address types: 0, 1, 2 and 5 are FIPS 205's -/
-
-def CHAIN : ℕ := 0
-def WOTS_PK : ℕ := 1
-def TREE : ℕ := 2
-def WOTS_PRF : ℕ := 5
-def SURROGATE : ℕ := 8
-def KEYS : ℕ := 9
 
 /-! ### Hashes -/
 
@@ -72,19 +36,7 @@ def keccak256 (data : Bytes) : Perm Bytes :=
 def shake256 (data : Bytes) (length : ℕ) : Perm Bytes :=
   Vector.toList <$> Keccak.shake256With queryPermutation data length
 
-/-- `x` on `width` bytes, big-endian. -/
-def be (width x : ℕ) : Bytes :=
-  (List.range width).reverse.map fun i ↦ (x / 256 ^ i).toUInt8
-
-/-- The number of a byte string, big-endian. -/
-def toNat (x : Bytes) : ℕ := x.foldl (fun n byte ↦ 256 * n + byte.toNat) 0
-
 def chunks (x : Bytes) (size : ℕ) : List Bytes := x.toChunks size
-
-/-- The 22-byte compressed address of FIPS 205 (`ADRSc`, Section 11.2) at layer 0 and tree 0: layer
-(1 byte), tree (8), type (1), then the key pair and two words (4 each), big-endian. -/
-def adrs (typ : ℕ) (keypair word2 word3 : ℕ := 0) : Bytes :=
-  be 1 0 ++ be 8 0 ++ be 1 typ ++ be 4 keypair ++ be 4 word2 ++ be 4 word3
 
 def th (P address x : Bytes) : Perm Bytes :=
   (·.take N) <$> keccak256 (P ++ address ++ x)
@@ -142,15 +94,6 @@ def treeNode (P : Bytes) : ℕ → ℕ → Bytes → Perm Bytes :=
   fun z j x ↦ th P (adrs TREE 0 z j) x
 
 /-! ### Key generation, signing, verification -/
-
-/-- The secret key: the seed, the public parameter, the randomizer's secret, the root, and the
-levels `CACHED` to `H` of the tree, level `CACHED + k` at `upper[k]`. -/
-structure SecretKey where
-  S : Bytes
-  P : Bytes
-  prf : Bytes
-  root : Bytes
-  upper : List (List Bytes)
 
 /-- The key of the seed `S`: `P` and the randomizer's secret from one SHAKE256 call, whose input
 binds the key's first and last leaf index, `0` and `2^H - 1`; the public key is `root ‖ P`. Every
