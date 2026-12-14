@@ -15,8 +15,9 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | Signature        | 2,260 B                                                                    |
 | Keys             | 40 B public key, 32 B secret seed                                          |
 | Message          | 40 B                                                                       |
-| EVM execution    | ≤ 16,129 gas, any input (warm call; +2,500 cold; 114 Keccak-256 calls)     |
-| EVM calldata     | 2,500 B                                                                    |
+| EVM runtime      | 761 B (771 B initcode, geas `prague`, standard Solidity ABI)               |
+| EVM execution    | ≤ 19,983 gas consumed, any input (warm call; +2,500 cold; ≥ 20,298 / 22,798 with EIP-150 headroom; 114 Keccak-256 calls) |
+| EVM calldata     | 2,500 B (2,488 B unpadded)                                                 |
 
 ## Start here
 
@@ -37,7 +38,7 @@ checks that the generated files stay consistent.
 ```sh
 cd evm && forge test                           # EVM verifier tests (Foundry)
 cd formal && lake exe cache get && lake build  # Lean 4 proofs, axioms, and statement checks
-python3 scripts/check.py                       # generated files, gas.json, and formal/BUILT (needs pycryptodome)
+python3 scripts/check.py                       # generated files, gas.json, and formal/BUILT (needs pycryptodome + geas v0.3.3)
 ```
 
 ## License
