@@ -143,7 +143,7 @@ _check((keygen(), SIGN_FIXED, VERIFY) == (266 * 2**32, 272_556, 126))
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes sig): selector, root, P, leaf index,
+# verify(bytes20 root, bytes20 P, uint32 e, bytes32 m0, bytes8 m1, bytes sig): selector, root, P, leaf index,
 # the message as two words, offset, length; then the signature, padded to 32 bytes
 CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32 + 32
 CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32

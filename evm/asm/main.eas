@@ -5,10 +5,10 @@
 ;;; 2260-byte signatures.
 ;;;
 ;;; ABI:
-;;;   verify(bytes32,bytes32,uint32,bytes32,bytes32,bytes)(bool)
+;;;   verify(bytes20,bytes20,uint32,bytes32,bytes8,bytes)(bool)
 ;;;
 ;;; Calldata layout:
-;;;   0x00..0x04  selector    .selector("verify(bytes32,bytes32,uint32,bytes32,bytes32,bytes)")
+;;;   0x00..0x04  selector    .selector("verify(bytes20,bytes20,uint32,bytes32,bytes8,bytes)")
 ;;;   0x04..0x24  root        20 bytes left-aligned (low 12 bytes must be zero)
 ;;;   0x24..0x44  P           20 bytes left-aligned (low 12 bytes must be zero)
 ;;;   0x44..0x64  e           uint32 right-aligned (high 28 bytes must be zero)
@@ -31,7 +31,7 @@
 
 #pragma target "prague"
 
-#define sel_verify = .selector("verify(bytes32,bytes32,uint32,bytes32,bytes32,bytes)")
+#define sel_verify = .selector("verify(bytes20,bytes20,uint32,bytes32,bytes8,bytes)")
 
 #define sig_at = 0xe4
 #define sig_bytes = 2260

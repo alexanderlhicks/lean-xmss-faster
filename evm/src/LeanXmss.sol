@@ -16,7 +16,7 @@ library LeanXmss {
     uint256 internal constant SIGNATURE_BYTES = 2260;
 
     /// @notice Keccak-256 codehash of `evm/bytecode/leanxmss.hex` (761 bytes).
-    bytes32 internal constant RUNTIME_CODEHASH = 0xe14fbce3317db9d83b12d11d9bc4d129132b2b84e300f72b01f2052891fbaa57;
+    bytes32 internal constant RUNTIME_CODEHASH = 0x2a359a3cc911e527523a68d0e415219970a29ad71e015671ca789086827eb754;
 
     /// @notice Thrown when a verifier address does not hold the exact expected runtime bytecode.
     error InvalidVerifierCodehash(address verifier, bytes32 actual, bytes32 expected);
@@ -37,8 +37,7 @@ library LeanXmss {
 
     /// @notice Verifies a 2260-byte signature in calldata at leaf index `e` for the 40-byte message `m0 || m1`.
     /// @dev `verifier` MUST be trusted (checked once via `requireValidVerifier` or deployed via `LeanXmssDeployer`);
-    ///      this pure helper does not check `verifier.codehash`. Widening `bytes20` / `bytes8` to `bytes32`
-    ///      right-pads with zeros as required by the verifier ABI.
+    ///      this pure helper does not check `verifier.codehash`.
     function verify(
         ILeanXmss verifier,
         bytes20 root,
@@ -49,7 +48,7 @@ library LeanXmss {
         bytes calldata sig
     ) internal pure returns (bool) {
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(bytes32(root), bytes32(P), e, m0, bytes32(m1), sig);
+        return verifier.verify(root, P, e, m0, m1, sig);
     }
 
     /// @notice Verifies `verifier.codehash == RUNTIME_CODEHASH` and then checks a 2260-byte calldata signature.
@@ -69,8 +68,7 @@ library LeanXmss {
 
     /// @notice Verifies a 2260-byte signature in memory at leaf index `e` for the 40-byte message `m0 || m1`.
     /// @dev `verifier` MUST be trusted (checked once via `requireValidVerifier` or deployed via `LeanXmssDeployer`);
-    ///      this pure helper does not check `verifier.codehash`. Widening `bytes20` / `bytes8` to `bytes32`
-    ///      right-pads with zeros as required by the verifier ABI.
+    ///      this pure helper does not check `verifier.codehash`.
     function verifyMemory(
         ILeanXmss verifier,
         bytes20 root,
@@ -81,6 +79,6 @@ library LeanXmss {
         bytes memory sig
     ) internal pure returns (bool) {
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(bytes32(root), bytes32(P), e, m0, bytes32(m1), sig);
+        return verifier.verify(root, P, e, m0, m1, sig);
     }
 }

@@ -31,14 +31,14 @@ python3 scripts/check.py             # checks generated files, gas.json model/pr
 The standalone contract implements:
 
 ```solidity
-verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes calldata sig) external pure returns (bool)
+verify(bytes20 root, bytes20 P, uint32 e, bytes32 m0, bytes8 m1, bytes calldata sig) external pure returns (bool)
 ```
 
-Selector: `0x34e1d19d` (computed in `asm/main.eas` via `.selector("verify(bytes32,bytes32,uint32,bytes32,bytes32,bytes)")`).
+Selector: `0x78fdd364` (computed in `asm/main.eas` via `.selector("verify(bytes20,bytes20,uint32,bytes32,bytes8,bytes)")`).
 
-- `root` and `P` are 20-byte values left-aligned in `bytes32` (low 12 bytes must be zero).
+- `root` and `P` are `bytes20` values (left-aligned in their 32-byte ABI words; low 12 bytes must be zero).
 - `e` is a `uint32` leaf index (high 28 bytes must be zero).
-- `m0 || m1[0:8]` is the 40-byte message (low 24 bytes of `m1` must be zero).
+- `m0 || m1` is the 40-byte message (`bytes32` + `bytes8`; low 24 bytes of `m1`'s word must be zero).
 - `sig` must sit at canonical ABI offset `0xc0` (calldata byte `0xe4`).
 - Invalid signatures (wrong `sig` length, off-sum codeword, or root mismatch) return ABI `false` (32 zero bytes).
 - Malformed calldata (non-zero `callvalue`, wrong selector, non-zero padding bits, offset `!= 0xc0`, overflowing or truncated `sig` length) reverts.
