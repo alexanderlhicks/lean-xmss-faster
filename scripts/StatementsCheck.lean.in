@@ -81,6 +81,74 @@ example : leanXMSS.Spec.scheme.verify =
 
 @PARAMETERS@
 
+/-! ## The reviewed byte encodings and key layout (commit `8bb05c9`) -/
+
+example : leanXMSS.Spec.Bytes = List UInt8 := rfl
+example : leanXMSS.Model.KeccakState = Vector UInt64 25 := rfl
+example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
+example : leanXMSS.Spec.CONTEXT = "leanXMSS:n18:h32:w4v72T147".toUTF8.toList := rfl
+example :
+    leanXMSS.Spec.FRAME = [0x00, 0x1a] ++ "leanXMSS:n18:h32:w4v72T147".toUTF8.toList := rfl
+example : leanXMSS.Spec.CHAIN = 0 := rfl
+example : leanXMSS.Spec.WOTS_PK = 1 := rfl
+example : leanXMSS.Spec.TREE = 2 := rfl
+example : leanXMSS.Spec.WOTS_PRF = 5 := rfl
+example : leanXMSS.Spec.SURROGATE = 8 := rfl
+example : leanXMSS.Spec.KEYS = 9 := rfl
+example : leanXMSS.HashSig.xofBytes = 1296 := rfl
+example : leanXMSS.HashSig.XofRead.keys.bytes = 50 := rfl
+example : leanXMSS.HashSig.XofRead.chains.bytes = 1296 := rfl
+
+/--
+info: def leanXMSS.Spec.adrs : ℕ → optParam ℕ 0 → optParam ℕ 0 → optParam ℕ 0 → leanXMSS.Spec.Bytes :=
+fun typ keypair word2 word3 =>
+  leanXMSS.Spec.be 1 0 ++ leanXMSS.Spec.be 8 0 ++ leanXMSS.Spec.be 1 typ ++ leanXMSS.Spec.be 4 keypair ++
+      leanXMSS.Spec.be 4 word2 ++
+    leanXMSS.Spec.be 4 word3
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.adrs
+
+/--
+info: def leanXMSS.Spec.be : ℕ → ℕ → leanXMSS.Spec.Bytes :=
+fun width x => List.map (fun i => (x / 256 ^ i).toUInt8) (List.range width).reverse
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.be
+
+/--
+info: def leanXMSS.Spec.toNat : leanXMSS.Spec.Bytes → ℕ :=
+fun x => List.foldl (fun n byte => 256 * n + byte.toNat) 0 x
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.toNat
+
+/--
+info: structure leanXMSS.Spec.SecretKey : Type
+number of parameters: 0
+fields:
+  leanXMSS.Spec.SecretKey.S : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.P : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.prf : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.root : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.upper : List (List leanXMSS.Spec.Bytes)
+constructor:
+  leanXMSS.Spec.SecretKey.mk (S P prf root : leanXMSS.Spec.Bytes) (upper : List (List leanXMSS.Spec.Bytes)) :
+    leanXMSS.Spec.SecretKey
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.SecretKey
+
+/--
+info: inductive leanXMSS.HashSig.XofRead : Type
+number of parameters: 0
+constructors:
+leanXMSS.HashSig.XofRead.keys : leanXMSS.HashSig.XofRead
+leanXMSS.HashSig.XofRead.chains : leanXMSS.HashSig.XofRead
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.HashSig.XofRead
+
 /-! ## The model
 
 The random permutation model (`Model/RandomPermutationModel.lean`), stateful signature schemes over it
