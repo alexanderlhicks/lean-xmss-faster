@@ -1,6 +1,8 @@
 {
  "forge": "1.9.0",
  "solc": "0.8.39",
+ "geas": "v0.3.3",
+ "evm_version": "prague",
  "verifier": "LeanXmss",
  "n": 20,
  "height": 32,
@@ -11,72 +13,59 @@
  ],
  "signature_bytes": 2260,
  "calldata_bytes": 2500,
+ "runtime_bytes": 761,
+ "initcode_bytes": 771,
  "hash_calls": 114,
  "permutations": 126,
- "execution_gas": 16129,
+ "execution_gas": 19983,
  "execution_gas_model": {
-  "base": 17439,
+  "base": 21783,
   "digit_costs": [
    {
     "chains": [
      0,
-     0
-    ],
-    "costs": [
-     0,
-     0,
-     -24,
-     -24
-    ]
-   },
-   {
-    "chains": [
-     1,
-     78
-    ],
-    "costs": [
-     0,
-     0,
-     -24,
-     -33
-    ]
-   },
-   {
-    "chains": [
-     79,
      79
     ],
     "costs": [
      0,
      0,
      -23,
-     -32
+     -45
     ]
    }
   ],
-  "worst_digits": "31111111111111111111111111111111111111111333333333333333333333333333333333333333"
+  "worst_digits": "11111111111111111111111111111111111111113333333333333333333333333333333333333333"
  },
  "execution_gas_of_each_vector": [
-  15823,
-  15792,
-  15819,
-  15856,
-  15781
+  19792,
+  19790,
+  19749,
+  19815,
+  19725
  ],
  "execution_gas_sample": {
   "signatures": 1024,
-  "least": 15694,
-  "mean": 15800,
-  "largest": 15924
+  "least": 19614,
+  "mean": 19760,
+  "largest": 19900
  },
  "execution_gas_rejected": {
   "randomizers": 65536,
   "least_digit_sum": 80,
-  "at_the_least_digit_sum": 795,
-  "at_the_root": 15789
+  "at_the_least_digit_sum": 606,
+  "at_the_root": 19725
  },
- "verifier_sha256": "9e62a467581b8c8c83e520cde38a1451260cd64b925d42505e7efd286f7f3004",
- "test_sha256": "e03cbe70ddb3c945f7ea841274b20c05736ac2b01f88857824901b52af491e00",
+ "main_eas_sha256": "da04563ad00f2e10abd51555e0ddbee8ec6634fa5b14f5717c9d12c0ee1efc08",
+ "ctor_eas_sha256": "a6a8c6319f72bab6dca9d91447e65a50d58850700a14655233c215f71658a139",
+ "runtime_hex_sha256": "9d20b4d6e6e6c05aaa8871b76155311d05a3bae9e6793bb91c4a1020c8be50ce",
+ "initcode_hex_sha256": "49b3c1245616e5ccc213121430a2849f79f45c773567ff5cc6cebf5e2ed4d669",
+ "manifest_sha256": "0f26fc43f0c99d0c38dce904722034328cce0980ccd89afe0b2b2f6410ee3816",
+ "interface_sha256": "2048ae6cd22a70cf4dee5e18f211faeee8698c7ba0481477a8d28e38df4b843e",
+ "library_sha256": "b602ded93fc52e1f6be1192c257513e07c0923561364173c8c96abe7c5d5cd09",
+ "deployer_sha256": "8fe98610aee4d9a639f35e033702e32a1385328545b866e839761b185de3d8f0",
+ "test_sha256": "36dd021ab76f26fd2e44b36563a22c71cbbf901b69faf8836f4b9ccdce087fa5",
+ "gen_py_sha256": "31cc51f681d6a14f307dc5621af56930ce48c230fa3963e71be99f72cf682808",
+ "foundry_toml_sha256": "02c811a25e482084a46a18c43ea61a41a92e899875582779f87e583b600c9011",
  "calldata_zero_bytes_of_each_vector": [
   166,
   160,

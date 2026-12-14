@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Checks that the repository is consistent. Exits 1 and lists what differs.
 
-    python3 scripts/check.py            (needs pycryptodome, as evm/gen.py does)
+    python3 scripts/check.py            (needs pycryptodome and geas v0.3.3; no Foundry required)
     python3 scripts/check.py --write    writes the generated files instead of comparing them
     python3 scripts/check.py --built    records the Lean sources as built: run it after `lake build` succeeds
 
 - the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py;
-- the generated files are what their generators give now: the EVM verifier and its tests (evm/gen.py) and
-  formal/StatementsCheck.lean (below, from the cost model);
-- evm/gas.json measures that verifier with those tests (their hashes);
+- the generated files are what their generators give now: the EVM geas sources, assembled bytecodes, manifest,
+  Solidity interface/library/deployer, tests (evm/gen.py) and formal/StatementsCheck.lean (below, from the cost model);
+- evm/gas.json hashes, tool config, scheme metadata, linear gas model, DP worst-case bound, witness digits, all
+  accepted vector predictions/zero-byte counts, and empirical sample/rejected summary invariants are consistent;
 - the Lean sources are the ones built last (formal/BUILT).
 
 The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (the theorems use no
@@ -80,13 +81,16 @@ statements = read("scripts", "StatementsCheck.lean.in")
 for name, value in figures.items():
     statements = statements.replace("@%s@" % name, str(value))
 
+evm_files, vectors = gen.artifacts_and_vectors()
 generated = {"formal/StatementsCheck.lean": statements}     # path: the text its generator gives
-generated["evm/src/LeanXmss.sol"], generated["evm/test/LeanXmss.t.sol"] = gen.sources()
+generated.update(evm_files)
 
 if "--write" in sys.argv:
     for path, text in generated.items():
-        if not os.path.exists(os.path.join(ROOT, path)) or read(path) != text:
-            open(os.path.join(ROOT, path), "w").write(text)
+        full = os.path.join(ROOT, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        if not os.path.exists(full) or read(path) != text:
+            open(full, "w").write(text)
             print("written:", path)
     sys.exit(0)
 
@@ -97,11 +101,87 @@ for path, text in generated.items():
         where = "from line %d" % lines[0] if lines else "the lengths differ"
         check(False, f"{path} is stale ({where}): `scripts/check.py --write`")
 
-# the gas is measured on the verifier and the tests that are here
+# ---------------------------------------------------------------- evm/gas.json provenance & numerical consistency
+
 gas = json.loads(read("evm", "gas.json"))
-check(gas["verifier_sha256"] == gen.file_sha256("src", "LeanXmss.sol")
-      and gas["test_sha256"] == gen.file_sha256("test", "LeanXmss.t.sol"),
-      "evm/gas.json was measured on another verifier or other tests: `evm/gen.py --measure`")
+manifest = json.loads(read("evm", "bytecode", "leanxmss.json"))
+solc_pin, evm_pin = gen.foundry_config()
+
+hash_pins = [
+    ("main_eas_sha256", ("asm", "main.eas")),
+    ("ctor_eas_sha256", ("asm", "ctor.eas")),
+    ("runtime_hex_sha256", ("bytecode", "leanxmss.hex")),
+    ("initcode_hex_sha256", ("bytecode", "leanxmss_initcode.hex")),
+    ("manifest_sha256", ("bytecode", "leanxmss.json")),
+    ("interface_sha256", ("src", "ILeanXmss.sol")),
+    ("library_sha256", ("src", "LeanXmss.sol")),
+    ("deployer_sha256", ("src", "LeanXmssDeployer.sol")),
+    ("test_sha256", ("test", "LeanXmss.t.sol")),
+    ("gen_py_sha256", ("gen.py",)),
+    ("foundry_toml_sha256", ("foundry.toml",)),
+]
+check(all(gas.get(key) == gen.file_sha256(*rel) for key, rel in hash_pins),
+      "evm/gas.json provenance hashes are stale: `evm/gen.py --measure`")
+
+check(gas.get("verifier") == "LeanXmss"
+      and gas.get("geas") == gen.GEAS_VERSION
+      and gas.get("solc") == solc_pin
+      and gas.get("evm_version") == evm_pin == gen.EVM_VERSION
+      and gas.get("n") == S.N
+      and gas.get("height") == S.H
+      and gas.get("wots") == [S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM]
+      and gas.get("signature_bytes") == S.SIZE
+      and gas.get("calldata_bytes") == S.CALLDATA
+      and gas.get("runtime_bytes") == manifest["byte_length"]
+      and gas.get("initcode_bytes") == manifest["initcode_byte_length"]
+      and gas.get("hash_calls") == S.VERIFY_CALLS
+      and gas.get("permutations") == S.VERIFY,
+      "evm/gas.json metadata or tool configuration mismatches scheme/manifest/foundry.toml")
+
+try:
+    model = gas["execution_gas_model"]
+    base = model["base"]
+    check(type(base) is int and base > 0, "evm/gas.json model base must be a positive integer")
+    cost = gen.expand_digit_costs(model["digit_costs"])
+    bound, _ = gen.gas_bound(base, cost)
+    min_bound = gen.gas_min_bound(base, cost)
+    check(gas.get("execution_gas") == bound and bound > 0,
+          f"evm/gas.json execution_gas ({gas.get('execution_gas')}) != DP model bound ({bound})")
+
+    worst_str = model.get("worst_digits", "")
+    check(isinstance(worst_str, str) and len(worst_str) == S.CHAINS
+          and all(ch in "0123" for ch in worst_str),
+          "evm/gas.json worst_digits is malformed")
+    if isinstance(worst_str, str) and len(worst_str) == S.CHAINS and all(ch in "0123" for ch in worst_str):
+        worst_digits = [int(ch) for ch in worst_str]
+        check(sum(worst_digits) == S.TARGET_SUM and gen.predicted(base, cost, worst_digits) == bound,
+              "evm/gas.json worst_digits does not witness execution_gas")
+
+    expected_vec_gas = [
+        gen.predicted(base, cost, gen.xmss.digits(pk[S.N:], pk[:S.N], e, m, sig[:S.N]))
+        for _, pk, e, m, sig in vectors
+    ]
+    expected_vec_zeros = [gen.call(pk, e, m, sig).count(0) for _, pk, e, m, sig in vectors]
+    check(gas.get("execution_gas_of_each_vector") == expected_vec_gas,
+          "evm/gas.json execution_gas_of_each_vector disagrees with gas model on accepted vectors")
+    check(gas.get("calldata_zero_bytes_of_each_vector") == expected_vec_zeros,
+          "evm/gas.json calldata_zero_bytes_of_each_vector disagrees with ABI-encoded vectors")
+
+    sample = gas["execution_gas_sample"]
+    check(sample.get("signatures") == gen.GAS_SAMPLE
+          and all(type(sample.get(k)) is int for k in ("least", "mean", "largest"))
+          and min_bound <= sample["least"] <= sample["mean"] <= sample["largest"] <= bound,
+          "evm/gas.json execution_gas_sample is inconsistent with model bounds")
+
+    rej = gas["execution_gas_rejected"]
+    check(rej.get("randomizers") == gen.REJECTED_RANDOMIZERS
+          and all(type(rej.get(k)) is int for k in ("least_digit_sum", "at_the_least_digit_sum", "at_the_root"))
+          and 0 <= rej["least_digit_sum"] < S.TARGET_SUM
+          and 0 < rej["at_the_least_digit_sum"] < min_bound
+          and min_bound <= rej["at_the_root"] <= bound,
+          "evm/gas.json execution_gas_rejected is inconsistent with model bounds")
+except Exception as exc:
+    check(False, f"evm/gas.json validation error: {exc}")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))

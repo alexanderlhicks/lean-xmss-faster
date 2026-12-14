@@ -1,0 +1,26 @@
+{
+ "verifier": "LeanXmss",
+ "assembler": "geas",
+ "geas_version": "v0.3.3",
+ "evm_version": "prague",
+ "byte_length": 761,
+ "sha256": "6afe06b6ecf01c3b00d39eac5a377136742050e1a5d8343347d5b9752b849230",
+ "keccak256": "e14fbce3317db9d83b12d11d9bc4d129132b2b84e300f72b01f2052891fbaa57",
+ "initcode_byte_length": 771,
+ "initcode_sha256": "b8f2cc09c45e9f8ba10441404afbe121dbb36db72e2e2658164e058da7cdd0c0",
+ "initcode_keccak256": "04053ad55fbaa0dfdea90460895cb84312d81556cf1a7ef975a55bb425b2216b",
+ "main_eas_sha256": "da04563ad00f2e10abd51555e0ddbee8ec6634fa5b14f5717c9d12c0ee1efc08",
+ "ctor_eas_sha256": "a6a8c6319f72bab6dca9d91447e65a50d58850700a14655233c215f71658a139",
+ "selector": "0x34e1d19d",
+ "abi": "verify(bytes32,bytes32,uint32,bytes32,bytes32,bytes)(bool)",
+ "n": 20,
+ "height": 32,
+ "wots": [
+  80,
+  4,
+  160
+ ],
+ "public_key_bytes": 40,
+ "message_bytes": 40,
+ "signature_bytes": 2260
+}
