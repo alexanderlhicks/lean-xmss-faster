@@ -43,7 +43,31 @@ RANGES = {
 }
 
 
-def mutations(corpus, rng, count):
+DIGIT_SUM = [(b >> 6) + (b >> 4 & 3) + (b >> 2 & 3) + (b & 3) for b in range(256)]
+REGRINDS = ("randomizerRegrind", "messageRegrind")
+
+
+def regrind(kind, request):
+    """Replace the randomizer, or the message, by another whose digest digits also sum to T. The digit check
+    passes, the chains then run from the wrong positions, and only the final root comparison rejects."""
+    rng = random.Random(request.pop("regrind"))
+    pk, message, signature = (bytes.fromhex(request[field]) for field in FIELDS)
+    root, P, index = pk[:xmss.N], pk[xmss.N:], request["index"]
+    R = signature[:xmss.N]
+    tries = 0
+    while True:
+        tries += 1
+        candidate_R = rng.randbytes(xmss.N) if kind == "randomizerRegrind" else R
+        candidate_m = rng.randbytes(xmss.MSG_LEN) if kind == "messageRegrind" else message
+        d = keccak.new(digest_bits=256, data=candidate_R + P + root + xmss.FRAME + candidate_m + xmss.be32(index)).digest()
+        if sum(DIGIT_SUM[b] for b in d[:xmss.V // 4]) == xmss.T and (candidate_R, candidate_m) != (R, message):
+            break
+    request["signature"] = (candidate_R + signature[xmss.N:]).hex()
+    request["message"] = candidate_m.hex()
+    return request, tries
+
+
+def mutations(corpus, rng, count, regrinds=0):
     bases = [row["request"] for row in corpus
              if row["request"]["op"] == "verify" and row["expected"] is True]
     if not bases:
@@ -76,6 +100,9 @@ def mutations(corpus, rng, count):
                 data[rng.randrange(lo, hi)] ^= rng.randrange(1, 256)
             request[field] = data.hex()
         yield kind, request
+    for kind in REGRINDS:
+        for _ in range(regrinds):
+            yield kind, {**rng.choice(bases), "regrind": rng.getrandbits(64)}
 
 
 def native_verifier(library):
@@ -100,6 +127,8 @@ def execute(batch, library, binaries):
     with RunnerSession(binaries / "ref") as ref, RunnerSession(binaries / "fast") as fast:
         results = []
         for kind, request in batch:
+            if "regrind" in request:
+                request, _ = regrind(kind, dict(request))
             trace = ref.request({**request, "op": "verifyTrace"})
             pk, message, signature = (bytes.fromhex(request[field]) for field in FIELDS)
             index = request["index"]
@@ -148,7 +177,9 @@ def write_coverage_table(path, by_kind):
     lines = [
         "# Verification regions and observed exits", "",
         "Rows identify the mutation. Columns count the exit reported by the reference runner.",
-        "The authentication path is split below height 10 and from height 10 up.", "",
+        "The authentication path is split below height 10 and from height 10 up. A regrind row replaces the",
+        "randomizer, or the message, by another whose digest digits also sum to T: the digit check passes and the",
+        "chains run from the wrong positions.", "",
         "| Region | " + " | ".join(branches) + " | Total |",
         "| --- | " + " | ".join(["---:"] * (len(branches) + 1)) + " |",
     ]
@@ -165,6 +196,10 @@ def write_coverage_table(path, by_kind):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", type=Path, default=FORMAL / "Tests/VerificationCorpus.jsonl")
+    parser.add_argument("--extra-corpus", type=Path, action="append", default=[],
+                        help="more verification rows, such as the fresh signatures of fuzz_sign.py --emit-valid")
+    parser.add_argument("--regrinds", type=int, default=64,
+                        help="cases of each regrind kind (each searches about 130,000 candidates)")
     parser.add_argument("--bin", type=Path, default=BIN)
     parser.add_argument("--replay", type=Path, help="re-evaluate saved verification requests")
     parser.add_argument("--seed", type=int, default=829)
@@ -177,13 +212,14 @@ def main():
     args = parser.parse_args()
     if args.replay and args.replay.resolve() == args.mismatches.resolve():
         parser.error("use a separate --mismatches file for replay")
-    if args.mutations < 0 or args.workers < 1:
+    if args.mutations < 0 or args.regrinds < 0 or args.workers < 1:
         parser.error("--mutations must be nonnegative and --workers must be positive")
 
-    rows = [json.loads(line) for line in (args.replay or args.corpus).read_text().splitlines() if line.strip()]
+    sources = [args.replay] if args.replay else [args.corpus, *args.extra_corpus]
+    rows = [json.loads(line) for path in sources for line in path.read_text().splitlines() if line.strip()]
     cases = ([(row.get("mutation", "replay"), row["request"]) for row in rows
               if row["request"]["op"] == "verify"] if args.replay
-             else list(mutations(rows, random.Random(args.seed), args.mutations)))
+             else list(mutations(rows, random.Random(args.seed), args.mutations, args.regrinds)))
     if not cases:
         parser.error("no verification cases")
     args.mismatches.parent.mkdir(parents=True, exist_ok=True)
@@ -197,7 +233,9 @@ def main():
             failures += 1
             log.write(json.dumps(row) + "\n")
 
-        jobs = batches(cases, 256)
+        # A regrind case searches about a second for its candidate: small batches spread them over the workers.
+        plain = [case for case in cases if "regrind" not in case[1]]
+        jobs = batches(plain, 256) + batches([case for case in cases if "regrind" in case[1]], 8)
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
             for batch in pool.map(execute, jobs, [args.leanvm] * len(jobs), [args.bin] * len(jobs)):
                 for kind, request, trace, answers in batch:
