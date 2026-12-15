@@ -25,8 +25,7 @@ open Model Transfer Generic
 
 /-- An accepting verification of `Spec.scheme` makes at least 126 calls of `π`. -/
 theorem spec_acceptCost : AcceptCost Spec.scheme 126 :=
-  fun σ pk index message signature ↦
-    Spec.verify_accept_calls (permutationImpl σ) pk index message signature
+  fun σ pk message signature ↦ Spec.verify_accept_calls (permutationImpl σ) pk message signature
 
 /-- **Security of `Spec.scheme`**, from the proofs' bound on `sufCmaScheme` for at most `N ≥ 2^32`
 signing requests, at most `(q + slack) · 2^-bits` below `2^bits` calls with `slack ≤ 126`, and an

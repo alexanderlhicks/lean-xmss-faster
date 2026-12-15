@@ -15,7 +15,7 @@ section
 
 `leanXMSS.Generic` and the model hash the same bytes, the model's inputs tagged. Each hash call,
 decoding step and verification routine of `leanXMSS.Generic`, its hashes answered by the model's
-oracle (`tagHash`), equals the model's.
+oracle (`tagHash`), equals the model's, with the leaf index of a signature moved to the request.
 -/
 
 open OracleComp OracleSpec
@@ -194,11 +194,11 @@ theorem tag_treeFold (parameter : PublicParameter) (key : LeafIndex) (signature 
       · simp only [hb, Bool.false_eq_true, ite_false]
         exact tag_nodeHash parameter ⟨levels, h⟩ (Concrete.nodeIndex key levels) _ _
 
-/-- A model signature as the real scheme's. -/
-def toRealSig (signature : Signature) : leanXMSS.Generic.Signature :=
-  ⟨signature.randomness, signature.chainValue, signature.authPath⟩
+/-- A model signature at a leaf index as the real scheme's. -/
+def toRealSig (index : LeafIndex) (signature : Signature) : leanXMSS.Generic.Signature :=
+  ⟨index, signature.randomness, signature.chainValue, signature.authPath⟩
 
-/-- A real signature as the model's. -/
+/-- A real signature as the model's, its leaf index dropped. -/
 def toModelSig (signature : leanXMSS.Generic.Signature) : Signature where
   randomness := signature.randomizer
   chainValue := signature.chainValues
@@ -210,16 +210,19 @@ def toRealPk (publicKey : PublicKey) : leanXMSS.HashSig.PublicKey :=
 def toModelPk (publicKey : leanXMSS.HashSig.PublicKey) : PublicKey :=
   ⟨publicKey.root, publicKey.parameter⟩
 
-@[simp] theorem toModelSig_toRealSig (signature : Signature) :
-    toModelSig (toRealSig signature) = signature := rfl
+@[simp] theorem toRealSig_leafIndex (index : LeafIndex) (signature : Signature) :
+    (toRealSig index signature).leafIndex = index := rfl
+
+@[simp] theorem toModelSig_toRealSig (index : LeafIndex) (signature : Signature) :
+    toModelSig (toRealSig index signature) = signature := rfl
 
 @[simp] theorem toRealSig_toModelSig (signature : leanXMSS.Generic.Signature) :
-    toRealSig (toModelSig signature) = signature := rfl
+    toRealSig signature.leafIndex (toModelSig signature) = signature := rfl
 
 theorem tag_verify (publicKey : PublicKey) (index : LeafIndex) (message : Message)
     (signature : Signature) :
     simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-        (m := OracleComp SchemeHashSpec) (toRealPk publicKey) index message (toRealSig signature)) =
+        (m := OracleComp SchemeHashSpec) (toRealPk publicKey) message (toRealSig index signature)) =
       (Concrete.verify publicKey index message signature : OracleComp HashSpec Bool) := by
   unfold leanXMSS.Generic.Verification.verifyWithHash Concrete.verify Concrete.verifyAfterLeaf
     leanXMSS.Generic.Verification.otsLeafWithHash
@@ -235,14 +238,14 @@ theorem tag_verify (publicKey : PublicKey) (index : LeafIndex) (message : Messag
       rw [tag_treeFold publicKey.parameter index signature leaf leanXMSS.Generic.logLifetime le_rfl]
       rfl
 
-theorem tag_verify_real (publicKey : leanXMSS.HashSig.PublicKey) (index : LeafIndex)
-    (message : Message) (signature : leanXMSS.Generic.Signature) :
+theorem tag_verify_real (publicKey : leanXMSS.HashSig.PublicKey) (message : Message)
+    (signature : leanXMSS.Generic.Signature) :
     simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-        (m := OracleComp SchemeHashSpec) publicKey index message signature) =
-      (Concrete.verify (toModelPk publicKey) index message (toModelSig signature) :
+        (m := OracleComp SchemeHashSpec) publicKey message signature) =
+      (Concrete.verify (toModelPk publicKey) signature.leafIndex message (toModelSig signature) :
         OracleComp HashSpec Bool) := by
   conv_lhs => rw [← toRealSig_toModelSig signature]
-  exact tag_verify (toModelPk publicKey) index message (toModelSig signature)
+  exact tag_verify (toModelPk publicKey) signature.leafIndex message (toModelSig signature)
 
 end leanXMSS.Security.Bridge
 end

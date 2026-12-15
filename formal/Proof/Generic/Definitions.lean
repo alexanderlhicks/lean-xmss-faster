@@ -75,8 +75,9 @@ structure SecretKey where
   prfKey : PrfKey
   root : Digest
 
-/-- The randomizer, the chain values, then the path: 2,260 bytes. -/
+/-- The leaf index, the randomizer, the chain values, then the path: 2,264 bytes. -/
 structure Signature where
+  leafIndex : LeafIndex
   /-- The randomizer `R0 + c` that makes the message digest a codeword. -/
   randomizer : Randomizer
   /-- Chain `i` opened to its codeword digit. -/
@@ -271,10 +272,10 @@ def treeFold (parameter : PublicParameter) (key : LeafIndex) (path : Fin logLife
 
 /-! #### Verification -/
 
-/-- `Ver(pk, idx, m, sigma)`: recover the leaf of key `idx` from the message, fold it and the path
-into a root, and compare it with the public key's. -/
-def verify (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
-    (signature : Signature) : m Bool := do
+/-- `Ver(pk, m, sigma)`: recover the leaf of the signature's key from the message, fold it and the
+path into a root, and compare it with the public key's. -/
+def verify (publicKey : PublicKey) (message : Message) (signature : Signature) : m Bool := do
+  let leafIndex := signature.leafIndex
   let some leaf ← otsLeaf π publicKey.parameter publicKey.root leafIndex message
       signature.randomizer signature.chainValues | return false
   let root ← treeFold π publicKey.parameter leafIndex signature.authenticationPath logLifetime leaf
@@ -282,10 +283,10 @@ def verify (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
 
 end Verification
 
-/-- **leanXMSS verification as deployed**: over Keccak-f[1600], the hash Keccak-256. -/
-def verifyWithKeccak (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
-    (signature : Signature) : Bool :=
-  Id.run (Verification.verify (m := Id) leanXMSS.Keccak.keccakF1600 publicKey leafIndex message signature)
+/-- **leanXMSS verification as deployed**: over Keccak-f[1600], the hash Keccak-256. The leaf index
+is the signature's. -/
+def verifyWithKeccak (publicKey : PublicKey) (message : Message) (signature : Signature) : Bool :=
+  Id.run (Verification.verify (m := Id) leanXMSS.Keccak.keccakF1600 publicKey message signature)
 
 namespace KeyGenerationAndSigning
 
@@ -362,7 +363,7 @@ def sign (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message) :
   let some (randomizer, values) ← otsSign π secretKey.parameter secretKey.prfKey secretKey.root
       leafIndex secretKey.seed message | return none
   let path ← treePath π secretKey.parameter secretKey.seed leafIndex
-  return some ⟨randomizer, values, path⟩
+  return some ⟨leafIndex, randomizer, values, path⟩
 
 end KeyGenerationAndSigning
 
@@ -373,9 +374,8 @@ structure SigningRequest where
   message : Message
 deriving DecidableEq
 
-/-- A claimed forgery: a leaf index, a message and a signature. -/
+/-- A claimed forgery: a message and a signature, which carries its leaf index. -/
 structure Forgery where
-  leafIndex : LeafIndex
   message : Message
   signature : Signature
 deriving DecidableEq
@@ -404,11 +404,10 @@ noncomputable def sufCmaScheme :
   generateKeys := KeyGenerationAndSigning.keygenFromSeed queryPermutation
   sign sk request := KeyGenerationAndSigning.sign queryPermutation sk request.leafIndex
       request.message
-  verify pk forgery :=
-    Verification.verify queryPermutation pk forgery.leafIndex forgery.message forgery.signature
+  verify pk forgery := Verification.verify queryPermutation pk forgery.message forgery.signature
   winningCondition log forgery :=
     decide (SigningTranscript.NoLeafIndexReused log ∧
-      ¬SignerReturnedForgery log ⟨forgery.leafIndex, forgery.message⟩ forgery.signature)
+      ¬SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature)
 
 end RandomPermutationModel
 
