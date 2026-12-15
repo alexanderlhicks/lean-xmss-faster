@@ -53,19 +53,46 @@ def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
 def keygen (S : Bytes) : Bytes × SecretKey :=
   keygenWith (2 ^ H) H CACHED S
 
-def path (sk : SecretKey) (e : Nat) : List Bytes :=
-  let first := e / 2 ^ CACHED * 2 ^ CACHED
-  let lower := levels sk.P sk.S first (2 ^ CACHED) CACHED
-  (List.range H).map fun z ↦
-    if z < CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
-    else (sk.upper.getD (z - CACHED) []).getD ((e / 2 ^ z).xor 1) []
+def pathWith (cached height : Nat) (sk : SecretKey) (e : Nat) : List Bytes :=
+  let first := e / 2 ^ cached * 2 ^ cached
+  let lower := levels sk.P sk.S first (2 ^ cached) cached
+  (List.range height).map fun z ↦
+    if z < cached then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
+    else (sk.upper.getD (z - cached) []).getD ((e / 2 ^ z).xor 1) []
+
+abbrev path := pathWith CACHED H
+
+def signatureBytes (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (ds : List Nat) :
+    Bytes :=
+  let starts := Id.run (Gen.wotsSecrets (M := Id) shakeRead sk.P sk.S e)
+  let values := starts.zipIdx.map fun (x, i) ↦ chain sk.P e i x 0 (ds.getD i 0)
+  R ++ values.flatten ++ (pathWith cached height sk e).flatten
 
 def sign (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes := do
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then none else do
-    let R0 := toNat ((keccak (Gen.prfInput sk e m)).take N)
-    let (R, ds) ← Id.run (Gen.randomizer (M := Id) keccak sk.P sk.root e m R0 ATTEMPTS 0)
-    let starts := Id.run (Gen.wotsSecrets (M := Id) shakeRead sk.P sk.S e)
-    let values := starts.zipIdx.map fun (x, i) ↦ chain sk.P e i x 0 (ds.getD i 0)
-    some (R ++ values.flatten ++ (path sk e).flatten)
+    let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
+    let (R, ds) ← Id.run (Gen.randomizer (M := Id) keccak sk.P sk.root e m base ATTEMPTS 0)
+    some (signatureBytes CACHED H sk e R ds)
+
+/-- Count attempts as the loop runs so a large budget needs constant search stack space. -/
+def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    Option (Bytes × List Nat) × Nat :=
+  loop limit start 0
+where
+  loop : (remaining counter tried : Nat) → Option (Bytes × List Nat) × Nat
+  | 0, _, tried => (none, tried)
+  | remaining + 1, counter, tried =>
+    let R := be N ((base + counter) % 2 ^ (8 * N))
+    let ds := digits P root e m R
+    if ds.sum = T then (some (R, ds), tried + 1)
+    else loop remaining (counter + 1) (tried + 1)
+
+def signTriesWith (limit cached height bound : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) :
+    Option Bytes × Nat :=
+  if m.length ≠ MSG_LEN ∨ bound ≤ e then (none, 0)
+  else
+    let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
+    let (found, tries) := randomizerTries sk.P sk.root e m base limit 0
+    (found.map fun (R, ds) ↦ signatureBytes cached height sk e R ds, tries)
 
 end leanXMSS.Fast

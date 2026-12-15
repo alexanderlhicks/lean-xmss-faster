@@ -12,6 +12,22 @@ open leanXMSS leanXMSS.Spec OracleComp
 
 local notation "runReviewed" => simulateQ (Forward.forwardOnly Keccak.keccakF1600)
 
+example : ForwardQueries.IsForward = fun
+    | .inr (.forward _) => True
+    | _ => False := rfl
+
+example (seed : Bytes) :
+    AllQueriesSatisfy (Spec.keygen seed) ForwardQueries.IsForward :=
+  Implementation.keygen_only_forward seed
+
+example (key : SecretKey) (e : Nat) (m : Bytes) :
+    AllQueriesSatisfy (Spec.sign key e m) ForwardQueries.IsForward :=
+  Implementation.sign_only_forward key e m
+
+example (pk : Bytes) (e : Nat) (m sig : Bytes) :
+    AllQueriesSatisfy (Spec.verify pk e m sig) ForwardQueries.IsForward :=
+  Implementation.verify_only_forward pk e m sig
+
 example (pk : Bytes) (e : Nat) (m sig : Bytes) :
     runReviewed (Spec.verify pk e m sig) = .ok (Fast.verify pk e m sig) :=
   Implementation.verify_eq_reviewed pk e m sig
@@ -27,6 +43,16 @@ example (seed : Bytes) : runReviewed (Spec.keygen seed) = .ok (Fast.keygen seed)
 example (key : SecretKey) (e : Nat) (m : Bytes) :
     runReviewed (Spec.sign key e m) = .ok (Fast.sign key e m) :=
   Implementation.sign_eq_reviewed key e m
+
+example (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    runReviewed (Gen.randomizerTries keccak256 P root e m base limit start) =
+      .ok (Fast.randomizerTries P root e m base limit start) :=
+  Implementation.randomizerTries_eq_reviewed P root e m base limit start
+
+example (limit cached height bound : Nat) (key : SecretKey) (e : Nat) (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit cached height bound key e m) =
+      .ok (Fast.signTriesWith limit cached height bound key e m) :=
+  Implementation.signTriesWith_eq_reviewed limit cached height bound key e m
 
 example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
   Implementation.keccak_eq_reviewed data

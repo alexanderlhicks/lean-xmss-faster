@@ -93,13 +93,24 @@ theorem keygenWith_eq (count height cached : Nat) (S : Bytes) :
 theorem keygen_eq (S : Bytes) : keygen S = Ref.keygen Keccak.keccakF1600 S :=
   keygenWith_eq _ _ _ S
 
-theorem path_eq (sk : SecretKey) (e : Nat) :
-    path sk e = Gen.pathWith (M := Id) keccak shakeRead CACHED H sk e := by
-  unfold path Gen.pathWith
+theorem pathWith_eq (cached height : Nat) (sk : SecretKey) (e : Nat) :
+    pathWith cached height sk e = Gen.pathWith (M := Id) keccak shakeRead cached height sk e := by
+  unfold pathWith Gen.pathWith
   dsimp only [Bind.bind, Pure.pure]
-  generalize 2 ^ CACHED = count
   rw [levels_eq]
   simp only [mapM_id]
+
+theorem path_eq (sk : SecretKey) (e : Nat) :
+    path sk e = Gen.pathWith (M := Id) keccak shakeRead CACHED H sk e :=
+  pathWith_eq CACHED H sk e
+
+theorem signatureBytes_eq (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes)
+    (ds : List Nat) :
+    signatureBytes cached height sk e R ds =
+      Gen.signatureBytes (M := Id) keccak shakeRead cached height sk e R ds := by
+  unfold signatureBytes Gen.signatureBytes
+  simp only [Id.run, Bind.bind, Pure.pure, ← pathWith_eq]
+  rw [chains_eq (start := fun _ _ ↦ 0) (stop := fun ds i ↦ ds.getD i 0)]
 
 theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
     sign sk e m = Ref.sign Keccak.keccakF1600 sk e m := by
@@ -112,8 +123,57 @@ theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
       (toNat ((keccak (Gen.prfInput sk e m)).take N)) ATTEMPTS 0 = answer
     rcases answer with _ | ⟨R, ds⟩
     · rfl
-    · simp only [Option.bind, Gen.signatureBytes, Functor.map, Bind.bind, Pure.pure]
-      rw [← path_eq, chains_eq (start := fun _ _ ↦ 0) (stop := fun ds i ↦ ds.getD i 0)]
+    · simp only [Option.bind, Functor.map, signatureBytes_eq]
+
+private theorem randomizerLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat) :
+    ∀ limit start tried,
+      randomizerTries.loop P root e m base limit start tried =
+        let result := Gen.randomizerTries (M := Id) keccak P root e m base limit start
+        (result.1, tried + result.2)
+  | 0, _, _ => by
+    rw [randomizerTries.loop, Gen.randomizerTries]
+    rfl
+  | limit + 1, start, tried => by
+    let R := be N ((base + start) % 2 ^ (8 * N))
+    let ds := Gen.digits (M := Id) keccak P root e m R
+    let rest := Gen.randomizerTries (M := Id) keccak P root e m base limit (start + 1)
+    rw [randomizerTries.loop, Gen.randomizerTries]
+    change (if ds.sum = T then (some (R, ds), tried + 1)
+        else randomizerTries.loop P root e m base limit (start + 1) (tried + 1)) =
+      (let result := if ds.sum = T then (some (R, ds), 1) else (rest.1, rest.2 + 1)
+       (result.1, tried + result.2))
+    by_cases h : ds.sum = T
+    · simp [h]
+    · simp only [h, ↓reduceIte]
+      rw [randomizerLoop_eq P root e m base limit (start + 1) (tried + 1)]
+      exact congrArg (fun count ↦ (rest.1, count)) (Nat.add_right_comm tried 1 rest.2)
+
+theorem randomizerTries_eq (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    randomizerTries P root e m base limit start =
+      Ref.randomizerTries Keccak.keccakF1600 P root e m base limit start := by
+  unfold randomizerTries Ref.randomizerTries
+  rw [← keccak_eq, randomizerLoop_eq]
+  simp only [Id.run, Nat.zero_add]
+  rfl
+
+theorem signTriesWith_eq (limit cached height bound : Nat) (sk : SecretKey) (e : Nat)
+    (m : Bytes) : signTriesWith limit cached height bound sk e m =
+      Ref.signTriesWith Keccak.keccakF1600 limit cached height bound sk e m := by
+  unfold signTriesWith Ref.signTriesWith Gen.signTriesWith
+  rw [← keccak_eq, ← shakeRead_eq]
+  dsimp only [Id.run, Bind.bind, Pure.pure]
+  split
+  · rfl
+  · rw [randomizerTries_eq]
+    unfold Ref.randomizerTries
+    rw [← keccak_eq]
+    generalize Gen.randomizerTries (M := Id) keccak sk.P sk.root e m
+      (toNat ((keccak (Gen.prfInput sk e m)).take N)) limit 0 = answer
+    rcases answer with ⟨_ | ⟨R, ds⟩, tries⟩
+    · rfl
+    · change (some (signatureBytes cached height sk e R ds), tries) =
+        (some (Gen.signatureBytes (M := Id) keccak shakeRead cached height sk e R ds), tries)
+      rw [signatureBytes_eq]
 
 end
 

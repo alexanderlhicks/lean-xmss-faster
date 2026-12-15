@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.Forward
+public import Proof.Spec.ForwardQueries
 public import Proof.Fast.Driver
 
 @[expose] public section
@@ -10,6 +11,18 @@ public import Proof.Fast.Driver
 namespace leanXMSS.Implementation
 
 open Spec OracleComp
+
+theorem keygen_only_forward (seed : Bytes) :
+    AllQueriesSatisfy (Spec.keygen seed) ForwardQueries.IsForward :=
+  ForwardQueries.keygen seed
+
+theorem sign_only_forward (key : SecretKey) (e : Nat) (m : Bytes) :
+    AllQueriesSatisfy (Spec.sign key e m) ForwardQueries.IsForward :=
+  ForwardQueries.sign key e m
+
+theorem verify_only_forward (pk : Bytes) (e : Nat) (m sig : Bytes) :
+    AllQueriesSatisfy (Spec.verify pk e m sig) ForwardQueries.IsForward :=
+  ForwardQueries.verify pk e m sig
 
 theorem verify_eq_reviewed (pk : Bytes) (e : Nat) (m sig : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.verify pk e m sig) =
@@ -34,6 +47,21 @@ theorem sign_eq_reviewed (key : SecretKey) (e : Nat) (message : Bytes) :
       .ok (Fast.sign key e message) := by
   rw [Fast.sign_eq]
   exact Forward.sign _ key e message
+
+theorem randomizerTries_eq_reviewed (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.randomizerTries keccak256 P root e m base limit start) =
+        .ok (Fast.randomizerTries P root e m base limit start) := by
+  rw [Fast.randomizerTries_eq]
+  exact Forward.randomizerTries _ P root e m base limit start
+
+theorem signTriesWith_eq_reviewed (limit cached height bound : Nat) (key : SecretKey) (e : Nat)
+    (message : Bytes) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.signTriesWith keccak256 oracleShake limit cached height bound key e message) =
+        .ok (Fast.signTriesWith limit cached height bound key e message) := by
+  rw [Fast.signTriesWith_eq]
+  exact Forward.signTriesWith _ limit cached height bound key e message
 
 theorem keccak_eq_reviewed (data : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.keccak256 data) =

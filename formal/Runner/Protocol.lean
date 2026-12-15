@@ -10,9 +10,12 @@ structure Operations where
   keccak : Bytes → Bytes
   shake : Bytes → Nat → Bytes
   verify : Bytes → Nat → Bytes → Bytes → Bool
+  verifyTrace : Option (Bytes → Nat → Bytes → Bytes → Json) := none
   keygen : Bytes → Bytes × SecretKey
   keygenWith : Nat → Nat → Nat → Bytes → Bytes × SecretKey
   sign : SecretKey → Nat → Bytes → Option Bytes
+  signBounded : Nat → SecretKey → Nat → Bytes → Option Bytes × Nat
+  randomizerTries : Bytes → Bytes → Nat → Bytes → Nat → Nat → Nat → Option (Bytes × List Nat) × Nat
 
 private def hexDigit (c : Char) : Except String Nat :=
   if '0' ≤ c && c ≤ '9' then pure (c.toNat - '0'.toNat)
@@ -66,6 +69,10 @@ def reply (ops : Operations) (line : String) : Except String Json := do
   | "verify" =>
     let (pk, index, message, signature) ← verificationInput request
     pure (toJson (ops.verify pk index message signature))
+  | "verifyTrace" =>
+    let (pk, index, message, signature) ← verificationInput request
+    let some trace := ops.verifyTrace | throw "trace is available in the reference runner"
+    pure (trace pk index message signature)
   | "keccak" =>
     pure (toJson (toHex (ops.keccak (← bytes request "data"))))
   | "shake" =>
@@ -84,6 +91,25 @@ def reply (ops : Operations) (line : String) : Except String Json := do
     let index ← request.getObjValAs? Nat "index"
     let message ← bytes request "message"
     pure (toJson ((ops.sign key index message).map toHex))
+  | "signBounded" =>
+    let key ← keyFromJson (← request.getObjVal? "key")
+    let index ← request.getObjValAs? Nat "index"
+    let message ← bytes request "message"
+    let limit ← request.getObjValAs? Nat "limit"
+    let (signature, tries) := ops.signBounded limit key index message
+    pure (Json.mkObj [("signature", toJson (signature.map toHex)), ("tries", toJson tries)])
+  | "randomizerTries" =>
+    let P ← bytes request "P"
+    let root ← bytes request "root"
+    let index ← request.getObjValAs? Nat "index"
+    let message ← bytes request "message"
+    let base ← bytes request "base"
+    let limit ← request.getObjValAs? Nat "limit"
+    let start ← request.getObjValAs? Nat "start"
+    let (found, tries) := ops.randomizerTries P root index message (toNat base) limit start
+    let encoded := found.map fun (R, ds) ↦
+      Json.mkObj [("randomizer", toJson (toHex R)), ("digits", toJson ds)]
+    pure (Json.mkObj [("found", toJson encoded), ("tries", toJson tries)])
   | _ => throw "unknown operation"
 
 /-- Read one request per line and flush one response per request. -/

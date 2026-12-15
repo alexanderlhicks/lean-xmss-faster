@@ -24,4 +24,4 @@ jobs:
           lake build Runner.ImportPolicy
           lake env lean scripts/CheckReferenceImports.lean
           lake env lean scripts/CheckFastImports.lean
-          python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl
+          python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl

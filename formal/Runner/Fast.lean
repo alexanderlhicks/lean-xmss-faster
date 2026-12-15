@@ -11,4 +11,6 @@ def main : IO Unit :=
     keygen := Fast.keygen
     keygenWith := Fast.keygenWith
     sign := Fast.sign
+    signBounded := fun limit ↦ Fast.signTriesWith limit Spec.CACHED Spec.H (2 ^ Spec.H)
+    randomizerTries := Fast.randomizerTries
   }
