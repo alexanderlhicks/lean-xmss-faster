@@ -1,6 +1,6 @@
 name = "leanxmss"
 version = "0.1.0"
-defaultTargets = ["leanXMSS", "Tests", "ref", "fast"]
+defaultTargets = ["leanXMSS", "Audit", "Tests", "ref", "fast"]
 
 [[require]]
 name = "VCVio"
@@ -16,6 +16,13 @@ rev = "f1e63c780de398fb62206dd5890f27e1ad64e0e6"
 name = "leanXMSS"
 roots = ["leanXMSS", "Model", "Scheme", "Statements", "Proof", "AxiomsCheck", "StatementsCheck"]
 globs = ["leanXMSS", "Model.+", "Scheme.+", "Statements.+", "Proof.+", "AxiomsCheck", "StatementsCheck"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
+
+# The audited scheme (`Audit/Pin8bb05c9/`, verbatim at audit pin 8bb05c9) and the proof that this tree's
+# specification computes the same (`Audit/Migration.lean`). Only the two checks import it.
+[[lean_lib]]
+name = "Audit"
+globs = ["Audit.+"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
 
 # Known answers of the Lean Keccak-256 and of the scheme (`Tests/*.lean`, `#guard`): the build runs them.

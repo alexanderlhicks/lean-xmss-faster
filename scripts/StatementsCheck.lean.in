@@ -1,4 +1,5 @@
 import leanXMSS
+import Audit.Migration
 
 /-!
 A check, not an assumption: this file adds no axiom and no declaration. It fails to build if a headline
@@ -133,6 +134,46 @@ example : leanXMSS.Spec.scheme.verify =
     fun pk (e : Fin (2 ^ leanXMSS.Spec.H)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) signature ↦
       leanXMSS.Spec.verify pk e m.toList signature :=
   rfl
+
+/-! ## The audited scheme
+
+`Audit/Pin8bb05c9/` is the scheme as the audit reviewed it (`formal/scripts/check_audit_copy.py` checks the
+copy against the pin's git blob IDs). This tree's specification computes exactly what it computes: -/
+
+/--
+info: leanXMSS.Audit8bb05c9.Spec.keygen_eq : ∀ (S : leanXMSS.Audit8bb05c9.Spec.Bytes),
+  (fun r => (r.1, r.2.current)) <$> leanXMSS.Audit8bb05c9.Spec.keygen S = leanXMSS.Spec.keygen S
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Audit8bb05c9.Spec.keygen_eq
+
+/--
+info: leanXMSS.Audit8bb05c9.Spec.sign_eq : ∀ (sk : leanXMSS.Audit8bb05c9.Spec.SecretKey) (e : ℕ)
+  (m : leanXMSS.Audit8bb05c9.Spec.Bytes),
+  leanXMSS.Audit8bb05c9.Spec.sign sk e m = leanXMSS.Spec.sign sk.current e m
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Audit8bb05c9.Spec.sign_eq
+
+/--
+info: leanXMSS.Audit8bb05c9.Spec.randomizer_eq : ∀ (P root : leanXMSS.Audit8bb05c9.Spec.Bytes) (e : ℕ)
+  (m : leanXMSS.Audit8bb05c9.Spec.Bytes) (R0 attempts c : ℕ),
+  leanXMSS.Audit8bb05c9.Spec.randomizer P root e m R0 attempts c = leanXMSS.Spec.randomizer P root e m R0 attempts c
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Audit8bb05c9.Spec.randomizer_eq
+
+/-- info: leanXMSS.Audit8bb05c9.Spec.verify_eq : leanXMSS.Audit8bb05c9.Spec.verify = leanXMSS.Spec.verify -/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Audit8bb05c9.Spec.verify_eq
+
+/--
+info: def leanXMSS.Audit8bb05c9.Spec.SecretKey.current : leanXMSS.Audit8bb05c9.Spec.SecretKey →
+  leanXMSS.Spec.SecretKey :=
+fun sk => { S := sk.S, P := sk.P, prf := sk.prf, root := sk.root, upper := sk.upper }
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Audit8bb05c9.Spec.SecretKey.current
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
