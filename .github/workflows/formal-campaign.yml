@@ -1,0 +1,78 @@
+name: Formal differential campaign
+
+# Every night: new pruned keys, messages and verification mutations, from a seed that changes with the date.
+# Fast Lean, the native reference runner, xmss.py and leanVM bindings 0.23.0 must agree byte for byte.
+# A pull request that changes the campaign runs a short version of it.
+
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Campaign seed (default: the date, YYYYMMDD)"
+        required: false
+  pull_request:
+    paths:
+      - ".github/workflows/formal-campaign.yml"
+      - "formal/scripts/fuzz_sign.py"
+      - "formal/scripts/fuzz_verify.py"
+      - "formal/scripts/runner_session.py"
+
+permissions:
+  contents: read
+
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: false
+      - run: lake build ref fast
+      - run: python3 -m pip install --user pycryptodome==3.23.0
+      - name: Link the leanVM comparator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download bindings-v0.23.0 --repo leanEthereum/leanVM \
+            --pattern lean-pq-zig-0.23.0.tar.gz --dir .lake
+          (cd .lake && echo '1d7e10968c1371f201dfe49d6bcb027bf1f64468c997297dd0c20bcfa272cea7  lean-pq-zig-0.23.0.tar.gz' | sha256sum -c -)
+          tar -xzf .lake/lean-pq-zig-0.23.0.tar.gz -C .lake
+          cc -shared -Wl,--whole-archive .lake/lean-pq-zig-0.23.0/native/x86_64-linux-gnu/liblean_pq_native.a \
+            -Wl,--no-whole-archive -ldl -lpthread -lm -o .lake/libleanvm.so
+      - name: Choose the seed and size
+        run: |
+          seed="${{ github.event.inputs.seed }}"
+          echo "SEED=${seed:-$(date -u +%Y%m%d)}" >> "$GITHUB_ENV"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "SIZE=--keys 2 --messages 2 --heights 0 3" >> "$GITHUB_ENV"
+            echo "VERIFY=--mutations 512 --regrinds 4" >> "$GITHUB_ENV"
+          else
+            echo "SIZE=--keys 6 --messages 6 --heights 0 3 7 10 --reference-messages 1" >> "$GITHUB_ENV"
+            echo "VERIFY=--mutations 8192 --regrinds 32" >> "$GITHUB_ENV"
+          fi
+      - name: Key generation and signing
+        run: |
+          python3 scripts/fuzz_sign.py --seed "$SEED" $SIZE --workers 2 --leanvm .lake/libleanvm.so \
+            --emit-valid .lake/campaign/fresh-valid.jsonl --report .lake/campaign/signing.md \
+            --mismatches .lake/campaign/sign-mismatches.jsonl
+      - name: Verification mutations, including the fresh signatures
+        run: |
+          python3 scripts/fuzz_verify.py --seed "$SEED" $VERIFY --workers 2 \
+            --extra-corpus .lake/campaign/fresh-valid.jsonl --leanvm .lake/libleanvm.so \
+            --coverage-table .lake/campaign/verification.md --mismatches .lake/campaign/verify-mismatches.jsonl
+      - name: Keep the report and any mismatches
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campaign-${{ env.SEED }}
+          path: formal/.lake/campaign/
+          if-no-files-found: ignore
