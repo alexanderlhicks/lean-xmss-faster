@@ -158,10 +158,10 @@ try:
               "evm/gas.json worst_digits does not witness execution_gas")
 
     expected_vec_gas = [
-        gen.predicted(base, cost, gen.xmss.digits(pk[S.N:], pk[:S.N], e, m, sig[:S.N]))
+        gen.predicted(base, cost, gen.xmss.digits(pk[S.N:], pk[:S.N], e, m, sig[4:4 + S.N]))
         for _, pk, e, m, sig in vectors
     ]
-    expected_vec_zeros = [gen.call(pk, e, m, sig).count(0) for _, pk, e, m, sig in vectors]
+    expected_vec_zeros = [gen.call(pk, m, sig).count(0) for _, pk, e, m, sig in vectors]
     check(gas.get("execution_gas_of_each_vector") == expected_vec_gas,
           "evm/gas.json execution_gas_of_each_vector disagrees with gas model on accepted vectors")
     check(gas.get("calldata_zero_bytes_of_each_vector") == expected_vec_zeros,
