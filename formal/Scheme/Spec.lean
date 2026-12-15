@@ -192,8 +192,8 @@ def path (sk : SecretKey) (e : ℕ) : Perm (List Bytes) := do
     if z < CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
     else (sk.upper.getD (z - CACHED) []).getD ((e / 2 ^ z).xor 1) [])
 
-/-- The signature of `m` at leaf index `e`: the least randomizer from `R0` on whose digits sum to
-`T`, the chains opened at its digits, the path. -/
+/-- The signature of `m` at leaf index `e`: `e` on 4 bytes, little-endian, the least randomizer from
+`R0` on whose digits sum to `T`, the chains opened at its digits, the path. -/
 def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then pure none else do
     let o ← keccak256 (sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e)

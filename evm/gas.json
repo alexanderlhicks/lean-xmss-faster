@@ -41,6 +41,7 @@
   19837,
   19796,
   19862,
+  19796,
   19772
  ],
  "execution_gas_sample": {
@@ -63,14 +64,15 @@
  "interface_sha256": "b6344f209ab7a9c35bcbb5d6a5f104a5f205e992cd6c6ddae9160203719bcca7",
  "library_sha256": "8d2afbe53fc922032b84de9c8c0d9a7d6de980e448d4260ba97e3e55992f9515",
  "deployer_sha256": "c3bac222bcd8705f6079b8c72dfa53ba0c47f281ad176ec8dd597c1fceecfc1a",
- "test_sha256": "b79040c6a8b6a1cce7291d01629fd0c9c4ee887ea083d72e7540e2732647890f",
- "gen_py_sha256": "ea64b2016306dfe570bba26db677aa75befd24132f3ffe6e0da5a76af7d60655",
+ "test_sha256": "17f43c39a053e064a33e821ab2669c2a95f1827ae23c71673654a6e2691b35cb",
+ "gen_py_sha256": "f9ce78e539406bfc38a02b8b0d1c5ea8c5a779154e2e5de881c307914c789a36",
  "foundry_toml_sha256": "02c811a25e482084a46a18c43ea61a41a92e899875582779f87e583b600c9011",
  "calldata_zero_bytes_of_each_vector": [
   134,
   128,
   122,
   127,
+  124,
   126
  ]
 }

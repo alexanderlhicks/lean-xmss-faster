@@ -1432,9 +1432,11 @@ def message(tag, j):
     return (K(tag + j) + K(tag + j + b"+"))[:xmss.MSG_LEN]
 
 
-# The two keys of the vectors: their seeds, their ranges of leaf indices and the leaf indices they sign at.
+# The keys of the vectors: their seeds, their ranges of leaf indices and the leaf indices they sign at. The third
+# signs at 0x04030201, whose 4 bytes differ: it pins the byte order of the leaf index in the signature.
 KEYS = [(bytes([9]) * 32, 0, 1023, (0, 677)),
-        (bytes([7]) * 32, 2**H - 1024, 2**H - 1, (2**H - 1, 2**H - 1024 + 345))]
+        (bytes([7]) * 32, 2**H - 1024, 2**H - 1, (2**H - 1, 2**H - 1024 + 345)),
+        (bytes([5]) * 32, 0x04030000, 0x040303ff, (0x04030201,))]
 
 
 def make_vectors():
@@ -1449,8 +1451,12 @@ def make_vectors():
             check(xmss.verify(pk, m, sig) and calls - before == scheme.VERIFY_CALLS,
                   f"vector python_key{key}_{j} failed Python reference verification")
             vectors.append(("python_key%d_%d" % (key, j), pk, e, m, sig))
+            if key == 1:
+                second_key = pk, sk, e, m, sig
+    check(vectors[-1][4][:4] == bytes([1, 2, 3, 4]), "the third key's leaf index is not 0x04030201")
 
     # Of the second key and its last message.
+    pk, sk, e, m, sig = second_key
     S, P, prf = sk[:3]
     root = pk[:N]
     rejected = []
@@ -1810,6 +1816,7 @@ VECTOR_LABELS = [
     "python_key0_1",
     "python_key1_2",
     "python_key1_3",
+    "python_key2_4",
     "python_second_randomizer",
 ]
 

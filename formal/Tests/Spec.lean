@@ -9,8 +9,8 @@ The scheme of `Scheme/Spec.lean`, run over Keccak-f[1600], on vectors of the Pyt
 `612` stops after 8 attempts (the fewest over the leaf indices `0..=1023`). `xmss.py` signs with
 pruned keys (`keygen_range`), keys over a range of leaf indices whose `P` and randomizer's secret
 bind the range and whose tree holds surrogate nodes outside it; the specification's verifier takes
-them as any other key. The vectors: signatures of pruned keys over the leaf indices `0..=1023` and
-`2^32 - 3..=2^32 - 1`, signatures that only the sum check or only the root comparison rejects, parts
+them as any other key. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
+`2^32 - 3..=2^32 - 1` and `0x04030200..=0x04030202`, signatures that only the sum check or only the root comparison rejects, parts
 of the specification's key generation, and a signature of `sign`.
 
 `#guard` evaluates the interpreted code of the scheme: one Keccak-f[1600] call costs about 1.6 ms,
@@ -215,6 +215,73 @@ def highP : Bytes := highPublicKey.drop N
 #guard run (verify highPublicKey message highSignature)
 
 #guard !run (verify highPublicKey message lowSignature) ∧ !run (verify lowPublicKey message highSignature)
+
+/-! ### A signature at `0x04030201`, whose four bytes differ: the byte order of the leaf index -/
+
+/-- The pruned key over the leaf indices `0x04030200..=0x04030202`. -/
+def midPublicKey : Bytes := hex "17e2dd1941b15e128c51208b7ddede3ce7ca42c6d4ff70e8036cc3abd0672fe66760c173364ac482"
+
+def midSignature : Bytes := hex (
+    "0102030437095336d37ebad6dea9ddc4a45ce8a4968da263cb569cf67a9a498f09b80de9cd84f0b3ce5fa83f1aa9ee00" ++
+    "0ca38e1095adfe5bfc39f114f7d206f0dc63f93ac76fc63fd703665958941e68c11fc5f91d433db98c2e52af8cbdbc31" ++
+    "8257e3cc6a54e12200e47f0625eeb4572a22792fb876843463e1a2f56e57925cfa121f855839ea99abec03e4022abb04" ++
+    "e594b7b088246b88bfb908d0b8d8321170d8a6675f45b5fe379d0bcd103391303384545865fd5d2497f243916add6020" ++
+    "baa83461c2e8cdf2f0d53e7419e12631081d1abb3f777fbe3946b227f12ca47f18dae5ef4881b8fd2b1950a6fed74973" ++
+    "e943dc3509516c85a38d1ec54241bd1083ef046ae9fa5b7d30d2fb5d149e0d3adfcdec0e8e66b69e446d8a7f1e0ef8e8" ++
+    "c669eb792900b543ef0372cfe89c177e46baf59fbf58d6250b319aee04bf89bacdf30ff922041a50c1bd1c2555b6022b" ++
+    "c3aefc34313f9cea68c65772f9bf8c971f2cb28593be684417fe713e19bb4671e34cc12f1b5ace0fe656f6da8d5fdfa3" ++
+    "a53cff6dd1b19e8f3ee29f9f2d0fa6f80848634731e4beb57f2ba636410ec720c4c65a226a650e7af7aaa6885dee19da" ++
+    "9d36bad95fbdc19671a66044198c2a8624a64f6bcccbfe2d33e90bc414827bb26b9b5c0ed9aa73a786ba69a75521c429" ++
+    "4c93ac320fd7a01f5308d54063924cc9f824d589d3cb35dc88b5720f54b9bd7b97267855c3e1ca22feb4396c5df3c707" ++
+    "1dd8c9ae4d2b49e55972408a41186e31d4b403ea6c94970618a96ac0fc1d8428e5be5c0f807e6baf5f5ecb68eb539365" ++
+    "deac56f0547ecff4f755b120cb6640bf8e16d2784a3fce0c2c9ab32598cd2bdead8289e540dbcfa2a97e703004f1c1ab" ++
+    "1a8d8349593f32e44c38246f2dcf950b0b4dad954a03163dffd2d0512cb8618fb87ab2ffa0c9090438a40f1d3f4facf8" ++
+    "82657cae21de69ef0d44aaf9673997c56344ce7854ce629e7cb0ef5bef0342aad838aad890cabc96e66b649a0c1b6960" ++
+    "366cfc5abff84c727d89acd4b58981890750c6d45baec729cb97558f8c7ebb067049483f260985c9794fcbbeee021cc1" ++
+    "6b78ccb2ad6ac8a61f44a5966e221f5f63df12359e315a71cdcf8ea70c63cd9c69b1b1996c6bc5b0205fc06f0fcc28f5" ++
+    "90d8df64811a32c9e3dbf388954662b707539fd3c5f3f7a9050e150ddd110253e1f9ca99046153a6b5e5970bd635858f" ++
+    "84a0abe8fca63f60f700fbbf48ddcac47bb08aca95c6b758ec61b487b09ae761a3db366af51442775757f0ecfa93a69f" ++
+    "10b8f3d06d665613b701360ad21a23e0230582516dc2a9077e4df649b94d617ef30ce4ca99dadc3c5e747e645e0e6189" ++
+    "ed0d369ee8f0eca16e208043eccfb956e870c1c8c1618a4e6f51411cdf8bc1c8f432f64a24eb174baf23b0d53aabf60f" ++
+    "e6e9ab9deb2d26b26d10ed179b4476b72cd1ad39a1d840018c3e3fc0693a5d042ba30ceb425590b98a21c571b420dc6d" ++
+    "512f07bac7a47027d6a495f18eaa9ea6a7234a711595e080cc0b5b55a02618dbca812c757f81081277cd4e8de30e4116" ++
+    "049613bb5ffab12c55faa7b72c05ee6dba93c1c010f77b96e60b5028b219d0f75a558371a06b8303e56dc1e4e2fe2351" ++
+    "d37232bc27a6a83fdc030087e89a028598d1355ff95762892b85dd30a9285f4e9d0381c0969491554741017f0d9fbe70" ++
+    "86c1cd4f7a102fbb96c7bb2380cc8e81effd66cb08a6556e7f6eabac39319b909a65366d696f29b1fe85295cca9ea336" ++
+    "482dee02b3062e92b198b2850cc09fc0592cda9141b692bc0bd21ea5faa6775c837a4897350506584d281acaeb8cd270" ++
+    "faf7a3d54ff11b69657fe3eeafa3cd61c4335131a5cb30f302f281cf64c2d0341ef101a0c9326fb6dcb9201ad3a8dde4" ++
+    "be7de69cb5720c78b95523749452da987b03ad9b9adb87aa274c99dee1e63e03e13dd8b29964085260b759bb0930913c" ++
+    "d2faa5a23ca3c2a43a51d6c31a41ae89d38d0598d4137d206d4ff913ecda82c917c69816896ac92866c3b665cb2c3585" ++
+    "c48649d4da7dbb68708606bc08e408abd3ad158298dff797abf0e1e9cbcda649d59018042b4cbf3a2912981667d38c71" ++
+    "e0fd845168ed33c427365d670bbaa76151d8575092fd7dcc2e40a3361337bb6c0ca86d7ddba45a6628469fab3f0b7c13" ++
+    "10e927cc73a4151a7b9d3654c1e5f2371caeb1b5f277a77e4ad1975da7449d5ec2e3e9fdefb1220d544f15b086fbb641" ++
+    "106864e2411a687f84f38b38b6ae163c0ab036e7ae022868f4bbe59ea96523fe4e8d5195a3f460fd8ce6d89736fa9afe" ++
+    "bf755b00e8d38a67e5a809f6c7e7efea61f6f3a491eaaf01f4b9fc7d258cecbc0e9fb360d6c7f506559d8653d9e698ed" ++
+    "be1a673f9a080b206569669240b845ec4fc1a1ad4eca77177e570c87f04dfe8e2e355433ff45bbb805a5af8c6919cd55" ++
+    "6b64bd31b97d45bcabb99066aaf84d3dcaf31e5eb77df0c3d1432d3c0d09f13a104e1bccb6d54f5497b31817e9a51cf5" ++
+    "e05f3547b708646ce93a0de0a303f7a7d605c759fcec9f30a1934c151d00ef0d6a91c292b50a4cdaa76c535170e297f9" ++
+    "1e8e215c47f2833545b0372b03d9271a53818df14a2930486ec0f86df4f226288f5213738c9ef09e55c4b9e150ffedf2" ++
+    "c8bb4b62c727ad02552234b76076d01d7f74783a5cbff28a8d18610ba057df02e396a11b43b4e91d610d78b3341ed7b7" ++
+    "caa90c69edccd25a3d5f263885b44697965dcd331351794f3d2d925f33bd4e8485b7c793a7cbc95d6d792baaded0e3c6" ++
+    "d5c0501f4f5b11a7b8b787922dc0a809fb31cc8ee436685f9b4cafa070d49f55085a229b286d88991283f96002791b2b" ++
+    "28dce07d608bab3630f8e627c00a5ce656905c2a2c95acbe8104e4b737dee3d1e6a704e3f9a6184b5cda45e7a34fc610" ++
+    "ec93fa2b044781094560f78696dee01c6eabbe76355f61ad21113919369cc97d2c0b138ddf69c81ecc4ac1273d9ff101" ++
+    "930fe6ad0978eb8c26c2bda6196199f76226ffcdfe01d28049e920c9741522287e0e17e7a5ddff6059bbd472dbdfbbbe" ++
+    "8a899aa92e8dcb162e2530b9b8418653fb6cccb783cca92d66937acb237f039092c8a728f889f0c1757192a307aa854d" ++
+    "a1c87dcdd72845a23c28f702696b18ce6e7e21c30c278f4d1c76c35cf3969bc26f7829bd7a531d58cb1679edec8651e7" ++
+    "f305fd40f4c97778")
+
+#guard midSignature.length = SIG ∧ midSignature.take 4 = [0x01, 0x02, 0x03, 0x04] ∧
+  ofLe (midSignature.take 4) = 0x04030201
+
+#guard run (keys 0x04030200 0x04030202) = midPublicKey.drop N ++ hex "896f13a035c67ed5980cc65e6c6f2458e0ae63b0a5bc4f0bdf9d52ab372843ed"
+
+#guard run (verify midPublicKey message midSignature)
+
+-- Rejected: the index with two of its bytes swapped (`0x03040201`, `0x04030102`).
+#guard !run (verify midPublicKey message ([0x01, 0x02, 0x04, 0x03] ++ midSignature.drop 4))
+
+#guard !run (verify midPublicKey message ([0x02, 0x01, 0x03, 0x04] ++ midSignature.drop 4))
 
 /-! ### Digit sums `T - 1` and `T + 1`: only the sum check rejects -/
 

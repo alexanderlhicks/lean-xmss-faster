@@ -181,8 +181,9 @@ def keygen_range(S, first, last):
 
 
 def sign(sk, e, m):
-    """The signature of m at leaf index e: the least randomizer from R0 on, big-endian modulo 2^(8 N), whose digest
-    has digits of sum T, the chains opened at its digits, the path. Never sign two messages at one leaf index."""
+    """The signature of m at leaf index e: e (4 bytes, little-endian), the least randomizer from R0 on, big-endian
+    modulo 2^(8 N), whose digest has digits of sum T, the chains opened at its digits, the path. Never sign two
+    messages at one leaf index."""
     S, P, prf, root, first, last, levels, surrogate = sk
     assert len(m) == MSG_LEN and first <= e <= last
     R0 = int.from_bytes(keccak256(prf + P + FRAME + m + be32(e))[:N], "big")
