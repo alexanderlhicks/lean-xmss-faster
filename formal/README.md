@@ -7,9 +7,13 @@ To review the formally verified proofs, read the following three folders:
 | [`Statements/`](Statements) | The high-level theorems (see below) of leanXMSS. |
 | [`Model/`](Model) | The random permutation model, what a stateful signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
 | [`Scheme/Core/`](Scheme/Core) | The algorithms and the Keccak sponges. `Scheme/Spec.lean` instantiates them with the permutation oracle. |
+| [`Audit/`](Audit) | The scheme as the audit of `8bb05c9` reviewed it, word for word, and the proof that `Scheme/` computes the same. See [AUDIT-DELTA.md](AUDIT-DELTA.md). |
 
 Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
 `Scheme/` tells you which scheme that is.
+
+[MAINTENANCE.md](MAINTENANCE.md) lists what each check guarantees, where it runs, and the rules for changing
+the reference.
 
 ## Theorems
 
@@ -55,6 +59,8 @@ The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS
 are stated with are the ones written there) and the Lean known answers in `Tests/`. The signing
 known answer that rebuilds 1,024 one-time keys runs in the native corpus replay.
 
+`python3 scripts/check_audit_copy.py` checks that `Audit/Pin8bb05c9/` is the audited text.
+
 ## Native runners
 
 ```sh
@@ -98,17 +104,45 @@ queries of keygen, sign, and verify as forward queries, for every possible oracl
 
 ### Differential campaign
 
-The generator cycles through key and message fields, the randomizer, WOTS chains, both parts of
-the authentication path, and the leaf index. The checked-in corpus includes the last legal index
-as a valid control. The generator adds explicit requests at `2^32` and `2^32 + 1`. The reference runner's `verifyTrace` operation
-classifies the exit from the input checks and the observed hash calls. The campaign checks all
-six reject exits and writes a [region-by-exit table](Tests/VerificationCoverage.md).
+The campaign has two stages. `scripts/fuzz_sign.py` compares key generation and signing. A full key
+hashes 2^32 one-time keys, so the campaign compares three things:
 
-The command below uses PyCryptodome for the Python verifier's Keccak-256 and Foundry with solc
-0.8.39 for Solidity. It uses the x86-64 Linux archive of
-[leanVM bindings v0.23.0](https://github.com/leanEthereum/leanVM/releases/tag/bindings-v0.23.0).
-The leanVM adapter prefixes the leaf index as four little-endian bytes. Both external ABIs
-require a 32-bit index, and the typed Solidity ABI also requires a 36-byte key and message.
+- **Pruned keys.** Each key covers one or two aligned 1,024-leaf blocks, built both by `evm/xmss.py`'s
+  `keygen_range` and by leanVM's `lpq_xmss_secret_key_from_seed_pruned`. P binds the range, and
+  surrogates stand in for the subtrees outside it. Python and leanVM must return the same public key.
+- **Reduced trees.** The specification's key generation (`keygenReduced`) must agree with Python's
+  tree of the same height.
+- **Signatures.** Python, leanVM and fast Lean must return the same signatures and refusals. The
+  native reference runner repeats a subset. For a range made of whole blocks, the specification's
+  signer reads exactly the pruned signer's path, so the Lean runners sign with the Python key's stored
+  levels.
+
+The first key starts at index 0 and the second ends at the top of the index space. Their seeds are
+all-zero and all-`ff`. The first key also signs wrong-length messages and indices outside its range
+or at 2^32. Every fresh signature must then pass all four verifiers.
+
+`scripts/fuzz_verify.py` mutates valid signatures, keys and messages. It cycles through the key and
+message fields, the randomizer, the WOTS chains, both parts of the authentication path, and the leaf
+index. `--extra-corpus` adds the fresh signatures from the first stage as fixtures. The checked-in
+corpus includes the last legal index as a valid control, and the generator adds explicit requests
+at `2^32` and `2^32 + 1`.
+
+A regrind mutation replaces the randomizer or the message by another whose digest digits also sum to
+T. The digit check passes, the chains then run from the wrong positions, and only the final root
+comparison can reject. The reference runner's `verifyTrace` operation classifies the exit from the
+input checks and the observed hash calls. The campaign checks all six reject exits and writes a
+[region-by-exit table](Tests/VerificationCoverage.md).
+
+The commands below need:
+
+- PyCryptodome, for the Python implementation's Keccak-256;
+- Foundry with solc 0.8.39, for the Solidity comparison;
+- the x86-64 Linux archive of
+  [leanVM bindings v0.23.0](https://github.com/leanEthereum/leanVM/releases/tag/bindings-v0.23.0).
+
+leanVM's signature is the leaf index in four little-endian bytes followed by the 1,890-byte
+signature. The adapters check and add that prefix. Both external ABIs require a 32-bit index, and
+the typed Solidity ABI also requires a 36-byte key and message.
 
 ```sh
 lake build ref fast
@@ -116,16 +150,38 @@ gh release download bindings-v0.23.0 --repo leanEthereum/leanVM \
   --pattern lean-pq-zig-0.23.0.tar.gz --dir .lake
 (cd .lake && echo '1d7e10968c1371f201dfe49d6bcb027bf1f64468c997297dd0c20bcfa272cea7  lean-pq-zig-0.23.0.tar.gz' | sha256sum -c -)
 tar -xzf .lake/lean-pq-zig-0.23.0.tar.gz -C .lake
-cc -shared -Wl,-u,lpq_xmss_verify -o .lake/libleanvm-xmss.so \
-  .lake/lean-pq-zig-0.23.0/native/x86_64-linux-gnu/liblean_pq_native.a -ldl -lpthread -lm
-python3 scripts/fuzz_verify.py --seed 829 --mutations 32768 --workers 8 \
-  --leanvm .lake/libleanvm-xmss.so --solidity --coverage-table Tests/VerificationCoverage.md
+cc -shared -Wl,--whole-archive .lake/lean-pq-zig-0.23.0/native/x86_64-linux-gnu/liblean_pq_native.a \
+  -Wl,--no-whole-archive -ldl -lpthread -lm -o .lake/libleanvm.so
+python3 scripts/fuzz_sign.py --seed 20261215 --keys 8 --messages 6 --heights 0 3 7 10 \
+  --reference-messages 1 --workers 4 --leanvm .lake/libleanvm.so \
+  --emit-valid .lake/campaign/fresh-valid.jsonl --report Tests/SigningCampaign.md
+python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --regrinds 64 --workers 4 \
+  --extra-corpus .lake/campaign/fresh-valid.jsonl --leanvm .lake/libleanvm.so --solidity \
+  --coverage-table Tests/VerificationCoverage.md
 ```
 
-Seed 829 exercised 32,772 cases with no disagreements. Fast Lean and Python each checked
-32,772 cases, leanVM checked 30,039, and Solidity checked 24,579. The campaign saves disagreements
-to `.lake/verify-mismatches.jsonl`. Pass `--replay` with that file and a separate
-`--mismatches` output to reproduce them.
+Each stage appends disagreements to a mismatch file under `.lake`. Pass `fuzz_verify.py --replay` with
+that file and a separate `--mismatches` output to reproduce them.
+
+Seed 20261215 of the signing stage found no disagreements:
+
+- eight pruned public keys from Python and leanVM;
+- four reduced-tree keys;
+- 53 signing requests, compared across 28 fast-Lean, 52 leanVM and 4 reference-runner outputs;
+- 48 fresh signatures, accepted by all four verifiers.
+
+See the [signing table](Tests/SigningCampaign.md). Seed 829 of the verification stage ran 16,384
+mutations, 128 regrinds and 50 valid controls, and found no disagreements:
+
+- 16,564 comparisons for fast Lean and for Python;
+- 15,197 for leanVM;
+- 12,465 through the Solidity ABI.
+
+Every regrind passed the digit check and was rejected at the root.
+
+`.github/workflows/formal-campaign.yml` runs both stages every night, with the date as the seed and
+six keys, six messages per key, 8,192 mutations and 32 regrinds of each kind. It uploads the reports
+and any mismatches. A pull request that changes the campaign scripts runs a short version.
 
 ### Verification benchmark
 
