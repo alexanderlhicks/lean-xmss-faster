@@ -61,6 +61,45 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
   return some (fast ≤ regressionMultiplier * baseline)
 
+private def timePair {α : Type} (i : Nat) (one four : Unit → α) :
+    IO ((α × Nat) × (α × Nat)) := do
+  if i % 2 == 0 then
+    let x ← time one
+    let y ← time four
+    return (x, y)
+  else
+    let y ← time four
+    let x ← time one
+    return (x, y)
+
+/-- The single-leaf control already uses four-way chains. Compare the entire
+ordered list, including tails and SHAKE inputs on either side of one rate block. -/
+private def benchLeaves : IO Unit := do
+  let P := (List.range N).map Nat.toUInt8
+  let S := (List.range 32).map Nat.toUInt8
+  let one := fun p s first count ↦ (List.range count).map fun i ↦ Fast.wotsPkNode p s (first + i)
+  let four := Fast.LeafBatch.generate
+  let check := fun (a b : List Fast.Node) (first : Nat) ↦ do
+    unless a.map Fast.writeNode == b.map Fast.writeNode do
+      throw (IO.userError s!"WOTS leaf mismatch starting at {first}")
+  for count in [:8] do
+    let first := 2 ^ H - count
+    check (one P S first count) (four P S first count) first
+  for size in [95, 96, 97] do
+    let seed := List.replicate size 1
+    check (one P seed 1022 5) (four P seed 1022 5) 1022
+  let count := 32
+  let mut single := #[]
+  let mut batched := #[]
+  for i in [:101] do
+    let first := i * count
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ one P S first count) (fun _ ↦ four P S first count)
+    check a b first
+    if i > 0 then
+      single := single.push t
+      batched := batched.push u
+  IO.println s!"{count} WOTS leaves: individual {median single} µs, batched {median batched} µs"
+
 /-- Scalar control for a single signing block. Use the same packed inputs as
 the fast builder and recompute the global parent addresses independently. -/
 private def scalarTree (header : FastKeccak.Packed) (first : Nat) (leaves : Array Fast.Node) :
@@ -86,14 +125,7 @@ private def benchParents : IO Unit := do
     let first := (if i == 100 then 2 ^ H - count else i * count)
     let one := fun _ : Unit ↦ scalarTree header first leaves
     let four := fun _ : Unit ↦ Fast.merkleNodes header first CACHED leaves
-    let ((a, t), (b, u)) ← if i % 2 == 0 then do
-      let x ← time one
-      let y ← time four
-      pure (x, y)
-    else do
-      let y ← time four
-      let x ← time one
-      pure (x, y)
+    let ((a, t), (b, u)) ← timePair i one four
     let encode := fun (xs : List (Array Fast.Node)) ↦ xs.map fun level ↦ level.map Fast.writeNode
     unless encode a == encode b do throw (IO.userError s!"parent mismatch in block starting at {first}")
     if i > 0 then
@@ -102,11 +134,12 @@ private def benchParents : IO Unit := do
   IO.println s!"{count - 1} parents: scalar {median scalar} µs, batched {median batched} µs"
 
 def main (args : List String) : IO Unit := do
+  if args == ["--leaves"] then return ← benchLeaves
   if args == ["--parents"] then return ← benchParents
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --parents or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --leaves, --parents or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

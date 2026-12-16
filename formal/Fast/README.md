@@ -27,7 +27,7 @@ them. It also states what the compiled executable trusts beyond them.
 | Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
 | --- | --- | --- | --- | --- |
 | `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
-| `keygen` | `Fast.keygen`, with array-backed Merkle levels whose parents are hashed four at a time, and four-way WOTS chains fed straight from SHAKE256 output lanes (`FastKeccak.ShakeChains.endpoints`) | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygen` | `Fast.keygen`, with array-backed Merkle levels whose parents are hashed four at a time, and WOTS leaves generated four at a time (`Fast.LeafBatch.generate`): four-way SHAKE256 and compression across leaves, four-way chains within each leaf, with endpoints fed straight into the compressor's lanes | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
 | `keygenReduced` | `Fast.keygenWith` | `Ref.keygenWith` | `Fast.keygenWith_eq` | `Implementation.keygenWith_eq` |
 | `sign` | `Fast.sign`, which keeps the lower block's levels packed and encodes only the selected siblings | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
@@ -90,6 +90,7 @@ trusts the following:
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree on a corpus request, or a cached session differs from stateless signing. `Tests/RetainedLevels.jsonl` has `fast` and `fast-native` reproduce a height-11 key's retained upper levels, computed by `evm/xmss.py` |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
+| `benchVerify --leaves`, `benchVerify-native --leaves` | `Formal` | four-leaf WOTS generation differs from leaf-by-leaf `wotsPkNode` |
 | `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign` | fast Lean, the reference runner, `evm/xmss.py`, leanVM or the Solidity verifier disagree |
 
 ### The CPU-specific build

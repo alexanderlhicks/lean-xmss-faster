@@ -2,7 +2,7 @@ module
 
 public import Fast.Search
 public import Fast.Tree
-public import Fast.Wots
+public import Fast.LeafBatch
 
 @[expose] public section
 
@@ -64,7 +64,7 @@ def TreeLevels.upper (tree : TreeLevels) (cached : Nat) : List (List Bytes) :=
 
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
 def levels (P S : Bytes) (first count height : Nat) : TreeLevels :=
-  let leaves := (List.range count).map fun j ↦ wotsPkNode P S (first + j)
+  let leaves := LeafBatch.generate P S first count
   if P.length = N then
     .inl (merkleNodes (FastKeccak.singleInit (treePrefix P).toArray) first height leaves.toArray)
   else

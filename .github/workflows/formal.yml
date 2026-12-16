@@ -34,6 +34,8 @@ jobs:
           PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.linkcheck ref fast fast-native
           .lake/build/bin/benchVerify --parents
           .lake/build/bin/benchVerify-native --parents
+          .lake/build/bin/benchVerify --leaves
+          .lake/build/bin/benchVerify-native --leaves
           python3 scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl
           python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
           python3 scripts/check_signing_cache.py --runner fast-native
