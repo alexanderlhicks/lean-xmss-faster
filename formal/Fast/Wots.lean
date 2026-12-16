@@ -2,6 +2,7 @@ module
 
 public import HashSigTools.Fast.Chains
 public import Fast.Tree
+public import Fast.Compression
 
 @[expose] public section
 
@@ -67,22 +68,16 @@ def readNodes : Nat → Bytes → List Node
   | 0, _ => []
   | n + 1, data => readChainValue data :: readNodes n (data.drop N)
 
-/-- Serialize the endpoints once, in the order required by WOTS compression. -/
-def writeNodes : List Node → Bytes
-  | [] => []
-  | v :: vs => prependWord v.lo (prependWord v.mid
-      (v.hi.toUInt8 :: (v.hi >>> 8).toUInt8 :: writeNodes vs))
-
-def endpointBytes (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat) : Bytes :=
-  let header := chainHeader P leaf
-  if P.length = N ∧ data.length = V * N then
-    writeNodes (recoverNodes header ds (readNodes V data))
-  else
-    ((chunks data N).zipIdx.map fun (v, i) ↦
-      chainWith header P leaf i v (ds.getD i 0) (W - 1)).flatten
+/-- The first V nodes are the chain inputs. The authentication path can remain attached. -/
+def endpoints (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat) : List Node :=
+  recoverNodes (chainHeader P leaf) ds (readNodes V data)
 
 def wotsPkNode (P S : Bytes) (leaf : Nat) : Node :=
   let material := shakeRead (P ++ adrs WOTS_PRF leaf ++ S) .chains
-  hashNode (P ++ adrs WOTS_PK leaf ++ endpointBytes P leaf material [])
+  if P.length = N then compress P leaf (endpoints P leaf material [])
+  else
+    let ends := (chunks material N).zipIdx.map fun (v, i) ↦
+      chain P leaf i v 0 (W - 1)
+    hashNode (P ++ adrs WOTS_PK leaf ++ ends.flatten)
 
 end leanXMSS.Fast

@@ -3,6 +3,7 @@ module
 public import HashSigTools.Proof.Chains
 public import Fast.Wots
 public import Proof.Fast.Tree
+public import Proof.Fast.Compression
 
 @[expose] public section
 
@@ -133,39 +134,43 @@ theorem readNodes_eq (n : Nat) (data : Bytes) (h : data.length = n * N) :
       conv => rhs; rw [chunks.eq_def]
       rfl
 
-theorem writeNodes_eq (nodes : List Node) :
-    writeNodes nodes = (nodes.map writeNode).flatten := by
-  induction nodes with
-  | nil => rfl
-  | cons v vs ih => rw [writeNodes, ih]; rfl
+theorem readNodes_take (n : Nat) (data : Bytes) :
+    readNodes n (data.take (n * N)) = readNodes n data := by
+  induction n generalizing data with
+  | zero => rfl
+  | succ n ih =>
+    rw [Nat.succ_mul, readNodes, readNodes, List.drop_take, Nat.add_sub_cancel, ih]
+    rw [readChainValue_take (data.take _), List.take_take, Nat.min_eq_left (by omega),
+      ← readChainValue_take]
 
-theorem endpointBytes_eq (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat) :
-    endpointBytes P leaf data ds = ((chunks data N).zipIdx.map fun (v, i) ↦
-      Gen.chain (M := Id) keccak P leaf i v (ds.getD i 0) (W - 1)).flatten := by
-  unfold endpointBytes
-  dsimp only
-  split
-  · rename_i h
-    rw [writeNodes_eq, recoverNodes_eq, ← readNodes_eq _ _ h.2, List.zipIdx_map,
-      List.map_map, List.map_map]
-    apply congrArg List.flatten
-    apply List.map_congr_left
-    rintro ⟨v, i⟩ _
-    dsimp only [Function.comp, Prod.map, id]
-    exact chainNodes_eq P leaf i v _ _ h.1
-  · apply congrArg List.flatten
-    apply List.map_congr_left
-    rintro ⟨v, i⟩ _
-    exact chain_eq P v leaf i _ _
+theorem endpoints_eq (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat)
+    (hp : P.length = N) (hd : V * N ≤ data.length) :
+    (endpoints P leaf data ds).flatMap writeNode =
+      ((chunks (data.take (V * N)) N).zipIdx.map fun (v, i) ↦
+        Gen.chain (M := Id) keccak P leaf i v (ds.getD i 0) (W - 1)).flatten := by
+  have ht : (data.take (V * N)).length = V * N := by rw [List.length_take, Nat.min_eq_left hd]
+  rw [endpoints, List.flatMap_def, recoverNodes_eq, ← readNodes_eq _ _ ht,
+    readNodes_take, List.zipIdx_map, List.map_map, List.map_map]
+  apply congrArg List.flatten
+  apply List.map_congr_left
+  rintro ⟨v, i⟩ _
+  dsimp only [Function.comp, Prod.map, id]
+  exact chainNodes_eq P leaf i v _ _ hp
 
 theorem wotsPkNode_eq (P S : Bytes) (leaf : Nat) :
     writeNode (wotsPkNode P S leaf) = Gen.wotsPk (M := Id) keccak shakeRead P S leaf := by
+  let material := shakeRead (P ++ adrs WOTS_PRF leaf ++ S) .chains
+  have hm : material.length = V * N := by
+    simp [material, shakeRead, shake, HashSig.XofRead.bytes, HashSig.xofBytes, V, N]
   unfold wotsPkNode Gen.wotsPk
-  dsimp only
-  rw [endpointBytes_eq, hashNode_eq]
-  simp only [Bind.bind]
+  simp only [Gen.wotsSecrets, Bind.bind, Functor.map]
   rw [show ∀ {α β : Type} (xs : List α) (f : α → Id β),
     (xs.mapM f : List β) = xs.map f from fun _ _ ↦ List.idRun_mapM]
-  rfl
+  split
+  · rename_i hp
+    rw [compress_eq, endpoints_eq _ _ material _ hp (Nat.le_of_eq hm.symm), List.take_of_length_le (Nat.le_of_eq hm)]
+    rfl
+  · rw [hashNode_eq]
+    simp only [chain_eq]
 
 end leanXMSS.Fast

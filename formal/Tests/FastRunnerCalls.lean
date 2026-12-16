@@ -5,4 +5,4 @@ import HashSigTools.Runner.CompiledCalls
 
 open HashSigTools HashSigTools.Runner
 
-run_cmd CompiledCalls.check ``main [``FastKeccak.permute, ``FastKeccak.round4] [``Keccak.round]
+run_cmd CompiledCalls.check ``main [``FastKeccak.permute, ``FastKeccak.wideRounds] [``Keccak.round]

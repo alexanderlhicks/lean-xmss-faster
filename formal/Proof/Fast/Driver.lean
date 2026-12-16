@@ -47,58 +47,66 @@ private theorem chains_eq (P : Bytes) (e : Nat) (values : List Bytes) (ds : List
   rintro ⟨v, i⟩ _
   exact chain_eq P v e i _ _
 
-private theorem leafFromBytes_eq (P : Bytes) (e : Nat) (ends : Bytes) :
-    leafFromBytes P e ends = Gen.th (M := Id) keccak P (adrs WOTS_PK e) ends :=
-  hashNode_eq P _ _
+private theorem prependDigits_eq (b : UInt8) (tail : List Nat) :
+    prependDigits b tail =
+      b.toNat / 64 % 4 :: b.toNat / 16 % 4 :: b.toNat / 4 % 4 :: b.toNat / 1 % 4 :: tail := by
+  simp [prependDigits]
 
-private theorem climbStep_eq (P value sibling : Bytes) (e z : Nat)
-    (hp : P.length = N) (hv : value.length = N) (hs : sibling.length = N) :
-    writeNode (climbStep (singleInit (treePrefix P).toArray) e (readChainValue value) (sibling, z)) =
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+private theorem digestDigits_eq (d : Keccak.Digest256) :
+    wordDigits d[0] (wordDigits d[1]
+      (prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 []))) =
+    Gen.digitsOf (digestBytes d) := by
+  have hd : #v[d[0], d[1], d[2], d[3]] = d := by
+    apply Vector.ext
+    intro i hi
+    have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> rfl
+  conv => rhs; rw [← hd]
+  simp only [wordDigits, prependDigits_eq]
+  rfl
+
+theorem digits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
+    digits P root e m R = Gen.digits (M := Id) keccak P root e m R := by
+  unfold digits
+  rw [digestDigits_eq]
+  unfold Gen.digits keccak
+  rfl
+
+private theorem climbStep_eq (P : Bytes) (value sibling : Node) (e z : Nat)
+    (hp : P.length = N) :
+    writeNode (climbStep (singleInit (treePrefix P).toArray) e value (sibling, z)) =
       Gen.treeNode (M := Id) keccak P (z + 1) (e / 2 ^ (z + 1))
-        (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value) := by
-  simp only [climbStep, readChainValue_eq _ hv, readChainValue_eq _ hs]
+        (if e / 2 ^ z % 2 = 0 then writeNode value ++ writeNode sibling
+         else writeNode sibling ++ writeNode value) := by
+  simp only [climbStep]
   split
-  · exact parentHash_eq _ _ _ _ _ hp hv hs
-  · exact parentHash_eq _ _ _ _ _ hp hs hv
+  · simpa only [readNode_writeNode, Gen.treeNode] using
+      parentHash_eq P _ _ (z + 1) (e / 2 ^ (z + 1)) hp (writeNode_length value) (writeNode_length sibling)
+  · simpa only [readNode_writeNode, Gen.treeNode] using
+      parentHash_eq P _ _ (z + 1) (e / 2 ^ (z + 1)) hp (writeNode_length sibling) (writeNode_length value)
 
 private theorem climbFold_eq (P : Bytes) (e : Nat) (hp : P.length = N)
-    (steps : List (Bytes × Nat)) (value : Bytes) (hv : value.length = N)
-    (hs : ∀ entry ∈ steps, entry.1.length = N) (hne : steps ≠ []) :
-    writeNode (steps.foldl (climbStep (singleInit (treePrefix P).toArray) e) (readChainValue value)) =
-      steps.foldlM (m := Id) (fun value (sibling, z) ↦
+    (steps : List (Node × Nat)) (value : Node) :
+    writeNode (steps.foldl (climbStep (singleInit (treePrefix P).toArray) e) value) =
+      (steps.map (Prod.map writeNode id)).foldlM (m := Id) (fun value (sibling, z) ↦
         Gen.treeNode keccak P (z + 1) (e / 2 ^ (z + 1))
-          (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value)) value := by
+          (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value)) (writeNode value) := by
   induction steps generalizing value with
-  | nil => contradiction
+  | nil => rfl
   | cons entry steps ih =>
     rcases entry with ⟨sibling, z⟩
-    rw [List.foldl_cons, List.foldlM_cons]
-    dsimp only [Bind.bind]
-    rw [← climbStep_eq P value sibling e z hp hv (hs (sibling, z) (by simp))]
-    cases steps with
-    | nil => rfl
-    | cons hd tl =>
-      have h := ih _ (writeNode_length (climbStep (singleInit (treePrefix P).toArray)
-        e (readChainValue value) (sibling, z))) (fun x hx ↦ hs x (List.mem_cons_of_mem _ hx)) (by simp)
-      rw [readChainValue_eq _ (writeNode_length _), readNode_writeNode] at h
-      exact h
-
-theorem climb_eq (P value : Bytes) (e : Nat) (path : List Bytes) :
-    climb P value e path = Gen.climb (M := Id) (Gen.treeNode keccak P) value e path := by
-  unfold climb
-  split
-  · rename_i h
-    have hs : ∀ entry ∈ path.zipIdx, entry.1.length = N := by
-      intro entry he
-      exact eq_of_beq (List.all_eq_true.mp h.2.2 entry.1 (List.fst_mem_of_mem_zipIdx he))
-    unfold Gen.climb
-    generalize path.zipIdx = steps at *
-    cases steps with
-    | nil => rfl
-    | cons hd tl => exact climbFold_eq P e h.1 _ value h.2.1 hs (by simp)
-  · unfold treeNode
-    rw [treeNode_function_eq]
+    rw [List.foldl_cons, List.map_cons, List.foldlM_cons, ih, climbStep_eq _ _ _ _ _ hp]
     rfl
+
+theorem climb_eq (P : Bytes) (value : Node) (e : Nat) (path : Bytes)
+    (hp : P.length = N) (hs : path.length = H * N) :
+    climb P value e path =
+      Gen.climb (M := Id) (Gen.treeNode keccak P) (writeNode value) e (chunks path N) := by
+  unfold climb Gen.climb
+  rw [← readNodes_eq _ _ hs, List.zipIdx_map]
+  exact climbFold_eq P e hp _ value
 
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     verify pk e m sig = Ref.verify Keccak.keccakF1600 pk e m sig := by
@@ -107,12 +115,19 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
   split
   · rfl
-  · unfold Gen.wotsPkFromSig digits
+  · rename_i h
+    have hp : (pk.drop N).length = N := by rw [List.length_drop]; omega
+    have hs : (sig.drop (N + V * N)).length = H * N := by
+      rw [List.length_drop]; unfold SIG at h; omega
+    have hd : V * N ≤ (sig.drop N).length := by
+      rw [List.length_drop]; unfold SIG at h; omega
+    unfold Gen.wotsPkFromSig
+    rw [digits_eq]
     dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
     split
     · rfl
-    · rw [climb_eq, leafFromBytes_eq, endpointBytes_eq, mapM_id]
+    · rw [climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 theorem levels_eq (P S : Bytes) (first count height : Nat) :
     levels P S first count height =

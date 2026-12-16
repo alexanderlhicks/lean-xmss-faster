@@ -11,16 +11,14 @@ private theorem round4_interleave (a b c d : Packed) (rc : UInt64) :
     round4 (interleave a b c d) rc =
       interleave (round a rc) (round b rc) (round c rc) (round d rc) := rfl
 
-private theorem fold4_interleave (rc : List UInt64) (a b c d : Packed) :
-    rc.foldl round4 (interleave a b c d) =
-      interleave (rc.foldl round a) (rc.foldl round b) (rc.foldl round c) (rc.foldl round d) := by
-  induction rc generalizing a b c d with
-  | nil => rfl
-  | cons r rs ih => simp only [List.foldl_cons, round4_interleave, ih]
+private theorem wideRounds_interleave (a b c d : Packed) (r0 r1 r2 r3 : UInt64) :
+    wideRounds (interleave a b c d) r0 r1 r2 r3 =
+      interleave (fourRounds a r0 r1 r2 r3) (fourRounds b r0 r1 r2 r3)
+        (fourRounds c r0 r1 r2 r3) (fourRounds d r0 r1 r2 r3) := by
+  simp only [wideRounds, pairRounds, round4_interleave, fourRounds]
 
 theorem permute4_eq (x : Four Packed) : permute4 x = x.map permute := by
-  unfold permute4 Four.map
-  simp only [fold4_interleave, permute_eq_fold]
+  simp only [permute4, Four.map, wideRounds_interleave, permute]
   rfl
 
 theorem mapInFours_eq {α β : Type} (single : α → β) (batch : Four α → Four β)
