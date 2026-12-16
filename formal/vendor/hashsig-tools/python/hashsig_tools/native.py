@@ -14,21 +14,47 @@ def main():
     subprocess.run(["lake", "build", *targets], check=True)
     prefix = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip())
     bindir = Path(".lake/build/bin")
-    # Use Lake's exact dependency closure and link flags. Compile the same generated C,
+    # Use Lake's exact dependency closure and link flags. Compile the same Lean sources,
     # without editing Lake's objects or affecting subsequent portable builds.
-    args = (bindir / "fast.rsp").read_text().splitlines()
-    kernel, = [arg for arg in args if arg.strip('"').endswith("/HashSigTools/Fast/Four.c.o.export")]
-    source = Path(kernel.strip('"').removesuffix(".o.export"))
-    arch = ["-march=native", "-mprefer-vector-width=256"] if platform.machine() == "x86_64" else ["-mcpu=native"]
+    x86 = platform.machine() == "x86_64"
+    avx512 = x86 and "__AVX512F__" in subprocess.check_output(
+        [prefix / "bin/clang", "-march=native", "-dM", "-E", "-x", "c", "-"], input="", text=True)
+    widths = {"Four": 256, "Eight": 512}
+    # The same Lean proof covers both values of the chain batch option.
+    options = {}
+    if avx512:
+        widths["Chain8"] = 512
+        options = {"Eight": "-Dcompiler.small=50000", "Chain8": "-Dweak.hashsig.eightChains=true"}
+    print("WOTS chain batches: eight-way (AVX-512, Chain8 re-elaborated with hashsig.eightChains)"
+          if avx512 else "WOTS chain batches: four-way (no AVX-512)", flush=True)
     with tempfile.TemporaryDirectory(dir=bindir) as tmp:
-        obj = Path(tmp) / "Four.o"
-        subprocess.run(["leanc", "-c", str(source), "-o", str(obj), "-O3", "-DNDEBUG",
-                        "-DLEAN_EXPORTING", "-fPIC", "-ffunction-sections", "-fdata-sections",
-                        *arch, "-mllvm", "-slp-threshold=-1000",
-                        "-mllvm", "-slp-recursion-max-depth=24"], check=True)
+        objects = {}
         for name in targets:
             args = (bindir / f"{name}.rsp").read_text().splitlines()
-            args[args.index(kernel)] = f'"{obj}"'
+            for kernel, width in widths.items():
+                suffix = f"/HashSigTools/Fast/{kernel}.c.o.export"
+                matches = [arg for arg in args if arg.strip('"').endswith(suffix)]
+                if not matches:
+                    continue
+                arg, = matches
+                if arg not in objects:
+                    source = Path(arg.strip('"').removesuffix(".o.export"))
+                    obj = Path(tmp) / f"{kernel}.o"
+                    arch = (["-march=native", f"-mprefer-vector-width={width}"]
+                            if x86 else ["-mcpu=native"])
+                    if kernel in options:
+                        # Keep Lake's module name, package and imports.
+                        setup = source.with_suffix(".setup.json")
+                        source = Path(tmp) / f"{kernel}.c"
+                        lean = Path(__file__).resolve().parents[2] / "HashSigTools/Fast" / f"{kernel}.lean"
+                        subprocess.run([prefix / "bin/lean", f"--setup={setup}", options[kernel],
+                                        "-c", source, lean], check=True)
+                    subprocess.run(["leanc", "-c", str(source), "-o", str(obj), "-O3", "-DNDEBUG",
+                                    "-DLEAN_EXPORTING", "-fPIC", "-ffunction-sections", "-fdata-sections",
+                                    *arch, "-mllvm", "-slp-threshold=-1000",
+                                    "-mllvm", "-slp-recursion-max-depth=24"], check=True)
+                    objects[arg] = f'"{obj}"'
+                args[args.index(arg)] = objects[arg]
             rsp = Path(tmp) / f"{name}-native.rsp"
             rsp.write_text("\n".join(args) + "\n")
             subprocess.run([prefix / "bin/clang", "-o", bindir / f"{name}-native", f"@{rsp}"], check=True)

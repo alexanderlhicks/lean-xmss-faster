@@ -2,7 +2,7 @@ module
 
 public import Fast.LeafBatch
 public import Proof.Fast.Wots
-public import HashSigTools.Proof.Four
+public import HashSigTools.Proof.Chain8
 
 @[expose] public section
 
@@ -71,20 +71,17 @@ private theorem absorb_eq (n : Nat) (states : Four Packed) (ws : Four Words) :
         full_eq _ _ _ hb, full_eq _ _ _ hc, full_eq _ _ _ hd]
     · rfl
 
-private theorem endpointWords_eq (batch : Nat → Four Node → Four Node)
+private theorem groups_length (batch : Nat → Four Node → Four Node)
     (start groups : Nat) (ws : Words) :
-    endpointWords batch start groups ws =
-      Compression.groupWords (ShakeChains.consume batch start groups ws) ∧
     (ShakeChains.consume batch start groups ws).length % 4 = 0 := by
   induction start, groups, ws using ShakeChains.consume.induct batch with
   | case1 start n a b c d e f g h i rest ih =>
-    rw [endpointWords, ShakeChains.consume, Compression.groupWords, ih.1]
-    refine ⟨rfl, ?_⟩
+    rw [ShakeChains.consume]
     simp only [List.length_cons]
     omega
   | case2 n start ws h =>
-    rw [ShakeChains.consume.eq_2 _ _ _ _ h, endpointWords.eq_2 _ _ _ _ h]
-    exact ⟨rfl, rfl⟩
+    rw [ShakeChains.consume.eq_2 _ _ _ _ h]
+    rfl
 
 private def digestWords (ws : Words) : Node :=
   digestNode (Compression.absorbWords (pack (Vector.replicate 25 0)) ws)
@@ -101,7 +98,8 @@ private theorem leaf_eq (P S : Bytes) (i : Nat) (hp : P.length = N) :
   rw [ite_eq_left hp]
   unfold leafWords compress Compression.digest ShakeChains.endpoints
   dsimp only
-  rw [(endpointWords_eq _ _ _ _).1, ite_eq_left ⟨hh, (endpointWords_eq _ _ _ _).2⟩]
+  rw [Chain8.endpointWords_eq, ite_eq_left ⟨hh, groups_length _ _ _ _⟩]
+  unfold Chain8.batch4 Chain8.templates
   unfold digestWords
   generalize Compression.absorbWords _ _ = state
   rfl

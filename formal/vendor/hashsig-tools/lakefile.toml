@@ -7,9 +7,9 @@ name = "HashSigTools"
 globs = ["HashSigTools.+"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
 
-# Limit the SLP tuning to the four-way Keccak kernel. Keep the default target portable.
+# Limit the SLP tuning to the parallel Keccak kernels. Keep the default target portable.
 [[lean_lib]]
 name = "Four"
-roots = ["HashSigTools.Fast.Four"]
+roots = ["HashSigTools.Fast.Four", "HashSigTools.Fast.Eight"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
 moreLeancArgs = ["-mllvm", "-slp-threshold=-1000", "-mllvm", "-slp-recursion-max-depth=24"]

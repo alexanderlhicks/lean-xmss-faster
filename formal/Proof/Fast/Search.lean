@@ -1,7 +1,7 @@
 module
 
 public import Fast.Search
-public import HashSigTools.Proof.Four
+public import HashSigTools.Proof.Eight
 public import Proof.Fast.Nodes
 
 @[expose] public section
@@ -11,14 +11,19 @@ namespace leanXMSS.Fast
 open Spec FastKeccak
 
 private theorem byteWeight_eq (b : UInt8) :
-    byteWeight b = b.toNat / 64 % 4 + b.toNat / 16 % 4 + b.toNat / 4 % 4 + b.toNat / 1 % 4 := by
+    byteWeight b = UInt16.ofNat (b.toNat / 64 % 4 + b.toNat / 16 % 4 + b.toNat / 4 % 4 + b.toNat / 1 % 4) := by
   simp [byteWeight, weights]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 theorem digestWeight_eq (s : Packed) :
     digestWeight s = (Gen.digitsOf (digestBytes (packedDigest s))).sum := by
-  simp only [digestWeight, wordWeight, byteWeight_eq, Nat.add_assoc]
+  simp only [digestWeight, laneWeight, wordWeight, byteWeight_eq, ← UInt16.ofNat_add,
+    UInt16.toNat_ofNat', Nat.add_assoc]
+  rw [Nat.mod_eq_of_lt (by
+    apply Nat.lt_of_le_of_lt
+    · repeat' first | apply Nat.add_le_add | exact Nat.le_of_lt (Nat.mod_lt _ (by decide))
+    · decide)]
   rfl
 
 private theorem be_split (x : Nat) :
@@ -119,39 +124,44 @@ private theorem searchLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat
       rw [tail]
       exact congrArg (fun count ↦ (rest.1, count)) (Nat.add_right_comm tried 1 rest.2)
 
-attribute [local irreducible] digestWeight permute permute4
+attribute [local irreducible] digestWeight permute Eight.permute8
 
-private theorem eval4_eq (test : WeightTest) (low : Nat) :
-    test.eval4 low = ⟨test.eval low, test.eval (low + 1), test.eval (low + 2),
-      test.eval (low + 3)⟩ := by
+private theorem eval8_eq (test : WeightTest) (low : Nat) :
+    test.eval8 low = ⟨⟨test.eval low, test.eval (low + 1), test.eval (low + 2),
+      test.eval (low + 3)⟩, ⟨test.eval (low + 4), test.eval (low + 5),
+      test.eval (low + 6), test.eval (low + 7)⟩⟩ := by
   cases test with
-  | inl block => simp only [WeightTest.eval4, permute4_eq, Four.map, WeightTest.eval]
+  | inl block => simp only [WeightTest.eval8, Eight.permute8_eq, Eight.map, Four.map, WeightTest.eval]
   | inr data => rfl
 
-theorem search4_eq (suffix : Bytes) (limit high low : Nat) (weight : WeightTest) (tried : Nat) :
-    search4 suffix limit high low weight tried = searchLoop suffix limit high low weight tried := by
+theorem search8_eq (suffix : Bytes) (limit high low : Nat) (weight : WeightTest) (tried : Nat) :
+    search8 suffix limit high low weight tried = searchLoop suffix limit high low weight tried := by
   induction limit using Nat.strongRecOn generalizing high low weight tried with
   | ind limit ih =>
     match limit with
-    | 0 | 1 | 2 | 3 => rfl
-    | n + 4 =>
-      rw [search4]
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => rfl
+    | n + 8 =>
+      rw [search8]
       split
       · rename_i h
         have h0 : low ≠ 65535 := by omega
         have h1 : low + 1 ≠ 65535 := by omega
         have h2 : low + 2 ≠ 65535 := by omega
         have h3 : low + 3 ≠ 65535 := by omega
-        simp only [eval4_eq, ih n (by omega), searchLoop, h0, h1, h2, h3, ↓reduceIte,
+        have h4 : low + 4 ≠ 65535 := by omega
+        have h5 : low + 5 ≠ 65535 := by omega
+        have h6 : low + 6 ≠ 65535 := by omega
+        have h7 : low + 7 ≠ 65535 := by omega
+        simp only [eval8_eq, ih n (by omega), searchLoop, h0, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte,
           Nat.add_assoc, Nat.reduceAdd, foundAt]
       · rw [searchLoop]
-        simp only [ih (n + 3) (by omega), foundAt]
+        simp only [ih (n + 7) (by omega), foundAt]
 
 theorem randomizerTries_gen (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     randomizerTries P root e m base limit start =
       Gen.randomizerTries (M := Id) keccak P root e m base limit start := by
   unfold randomizerTries
-  rw [search4_eq, searchLoop_eq _ _ _ _ base limit start 0 _ _ rfl rfl]
+  rw [search8_eq, searchLoop_eq _ _ _ _ base limit start 0 _ _ rfl rfl]
   simp only [Nat.zero_add]
   rfl
 

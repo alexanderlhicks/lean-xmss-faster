@@ -1,6 +1,7 @@
 module
 
 public import Fast.Wots
+public import HashSigTools.Fast.Chain8
 
 @[expose] public section
 
@@ -48,20 +49,9 @@ def absorb : Nat → Four Packed → Four Words → Four Packed
       | k + 1 => absorb k next ⟨a.2, b.2, c.2, d.2⟩
     | _, _, _, _ => Four.zipWith Compression.absorbWords states ws
 
-/-- Feed each group of four chain outputs straight into the compressor's
-nine-lane encoding. This avoids building a list of 72 endpoints per leaf. -/
-@[specialize] def endpointWords (batch : Nat → Four Node → Four Node) :
-    Nat → Nat → Words → Words
-  | start, n + 1, a :: b :: c :: d :: e :: f :: g :: h :: i :: rest =>
-    let ys := batch start (ShakeChains.unpackFour a b c d e f g h i)
-    Compression.packFour ys.a ys.b ys.c ys.d (endpointWords batch (start + 4) n rest)
-  | _, _, _ => []
-
+/-- Eight chains at a time, packed directly into two groups of nine lanes. -/
 def leafWords (P : Bytes) (leaf : Nat) (ws : Words) : Words :=
-  let template := withHeight (chainHeader P leaf)
-  let ends := endpointWords (fun j nodes ↦ Chain18.run
-    ⟨template j, template (j + 1), template (j + 2), template (j + 3)⟩ nodes 0 (W - 1))
-    0 (V / 4) ws
+  let ends := Chain8.endpointWords (withHeight (chainHeader P leaf)) (W - 1) (V / 4) ws
   Compression.prefixWords 5 (P ++ adrs WOTS_PK leaf) ends
 
 /-- Five header lanes and 162 endpoint lanes occupy nine complete blocks
