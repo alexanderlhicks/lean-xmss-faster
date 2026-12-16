@@ -1,5 +1,6 @@
 import leanXMSS
 import Audit.Migration
+import Fast.Csimp
 
 /-!
 A check: this file adds no axiom. It fails to build if a headline theorem, or any declaration of any

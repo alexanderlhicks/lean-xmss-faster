@@ -1,0 +1,73 @@
+# Fast Keccak: what is proved and what is trusted
+
+`HashSigTools.Reference` is the readable Keccak-f[1600], Keccak-256 and SHAKE256. It imports
+only Init. `HashSigTools.Fast` holds the faster versions that the signature runners execute.
+Each fast function has a proved equality to the readable one for every input.
+
+## The fast functions and their equalities
+
+| Fast function | Readable function | Theorem |
+| --- | --- | --- |
+| `FastKeccak.keccakF1600`: packs the state into 25 `UInt64` fields, runs the 24 rounds as six groups of four, and unpacks | `Keccak.keccakF1600` | `FastKeccak.keccakF1600_eq : @keccakF1600 = @Keccak.keccakF1600` ([Proof/Keccak.lean](../Proof/Keccak.lean)) |
+| `FastKeccak.keccak256Short`: a sparse single block for inputs under 128 bytes, and full 136-byte blocks absorbed into packed lanes otherwise | `Keccak.keccak256` | `keccak256Short_eq` ([Proof/SingleBlock.lean](../Proof/SingleBlock.lean)) and `keccak256Array_eq` ([Absorb.lean](Absorb.lean)) |
+| `FastKeccak.shake256`: absorbs into packed lanes and writes output bytes from the lanes | `Keccak.shake256` | `shake256_eq` ([Proof/Shake.lean](../Proof/Shake.lean)), for every input and output length |
+| `FastKeccak.permute4`: four independent states interleaved lane by lane, with the scalar round applied to each | four calls of `permute` | `permute4_eq : permute4 x = x.map permute` ([Proof/Four.lean](../Proof/Four.lean)) |
+| `FastKeccak.mapInFours`: maps a list in batches of four, then one at a time for the remainder | `List.map` | `mapInFours_eq`, given a batch function equal to the single one |
+
+The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
+`AxiomsCheck.lean` checks every `HashSigTools` declaration it imports.
+
+## Running the readable functions at fast speed
+
+[Csimp.lean](Csimp.lean) proves `@Keccak.keccakF1600 = @FastKeccak.keccakF1600`,
+`@Keccak.keccak256 = @FastKeccak.keccak256Short` and `@Keccak.shake256 = @FastKeccak.shake256`
+as `@[csimp]` theorems. Code compiled after importing it calls the fast functions where its
+source names the readable ones. The substitution only applies to code compiled after the
+import. `Keccak.keccak256` itself and anything else compiled earlier keep the readable
+permutation.
+
+[Tests/Csimp.lean](../Tests/Csimp.lean) checks both directions on the IR that Lean's compiler
+produced. Probes that name the readable functions must reach `FastKeccak.permute` and never
+`Keccak.round`. The readable `Keccak.keccak256` and `Keccak.shake256` must still reach
+`Keccak.round`. [CompiledCalls.lean](../Runner/CompiledCalls.lean) performs the check by following
+every call in the IR.
+
+The runners never import this module. It imports `HashSigTools.Proof`, which neither runner's
+import check allows. The reference runner's check also rejects any `@[csimp]` theorem. The
+differential campaigns therefore compare two separately compiled programs.
+
+## What the executables trust
+
+The theorems are about Lean definitions. A runner executes the compiled code of those
+definitions, which adds the following to the trusted computing base:
+
+- Lean's compiler, from definitions through IR to C.
+- Lean's runtime and the toolchain's built-in implementations of `UInt8`, `UInt64`, `Nat`,
+  `List`, `Array` and `ByteArray` operations. These are `@[extern]` functions in `Init`, which
+  the import checks exempt along with `Lean` and `Std`.
+- The C compiler and linker shipped with Lean, and the C library.
+- The runner's JSON line protocol, which parses hex input and prints results. It has no proof.
+  Malformed requests produce errors, and the corpora and campaigns exercise it.
+
+The import checks enforce two further limits. Neither runner may link an `@[extern]` or
+`@[implemented_by]` override outside the toolchain, other than Lean's generated constructor
+index. The reference runner may not link an `@[csimp]` substitution.
+`python3 -m hashsig_tools.linkcheck` confirms that no symbol defined by any archive outside the
+toolchain appears in an executable. Lake passes every dependency's `extern_lib` to the linker
+whether or not it is used.
+
+## The CPU-specific build
+
+`python3 -m hashsig_tools.native` builds `fast-native`. It recompiles only the C that Lean
+generated for [Four.lean](Four.lean), with `-march=native` and LLVM's SLP vectorizer forced on,
+and links it in place of that one object using Lake's own link arguments. The Lean code and its
+proofs are identical. The vector instructions come from LLVM and have no proof. The consumers
+replay their corpora through `fast-native`, and their signing campaigns can compare it with the
+reference runner, Python and leanVM. The result is specific to the CPU that built it, so rebuild
+and replay on each machine.
+
+## What is not covered
+
+- Timing and other side channels. Nothing here is designed or checked to run in constant time.
+- Erasing secrets from memory. Lean's runtime frees memory without clearing it.
+- Resource use. The consumers' runner checks bound memory and start-up time on their corpora.

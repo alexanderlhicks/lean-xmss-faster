@@ -31,6 +31,7 @@ jobs:
         working-directory: formal
         run: |
           PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
+          PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.linkcheck ref fast fast-native
           python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
           python3 scripts/check_signing_cache.py --runner fast-native
       - uses: actions/setup-python@v5
