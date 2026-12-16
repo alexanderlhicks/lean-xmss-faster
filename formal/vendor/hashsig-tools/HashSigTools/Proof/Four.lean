@@ -18,7 +18,7 @@ private theorem wideRounds_interleave (a b c d : Packed) (r0 r1 r2 r3 : UInt64) 
   simp only [wideRounds, pairRounds, round4_interleave, fourRounds]
 
 theorem permute4_eq (x : Four Packed) : permute4 x = x.map permute := by
-  simp only [permute4, Four.map, wideRounds_interleave, permute]
+  simp only [permute4, permuteWide, Four.map, wideRounds_interleave, permute]
   rfl
 
 theorem mapInFours_eq {α β : Type} (single : α → β) (batch : Four α → Four β)
