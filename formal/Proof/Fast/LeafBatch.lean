@@ -2,13 +2,13 @@ module
 
 public import Fast.LeafBatch
 public import Proof.Fast.Wots
-public import HashSigTools.Proof.Chain8
+public import HashSigTools.Proof.Leaf8
 
 @[expose] public section
 
 namespace leanXMSS.Fast.LeafBatch
 
-open Spec FastKeccak
+open Spec FastKeccak FastKeccak.Leaf8
 
 private theorem squeeze_eq (n : Nat) (states : Four Packed) :
     squeeze n states = states.map (ShakeChains.squeezeLanes n) := by
@@ -17,12 +17,6 @@ private theorem squeeze_eq (n : Nat) (states : Four Packed) :
   | succ n ih =>
     rw [squeeze, ih, permute4_eq]
     simp only [Four.map, Four.zipWith, ShakeChains.squeezeLanes]
-
-private theorem lanes_short (data : Bytes) (groups : Nat) (h : data.length < Keccak.rate) :
-    ShakeChains.lanes data groups =
-      ShakeChains.squeezeLanes ((groups * 72 - 1) / Keccak.rate) (permute (shakeBlock data)) := by
-  rw [ShakeChains.lanes, Nat.div_eq_of_lt h, absorbWithPad]
-  rfl
 
 private theorem lanes_eq (xs : Four Bytes) (groups : Nat) :
     lanes xs groups = xs.map fun data ↦ ShakeChains.lanes data groups := by
@@ -71,18 +65,6 @@ private theorem absorb_eq (n : Nat) (states : Four Packed) (ws : Four Words) :
         full_eq _ _ _ hb, full_eq _ _ _ hc, full_eq _ _ _ hd]
     · rfl
 
-private theorem groups_length (batch : Nat → Four Node → Four Node)
-    (start groups : Nat) (ws : Words) :
-    (ShakeChains.consume batch start groups ws).length % 4 = 0 := by
-  induction start, groups, ws using ShakeChains.consume.induct batch with
-  | case1 start n a b c d e f g h i rest ih =>
-    rw [ShakeChains.consume]
-    simp only [List.length_cons]
-    omega
-  | case2 n start ws h =>
-    rw [ShakeChains.consume.eq_2 _ _ _ _ h]
-    rfl
-
 private def digestWords (ws : Words) : Node :=
   digestNode (Compression.absorbWords (pack (Vector.replicate 25 0)) ws)
 
@@ -111,40 +93,6 @@ theorem run_eq (P S : Bytes) (xs : Four Nat) :
   · rename_i hp
     simp only [compress4_eq, lanes_eq, Four.map, Four.zipWith, leaf_eq _ _ _ hp]
   · rfl
-
-private def squeezeBlocks : (n : Nat) → Packed → Blocks n
-  | 0, s => s
-  | n + 1, s => (s, squeezeBlocks n (permute s))
-
-private theorem squeeze8_eq (n : Nat) (states : Eight Packed) :
-    squeeze8 n states = states.map (squeezeBlocks n) := by
-  induction n generalizing states with
-  | zero => rfl
-  | succ n ih =>
-    rw [squeeze8, ih, Eight.permute8_eq]
-    simp only [Eight.map, Eight.zipWith, Four.map, Four.zipWith, squeezeBlocks]
-
-private def absorbBlocks : (n : Nat) → Packed → Blocks n → Packed
-  | 0, s, b => permute (xorRate s b)
-  | n + 1, s, bs => absorbBlocks n (permute (xorRate s bs.1)) bs.2
-
-set_option maxRecDepth 8192 in
-private theorem absorb8_eq (n : Nat) (states : Eight Packed) (bs : Eight (Blocks n)) :
-    absorb8 n states bs = Eight.zipWith (absorbBlocks n) states bs := by
-  induction n generalizing states with
-  | zero =>
-    rw [absorb8, Eight.permute8_eq]
-    rfl
-  | succ n ih =>
-    rw [absorb8, ih, Eight.permute8_eq]
-    rfl
-
-private def digestBlocks (bs : Blocks 9) : Node :=
-  digestNode (absorbBlocks 9 (pack (Vector.replicate 25 0)) bs)
-
-private theorem compress8_eq (bs : Eight (Blocks 9)) :
-    compress8 bs = bs.map digestBlocks := by
-  simp only [compress8, absorb8_eq, Eight.map, Eight.zipWith, Four.map, Four.zipWith, digestBlocks]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in

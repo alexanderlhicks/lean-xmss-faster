@@ -286,6 +286,11 @@ SHAKE permutations and ten compression permutations across eight leaves.
 Within a leaf the AVX-512 build runs nine batches of eight WOTS chains.
 Other builds run 18 batches of four.
 
+XMSS and SPHINCS share the [eight-way SHAKE and compression code](vendor/hashsig-tools/HashSigTools/Fast/Leaf8.lean)
+and its [proof](vendor/hashsig-tools/HashSigTools/Proof/Leaf8.lean).
+The shared code also unpacks the first 32 chain starts and packs the
+first four compression blocks. Each scheme supplies the remaining blocks.
+
 The type `Blocks 9` holds the first block and nine more. The 72 chain
 starts occupy 162 of the 170 rate lanes in ten SHAKE states. Group
 `i` of eight starts reads 18 lanes beginning at lane `i` of state `i`,
