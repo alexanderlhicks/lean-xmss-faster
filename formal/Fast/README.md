@@ -1,0 +1,111 @@
+# The fast implementation: what is proved and what is trusted
+
+`Fast/` holds the code that the `fast` runner executes. Every function the runner calls has a
+proved equality to the readable reference at Keccak-f[1600] for every input. The reference is
+in [Scheme/Core/Reference.lean](../Scheme/Core/Reference.lean) and is instantiated in
+[Scheme/Core/Concrete.lean](../Scheme/Core/Concrete.lean). The reference in turn computes what the
+reviewed specification computes. This page lists those equalities and the checks that enforce
+them. It also states what the compiled executable trusts beyond them.
+
+## From the audited text to the fast code
+
+1. **The audited text and `Spec`.** [Audit/Pin8bb05c9/](../Audit/Pin8bb05c9) is the audited
+   specification, verbatim. `scripts/check_audit_copy.py` checks it against the audit commit's
+   Git blobs. [Audit/Migration.lean](../Audit/Migration.lean) proves `keygen_eq`, `sign_eq`,
+   `verify_eq` and `randomizer_eq` between it and this tree's `Spec`.
+2. **`Spec` and the readable reference.** `Spec` computes with Keccak-f[1600] as an oracle. Run
+   against the permutation itself, it returns what the readable `Spec.Gen` functions return with
+   the concrete sponges. The `ref` runner executes these as `Spec.Ref.keygen Keccak.keccakF1600`,
+   `Spec.Ref.sign Keccak.keccakF1600` and so on.
+3. **The readable reference and `Fast/`.** The table below lists each equality, proved in
+   [Proof/Fast/](../Proof/Fast). [Statements/Implementation.lean](../Statements/Implementation.lean)
+   composes it with step 2 to give the `*_reviewed` theorem. [StatementsCheck.lean](../StatementsCheck.lean)
+   pins those statements.
+4. **The shared Keccak.** The packed permutation, sponges and four-way batching come from
+   `HashSigTools`. See [vendor/hashsig-tools/HashSigTools/Fast/README.md](../vendor/hashsig-tools/HashSigTools/Fast/README.md).
+
+| Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
+| --- | --- | --- | --- | --- |
+| `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
+| `keygen` | `Fast.keygen`, with array-backed Merkle levels and four-way WOTS chains | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygenReduced` | `Fast.keygenWith` | `Ref.keygenWith` | `Fast.keygenWith_eq` | `Implementation.keygenWith_eq` |
+| `sign` | `Fast.sign` | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
+| `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
+| `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` at the scheme's cache depth, height and leaf bound | `Fast.signCached_eq` | `signCached_eq_reviewed` |
+| `randomizerTries` | `Fast.randomizerTries`, with the input packed once and a digit-weight table | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
+| `verify` | `Fast.verify`, with the path node kept in packed lanes | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
+
+Each equality holds for every argument. That includes keys, messages and signatures of the
+wrong length, indices at or beyond 2^32, every tree height and cache depth, and every search
+limit and start. No theorem assumes a well-formed input. The proofs use no axiom beyond
+`propext`, `Classical.choice` and `Quot.sound`; [AxiomsCheck.lean](../AxiomsCheck.lean) checks
+every declaration under `Fast`, `Proof` and `HashSigTools`.
+
+## Running the reference at fast speed
+
+[Csimp.lean](Csimp.lean) turns these equalities into `@[csimp]` theorems. In code compiled after
+`import Fast.Csimp`:
+
+- `Spec.Ref.F1600.keygen`, `keygenWith`, `sign`, `signTriesWith`, `randomizerTries`, `verify`,
+  `keccak` and `shake`, which are the reference at Keccak-f[1600], become the fast functions in
+  the table;
+- `Keccak.keccakF1600` and the shared readable sponges become the packed ones. Code that passes
+  `Keccak.keccakF1600` to a `Spec.Ref` function keeps the reference's structure and runs the
+  packed permutation.
+
+A program written against the reference therefore gets the fast code with the same results.
+Code compiled before the import, including the `ref` runner, is unchanged.
+
+Three test modules check the compiled IR. `HashSigTools.Runner.CompiledCalls` follows every call
+from a definition.
+
+- [Tests/Csimp.lean](../Tests/Csimp.lean): each probe that names the reference reaches the fast
+  function and never the readable `Keccak.round`. Each `@[csimp]` theorem is also restated
+  against the reference expression it replaces.
+- [Tests/ReferenceRunnerCalls.lean](../Tests/ReferenceRunnerCalls.lean): the `ref` runner's
+  `main` reaches `Keccak.round`. Its import graph contains no packed permutation.
+- [Tests/FastRunnerCalls.lean](../Tests/FastRunnerCalls.lean): the `fast` runner's `main`
+  reaches `FastKeccak.permute` and the four-way `round4`, and never `Keccak.round`.
+
+The differential campaigns therefore compare two separately compiled programs.
+
+## What the fast executable trusts
+
+The equalities are about Lean definitions. The executable runs their compiled code, so it also
+trusts the following:
+
+- Lean's compiler, from definitions through IR to C.
+- Lean's runtime and the toolchain's built-in `@[extern]` implementations of `UInt8`, `UInt64`,
+  `Nat`, `List`, `Array` and `ByteArray` operations in `Init`.
+- The C compiler and linker shipped with Lean, and the C library.
+- The line protocol in [Runner/Protocol.lean](../Runner/Protocol.lean) and
+  `HashSigTools.Runner.Protocol`, which parses hex JSON requests, carries the signing cache
+  between requests, and prints results. It has no proof. The corpora, the cache session test
+  and the campaigns exercise it.
+
+| Check | Where it runs | It fails when |
+| --- | --- | --- |
+| `scripts/CheckFastImports.lean`, `scripts/CheckReferenceImports.lean` | `Formal` | a runner imports a module outside `Scheme.Core`, `Fast`, `HashSigTools.Fast` and the protocol (the reference may import neither `Fast` nor `HashSigTools.Fast`). They also fail when a runner links an `@[extern]` or `@[implemented_by]` override outside the toolchain, or the reference links an `@[csimp]` theorem |
+| `Tests/*RunnerCalls.lean`, `Tests/Csimp.lean` | `Formal` (`lake build`) | a runner's compiled code reaches the other runner's permutation, or a substitution does not take effect |
+| `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
+| `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree on a corpus request, or a cached session differs from stateless signing |
+| `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign` | fast Lean, the reference runner, `evm/xmss.py`, leanVM or the Solidity verifier disagree |
+
+### The CPU-specific build
+
+`python3 -m hashsig_tools.native` builds `fast-native`. It recompiles only the C that Lean
+generated for the four-way Keccak kernel, with `-march=native` and LLVM's SLP vectorizer forced
+on. Its Lean code and proofs are those of `fast`, and the vector instructions are LLVM's.
+CI replays the corpora and the cache session through it. `scripts/fuzz_sign.py --fast-runner
+fast-native` compares its keys and signatures with the reference runner, Python and leanVM. The
+result holds only for the CPU that built it, so rebuild and replay on each machine.
+
+## What is not covered
+
+- Timing and other side channels. Nothing here is designed or checked to run in constant time.
+- Erasing secrets from memory. Under `--cache-block` the runner keeps the secret seed, public
+  parameter and lower tree until a successful signature replaces the block or the session ends.
+  The runtime does not clear freed memory.
+- Leaf-index reuse. The runners do not record which indices have signed. The caller must use
+  each index once.
+- Resource use beyond what the corpus replays observe.
