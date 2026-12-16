@@ -153,7 +153,7 @@ def campaign(seed, keys, messages):
     return jobs
 
 
-def run_job(job, library, binaries, reference_messages):
+def run_job(job, library, binaries, reference_messages, fast_runner="fast"):
     fast_hashes()
     leanvm = LeanVM(library) if library else None
     key_seed, first, last = job["seed"], job["first"], job["last"]
@@ -186,7 +186,7 @@ def run_job(job, library, binaries, reference_messages):
             leanvm.destroy(lvm_key)
 
     if lean_key is not None:
-        with RunnerSession(binaries / "fast") as fast:
+        with RunnerSession(binaries / fast_runner) as fast:
             for (index, message), out in zip(job["messages"], outputs, strict=True):
                 if first <= index <= last or index >= INDEX_LIMIT:   # the specification does not know the range
                     out["fast"] = fast.request({"op": "sign", "key": lean_key, "index": index, "message": message.hex()})
@@ -196,7 +196,7 @@ def run_job(job, library, binaries, reference_messages):
                     out["reference"] = ref.request({"op": "sign", "key": lean_key, "index": index,
                                                     "message": message.hex()})
 
-    with RunnerSession(binaries / "fast") as fast, RunnerSession(binaries / "ref") as ref:
+    with RunnerSession(binaries / fast_runner) as fast, RunnerSession(binaries / "ref") as ref:
         for (index, message), out in zip(job["messages"], outputs, strict=True):
             for name in out:
                 count(f"sign/{name}")
@@ -234,11 +234,11 @@ def python_reduced(seed, height):
                                              "upper": [[x.hex() for x in level] for level in levels[min(height, CACHED):]]}}
 
 
-def reduced_job(job, binaries):
+def reduced_job(job, binaries, fast_runner="fast"):
     fast_hashes()
     seed, height, with_reference = job
     out = {"python": python_reduced(seed, height)}
-    with RunnerSession(binaries / "fast") as fast:
+    with RunnerSession(binaries / fast_runner) as fast:
         out["fast"] = fast.request({"op": "keygenReduced", "seed": seed.hex(), "height": height})
     if with_reference:
         with RunnerSession(binaries / "ref") as ref:
@@ -278,6 +278,8 @@ def main():
                         help="also run keygenReduced in the reference runner up to this height")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--bin", type=Path, default=BIN)
+    parser.add_argument("--fast-runner", choices=["fast", "fast-native"], default="fast",
+                        help="fast executable to compare; fast-native comes from python3 -m hashsig_tools.native")
     parser.add_argument("--leanvm", type=Path, help="shared library linked from leanVM bindings 0.23.0")
     parser.add_argument("--mismatches", type=Path, default=FORMAL / ".lake/sign-mismatches.jsonl")
     parser.add_argument("--emit-valid", type=Path, help="write the fresh valid signatures as a verification corpus")
@@ -298,8 +300,8 @@ def main():
             failures += 1
             log.write(json.dumps({**row, "campaign_seed": args.seed}) + "\n")
 
-        key_futures = [pool.submit(run_job, job, args.leanvm, args.bin, args.reference_messages) for job in jobs]
-        reduced_futures = [pool.submit(reduced_job, job, args.bin) for job in reduced]
+        key_futures = [pool.submit(run_job, job, args.leanvm, args.bin, args.reference_messages, args.fast_runner) for job in jobs]
+        reduced_futures = [pool.submit(reduced_job, job, args.bin, args.fast_runner) for job in reduced]
         for future in reduced_futures:
             seed, height, pks, same = future.result()
             for name in pks:
