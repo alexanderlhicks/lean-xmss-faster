@@ -39,7 +39,7 @@ def grouped (group : Nat → α → Bool) (run : List α → List β) : Nat → 
     restore left xs (grouped group run n ys) (grouped group run n zs)
 
 variable (template : Nat → Packed) (step : Packed → α → Nat → α)
-  (batch : Four Packed → Four α → List Nat → Four α)
+  (batch : Four Packed → Four α → Nat → Nat → Four α)
 
 @[inline] def advance (stop : Nat) (t : Packed) (x : Chain α) : α :=
   (List.range' x.start (stop - x.start)).foldl (step t) x.value
@@ -50,7 +50,7 @@ def finish4 (stop : Nat) (xs : Four (Chain α)) : Four α :=
   let pivot := min stop (max (max xs.a.start xs.b.start) (max xs.c.start xs.d.start))
   let ts := xs.map fun x ↦ template x.index
   let values := ts.zipWith (advance step pivot) xs
-  batch ts values (List.range' pivot (stop - pivot))
+  batch ts values pivot (stop - pivot)
 
 def finish (stop : Nat) (x : Chain α) : α :=
   advance step stop (template x.index) x

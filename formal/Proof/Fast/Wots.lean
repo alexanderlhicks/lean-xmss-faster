@@ -1,6 +1,7 @@
 module
 
 public import HashSigTools.Proof.Chains
+public import HashSigTools.Proof.Chain18
 public import Fast.Wots
 public import Proof.Fast.Tree
 public import Proof.Fast.Compression
@@ -90,24 +91,12 @@ theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
       rfl
   · rfl
 
-private theorem chainSteps4_eq (templates : Four Packed) (nodes : Four Node) (steps : List Nat) :
-    chainSteps4 templates nodes steps =
-      templates.zipWith (fun t v ↦ steps.foldl (chainStep t) v) nodes := by
-  induction steps generalizing nodes with
-  | nil => rfl
-  | cons step steps ih =>
-    unfold chainSteps4 at *
-    rw [List.foldl_cons, ih]
-    dsimp only
-    rw [permute4_eq]
-    rfl
-
 theorem recoverNodes_eq (header : Packed) (ds : List Nat) (values : List Node) :
     recoverNodes header ds values = values.zipIdx.map fun (v, i) ↦
       chainNodesWith header i v (List.range' (ds.getD i 0) (W - 1 - ds.getD i 0)) := by
   unfold recoverNodes
   dsimp only
-  rw [FastKeccak.Chain.recover_eq _ _ _ chainSteps4_eq, List.map_map]
+  rw [FastKeccak.Chain.recover_eq _ _ _ Chain18.run_eq, List.map_map]
   simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_toArray]
   rfl
 

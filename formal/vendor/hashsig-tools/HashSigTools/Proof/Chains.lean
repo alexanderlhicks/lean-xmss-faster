@@ -25,9 +25,9 @@ theorem grouped_eq (group : Nat → α → Bool) (run : List α → List β) (f 
     simp only [grouped, List.partition_eq_filter_filter, ih, restore_eq]
 
 variable (template : Nat → Packed) (step : Packed → α → Nat → α)
-  (batch : Four Packed → Four α → List Nat → Four α)
-  (hbatch : ∀ ts vs steps, batch ts vs steps =
-    ts.zipWith (fun t v ↦ steps.foldl (step t) v) vs)
+  (batch : Four Packed → Four α → Nat → Nat → Four α)
+  (hbatch : ∀ ts vs start count, batch ts vs start count =
+    ts.zipWith (fun t v ↦ (List.range' start count).foldl (step t) v) vs)
 
 private theorem advance_eq (stop pivot : Nat) (t : Packed) (x : Chain α)
     (hp : pivot ≤ stop) (hx : x.start ≤ pivot ∨ pivot = stop) :

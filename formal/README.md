@@ -236,6 +236,14 @@ pairs of rounds, keeping the inlined body small enough for portable builds.
 The [permutation proof](vendor/hashsig-tools/HashSigTools/Proof/Four.lean) and
 [chain proof](Proof/Fast/Wots.lean) show that the results agree with the scalar
 functions in input order.
+
+The [four-chain loop](vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean) takes
+a starting step and a count. It keeps the Keccak states interleaved between
+steps and feeds the first 18 bytes of each digest directly into the next input.
+The generated C can reuse the 800-byte state when it has a single owner.
+The [loop proof](vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) equates
+the result to four scalar chains for arbitrary templates, inputs, starting steps
+and counts, including zero.
 The proof covers the Lean definitions. Lean's compiler and LLVM generate the
 machine instructions and remain part of the trusted toolchain.
 
@@ -295,24 +303,26 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-In one comparison on CPU 15, `fast-native` took a median of 285 ms for
-stateless signing and leanVM took 50.8 ms. A second run with caching took
-345 ms at index 0 and a median of 21.3 ms for indices 1–4. The number of
+In one comparison on CPU 15, `fast-native` took a median of 252 ms for
+stateless signing and leanVM took 50.3 ms. A second run with caching took
+403 ms at index 0 and a median of 24.2 ms for indices 1–4. The number of
 attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index order
 in both modes. Search lengths vary, and warm signatures skip the block
 rebuild. All five signatures matched leanVM byte for byte after accounting
 for its four-byte index prefix.
 
-Height-10 key generation took medians of 257 and 238 ms in the two runs.
-The leanVM pruned key generator took 41.7 and 33.7 ms. Both generate 1,024
+Height-10 key generation took medians of 318 and 222 ms in the two runs.
+The leanVM pruned key generator took 40.6 and 40.8 ms. Both generate 1,024
 leaves. The pruned generator binds a range and fills the remaining levels of
 a height-32 tree with surrogates. The public key comparison uses the Python
 pruned fixture and leanVM.
 
-A separate comparison alternated the previous and current host builds on
-CPU 4 for 12 rounds. Median height-10 key generation fell from 278 to
-248 ms. The fixed 30,000-attempt search fell from 11.26 to 8.07 ms. The
-machine was shared and host load varied.
+In a separate comparison on CPU 19 we alternated the build before the new
+chain loop with the current build for 12 rounds after one warm-up per runner.
+Median height-10 key generation fell from 251 to 231 ms for the host build and
+from 367 to 359 ms for the portable build. In 12 additional rounds with the
+two host builds running concurrently on CPU 5, median process CPU time per
+key fell from 236 to 224 ms. The machine was shared and load varied.
 
 Pass `--runner .lake/build/bin/fast-native` to measure the CPU-specific build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
@@ -335,30 +345,32 @@ and authentication path. The fast measurements use the same phase functions as t
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
 WOTS compression takes ten, and Merkle parents take 32.
 
-We rotated four builds over 24 rounds on a shared machine, four each on CPUs 26
-and 30 and eight each on CPUs 23 and 5. The previous builds already used packed
-compression and four-way chains. Each entry is the median across the two valid
-fixtures (indices 7 and 4,294,967,295) after taking the median across rounds for
-each fixture. Times are in microseconds. The phase clocks run separately, so
-their medians need not sum to the total.
+We rotated four builds over 16 rounds on a shared machine, eight each on CPUs
+25 and 27. The previous builds already used four-way Keccak but split each batch
+back into four states between chain steps. Each entry is the median across the
+two valid fixtures (indices 7 and 4,294,967,295) after taking the median across
+rounds for each fixture. Times are in microseconds. The phase clocks run
+separately, so their medians need not sum to the total.
 
 | Verifier | Full verification (µs) | Digest (µs) | WOTS chains (µs) | Compression (µs) | Path (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Previous portable | 192.56 | 6.26 | 98.02 | 15.83 | 52.85 |
-| Current portable | 184.26 | 6.15 | 91.70 | 15.76 | 50.45 |
-| Previous host CPU | 151.15 | 5.94 | 64.84 | 15.01 | 48.88 |
-| Current host CPU | 180.42 | 7.54 | 78.73 | 19.14 | 61.12 |
+| Previous portable | 222.49 | 7.81 | 113.51 | 20.21 | 63.97 |
+| Current portable | 182.55 | 6.29 | 90.80 | 15.70 | 52.62 |
+| Previous host CPU | 170.54 | 7.07 | 73.88 | 16.90 | 56.90 |
+| Current host CPU | 182.82 | 7.68 | 76.24 | 19.83 | 64.12 |
 
-The host build was slower in this comparison, including in the unchanged digest
-and path phases. To check for load effects we also started the two host binaries
-together on the same core, eight pairs each on CPUs 14 and 16. In that run the
-median fell from 151.0 to 144.6 µs, with chains falling from 67.1 to 59.6 µs.
-Sharing a core introduces scheduling noise. These measurements do not establish
-a consistent change in native verification speed.
+The host build was slower in this comparison. At index 7 its median fell from
+176 to 159 µs, while at the highest index it rose from 165 to 206 µs.
+To check for load effects we also started the two host binaries together on
+the same core, eight pairs each on CPUs 17 and 3. In that run the median fell
+from 154 to 148 µs, with chains falling from 64.0 to 59.4 µs. Sharing a core
+introduces scheduling noise. These measurements do not establish a consistent
+change in native verification speed.
 
-All 24 rounds passed the `--check` regression budget of seven times the measured
-cost of 112 scalar permutations. Use an idle pinned core for this check. Hosted CI
-runs the proofs, import guards, corpus replays, and directed WOTS regressions.
+All 16 rotating rounds passed the `--check` regression budget of seven times
+the measured cost of 112 scalar permutations. Use an idle pinned core for this
+check. Hosted CI runs the proofs, import guards, corpus replays, and directed
+WOTS regressions.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

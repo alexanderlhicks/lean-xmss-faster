@@ -49,19 +49,13 @@ def chainWith (header : Packed) (P : Bytes) (leaf chainIndex : Nat)
 def chain (P : Bytes) (leaf chainIndex : Nat) (value : Bytes) (start stop : Nat) : Bytes :=
   chainWith (chainHeader P leaf) P leaf chainIndex value start stop
 
-/-- Run the common suffix of four chains on their original address templates. -/
-def chainSteps4 (templates : Four Packed) (nodes : Four Node) (steps : List Nat) : Four Node :=
-  steps.foldl (fun values step ↦
-    let blocks := templates.zipWith (fun header value ↦ chainBlock header step value) values
-    (permute4 blocks).map digestNode) nodes
-
 /-- Group the starting digits by their two high bits. Keep the chain address
 from the signature even when its evaluation is moved to another batch. -/
 def recoverNodes (header : Packed) (ds : List Nat) (values : List Node) : List Node :=
   let digits := ds.toArray
   let chains := values.zipIdx.map fun (v, i) ↦
     FastKeccak.Chain.mk i (digits[i]?.getD 0) v
-  FastKeccak.Chain.recover (withHeight header) chainStep chainSteps4 (W - 1) (if ds.isEmpty then 0 else 2) 0 chains
+  FastKeccak.Chain.recover (withHeight header) chainStep Chain18.run (W - 1) (if ds.isEmpty then 0 else 2) 0 chains
 
 /-- Consume fixed-width nodes directly from one SHAKE or signature byte string. -/
 def readNodes : Nat → Bytes → List Node
