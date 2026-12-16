@@ -25,13 +25,22 @@ def chainNodesWith (header : Packed) (chainIndex : Nat) (node : Node) (steps : L
 def chainNodes (P : Bytes) (leaf chainIndex : Nat) (node : Node) (steps : List Nat) : Node :=
   chainNodesWith (chainHeader P leaf) chainIndex node steps
 
+/-- A chain value has two full lanes followed by two bytes. -/
+def readChainValue (value : Bytes) : Node :=
+  let (lo, rest) := popWord value
+  let (mid, tail) := popWord rest
+  ⟨lo, mid, ((tail.getD 0 0).toUInt64 ||| ((tail.getD 1 0).toUInt64 <<< 8)).toUInt16⟩
+
+def writeChainValue (node : Node) : Bytes :=
+  prependWord node.lo (prependWord node.mid [node.hi.toUInt8, (node.hi >>> 8).toUInt8])
+
 /-- The byte-level chain, including the reference behavior for unusual input lengths. -/
 def chainWith (header : Packed) (P : Bytes) (leaf chainIndex : Nat)
     (value : Bytes) (start stop : Nat) : Bytes :=
   if P.length = N ∧ value.length = N then
     match List.range' start (stop - start) with
     | [] => value
-    | first :: rest => writeNode (chainNodesWith header chainIndex (readNode value) (first :: rest))
+    | first :: rest => writeChainValue (chainNodesWith header chainIndex (readChainValue value) (first :: rest))
   else
     Gen.chain (M := Id) keccak P leaf chainIndex value start stop
 

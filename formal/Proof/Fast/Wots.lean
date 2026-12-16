@@ -58,6 +58,15 @@ theorem chainNodes_eq (P : Bytes) (leaf chainIndex : Nat) (node : Node)
     rw [chainNodes, chainNodesWith, chainTemplate_eq P leaf chainIndex hP]
     exact foldChain_eq P leaf chainIndex hP _ node
 
+theorem readChainValue_eq (value : Bytes) (h : value.length = N) :
+    readChainValue value = readNode value := by
+  have hout (i : Nat) (hi : 18 ≤ i) : value[i]? = none :=
+    List.getElem?_eq_none (by simpa only [h, N] using hi)
+  simp (disch := decide) [readChainValue, popWord_eq, readNode, readWord, byte_list,
+    List.getD_eq_getElem?_getD, List.getElem?_drop, hout]
+
+theorem writeChainValue_eq (node : Node) : writeChainValue node = writeNode node := rfl
+
 /-- The fast chain implements the reference for arbitrary parameters and byte strings. -/
 theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
     chain P leaf chainIndex value start stop =
@@ -70,6 +79,8 @@ theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
     cases steps with
     | nil => rfl
     | cons step steps =>
+      dsimp only
+      rw [writeChainValue_eq, readChainValue_eq value h.2]
       dsimp only [chainNodesWith, List.foldl_cons]
       rw [chainTemplate_eq P leaf chainIndex h.1]
       rw [List.foldlM_cons, foldChain_eq _ _ _ h.1,

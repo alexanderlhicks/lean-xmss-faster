@@ -26,6 +26,7 @@ jobs:
           lake env lean scripts/CheckFastImports.lean
           python3 scripts/check_audit_copy.py
           python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+          python3 scripts/check_signing_cache.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

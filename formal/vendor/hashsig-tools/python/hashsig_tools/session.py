@@ -5,12 +5,13 @@ import subprocess
 
 
 class RunnerSession:
-    def __init__(self, binary):
+    def __init__(self, binary, *args):
+        self.args = args
         self.binary = binary
 
     def __enter__(self):
         self.process = subprocess.Popen(
-            [self.binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [self.binary, *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             text=True, encoding="utf-8",
         )
         return self
