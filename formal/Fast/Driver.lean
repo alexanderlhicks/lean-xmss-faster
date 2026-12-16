@@ -48,22 +48,35 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
       let siblings := sig.drop (N + V * N)
       pure (climb P (compress P e ends) e siblings == root)
 
+/-- Keep the lower tree packed until the caller selects a sibling or retains
+an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
+abbrev TreeLevels := Sum (List (Array Node)) (List (List Bytes))
+
+def TreeLevels.read (tree : TreeLevels) (z i : Nat) : Bytes :=
+  match tree with
+  | .inl nodes => nodeAt nodes z i
+  | .inr nodes => (nodes.getD z []).getD i []
+
+def TreeLevels.upper (tree : TreeLevels) (cached : Nat) : List (List Bytes) :=
+  match tree with
+  | .inl nodes => (nodes.drop cached).map fun level ↦ level.toList.map writeNode
+  | .inr nodes => nodes.drop cached
+
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
-def levels (P S : Bytes) (first count height : Nat) : List (List Bytes) :=
+def levels (P S : Bytes) (first count height : Nat) : TreeLevels :=
   let leaves := (List.range count).map fun j ↦ wotsPkNode P S (first + j)
   if P.length = N then
-    (merkleNodes (treeParent P) first height leaves.toArray).map fun level ↦
-      level.toList.map writeNode
+    .inl (merkleNodes (FastKeccak.singleInit (treePrefix P).toArray) first height leaves.toArray)
   else
-    Id.run (Gen.merkle (treeNode P) first height (leaves.map writeNode))
+    .inr (Id.run (Gen.merkle (treeNode P) first height (leaves.map writeNode)))
 
 def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
   let material := shakeRead (Gen.keysInput S) .keys
   let P := material.take N
   let prf := material.drop N
   let tree := levels P S 0 count height
-  let root := (tree.getD height []).getD 0 []
-  (root ++ P, ⟨S, P, prf, root, tree.drop cached⟩)
+  let root := tree.read height 0
+  (root ++ P, ⟨S, P, prf, root, tree.upper cached⟩)
 
 def keygen (S : Bytes) : Bytes × SecretKey :=
   keygenWith (2 ^ H) H CACHED S
@@ -71,10 +84,10 @@ def keygen (S : Bytes) : Bytes × SecretKey :=
 def blockStart (cached e : Nat) := e / 2 ^ cached * 2 ^ cached
 
 def pathFrom (cached height : Nat) (sk : SecretKey) (e : Nat)
-    (lower : List (List Bytes)) : List Bytes :=
+    (lower : TreeLevels) : List Bytes :=
   let first := blockStart cached e
   (List.range height).map fun z ↦
-    if z < cached then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
+    if z < cached then lower.read z ((e / 2 ^ z).xor 1 - first / 2 ^ z)
     else (sk.upper.getD (z - cached) []).getD ((e / 2 ^ z).xor 1) []
 
 def pathWith (cached height : Nat) (sk : SecretKey) (e : Nat) : List Bytes :=

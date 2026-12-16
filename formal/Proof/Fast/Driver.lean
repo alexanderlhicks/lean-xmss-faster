@@ -129,8 +129,26 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     · rfl
     · rw [climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
+/-- The full byte representation is used only to relate the two accessors
+to the specification. -/
+def TreeLevels.toBytes : TreeLevels → List (List Bytes)
+  | .inl nodes => writeLevels nodes
+  | .inr nodes => nodes
+
+theorem TreeLevels.read_eq (tree : TreeLevels) (z i : Nat) :
+    tree.read z i = (tree.toBytes.getD z []).getD i [] := by
+  cases tree with
+  | inl nodes => exact nodeAt_eq nodes z i
+  | inr _ => rfl
+
+theorem TreeLevels.upper_eq (tree : TreeLevels) (cached : Nat) :
+    tree.upper cached = tree.toBytes.drop cached := by
+  cases tree with
+  | inl nodes => simp only [upper, toBytes, writeLevels, List.map_drop]
+  | inr _ => rfl
+
 theorem levels_eq (P S : Bytes) (first count height : Nat) :
-    levels P S first count height =
+    (levels P S first count height).toBytes =
       Gen.merkle (M := Id) (Gen.treeNode keccak P) first height
         ((List.range count).map fun j ↦ Gen.wotsPk (M := Id) keccak shakeRead P S (first + j)) := by
   have leaves_eq :
@@ -152,7 +170,7 @@ theorem keygenWith_eq (count height cached : Nat) (S : Bytes) :
   unfold keygenWith Ref.keygenWith Gen.keygenWith
   rw [← keccak_eq, ← shakeRead_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure]
-  rw [levels_eq]
+  rw [TreeLevels.read_eq, TreeLevels.upper_eq, levels_eq]
   simp only [mapM_id, Nat.zero_add]
 
 theorem keygen_eq (S : Bytes) : keygen S = Ref.keygen Keccak.keccakF1600 S :=
@@ -162,8 +180,7 @@ theorem pathWith_eq (cached height : Nat) (sk : SecretKey) (e : Nat) :
     pathWith cached height sk e = Gen.pathWith (M := Id) keccak shakeRead cached height sk e := by
   unfold pathWith pathFrom blockStart Gen.pathWith
   dsimp only [Bind.bind, Pure.pure]
-  rw [levels_eq]
-  simp only [mapM_id]
+  simp only [TreeLevels.read_eq, levels_eq, mapM_id]
 
 theorem path_eq (sk : SecretKey) (e : Nat) :
     path sk e = Gen.pathWith (M := Id) keccak shakeRead CACHED H sk e :=

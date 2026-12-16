@@ -1,6 +1,7 @@
 module
 
 public import Fast.Tree
+public import HashSigTools.Proof.Four
 public import Proof.Fast.Nodes
 import Mathlib.Tactic.IntervalCases
 
@@ -72,7 +73,7 @@ theorem parentHash_eq (P left right : Bytes) (z i : Nat)
   exact shortDigest_eq _ (by simp [hP, hl, hr, adrs, be_length, N, Keccak.rate])
 
 theorem treeParent_eq (P : Bytes) (z i : Nat) (left right : Node) (hP : P.length = N) :
-    writeNode (treeParent P z i left right) =
+    writeNode (parentHash (singleInit (treePrefix P).toArray) z i left right) =
       Gen.treeNode (M := Id) keccak P z i (writeNode left ++ writeNode right) := by
   have h := parentHash_eq P (writeNode left) (writeNode right) z i hP
     (writeNode_length left) (writeNode_length right)
@@ -91,22 +92,32 @@ private theorem getD_writeNode (low : Array Node) (i : Nat) (hi : i < low.size) 
   rw [← Array.getElem_eq_getD _ (h := hi)]
   simp [List.getD_eq_getElem?_getD, List.getElem?_map, Array.getElem?_toList, getElem?_pos low i hi]
 
-theorem merkleNodes_eq (node : Nat → Nat → Node → Node → Node)
+private theorem parentLevel_eq (header : Packed) (height base : Nat) (low : Array Node) :
+    parentLevel (withHeight header height) base low = (List.range (low.size / 2)).map fun i ↦
+      parentHash header height (base + i) (low.getD (2 * i) ⟨0, 0, 0⟩)
+        (low.getD (2 * i + 1) ⟨0, 0, 0⟩) := by
+  unfold parentLevel parentHash
+  apply mapInFours_eq
+  intro xs
+  simp only [permute4_eq, Four.map]
+
+theorem merkleNodes_eq (header : Packed)
     (hash : Nat → Nat → Bytes → Id Bytes)
-    (h : ∀ z i l r, writeNode (node z i l r) = hash z i (writeNode l ++ writeNode r))
+    (h : ∀ z i l r, writeNode (parentHash header z i l r) = hash z i (writeNode l ++ writeNode r))
     (first : Nat)
     (height : Nat) (leaves : Array Node) :
-    writeLevels (merkleNodes node first height leaves) =
+    writeLevels (merkleNodes header first height leaves) =
       Gen.merkle hash first height (leaves.toList.map writeNode) := by
   induction height with
   | zero => rfl
   | succ height ih =>
     rw [merkleNodes, Gen.merkle, ← ih]
+    simp only [parentLevel_eq]
     simp only [Bind.bind, Pure.pure, writeLevels, List.map_append, List.map_cons, List.map_nil,
       List.map_map]
     congr 2
-    have lowEq : ((merkleNodes node first height leaves).map (fun x ↦ x.toList.map writeNode)).getLastD [] =
-        ((merkleNodes node first height leaves).getLastD #[]).toList.map writeNode := by
+    have lowEq : ((merkleNodes header first height leaves).map (fun x ↦ x.toList.map writeNode)).getLastD [] =
+        ((merkleNodes header first height leaves).getLastD #[]).toList.map writeNode := by
       exact List.getLastD_map (a := (#[] : Array Node))
     rw [lowEq, List.length_map, Array.length_toList]
     rw [show ∀ {α β : Type} (xs : List α) (f : α → Id β),
@@ -114,14 +125,14 @@ theorem merkleNodes_eq (node : Nat → Nat → Node → Node → Node)
     apply List.map_congr_left
     intro i hi
     have hn := List.mem_range.mp hi
-    let low := (merkleNodes node first height leaves).getLastD #[]
+    let low := (merkleNodes header first height leaves).getLastD #[]
     have h0 : 2 * i < low.size := by
       change i < low.size / 2 at hn
       omega
     have h1 : 2 * i + 1 < low.size := by
       change i < low.size / 2 at hn
       omega
-    change writeNode (node (height + 1) (first / 2 ^ (height + 1) + i) (low.getD (2 * i) ⟨0, 0, 0⟩)
+    change writeNode (parentHash header (height + 1) (first / 2 ^ (height + 1) + i) (low.getD (2 * i) ⟨0, 0, 0⟩)
       (low.getD (2 * i + 1) ⟨0, 0, 0⟩)) = hash (height + 1) (first / 2 ^ (height + 1) + i)
         ((low.toList.map writeNode).getD (2 * i) [] ++ (low.toList.map writeNode).getD (2 * i + 1) [])
     rw [h, getD_writeNode low _ h0, getD_writeNode low _ h1]

@@ -272,6 +272,20 @@ the lane boundaries, absorption and final padding. The [scheme proof](Proof/Fast
 relates the result to the addressed hash. Both verification and key generation
 use this path without building an intermediate 1,296-byte list.
 
+[Merkle construction](Fast/Tree.lean) hashes four pairs of children at a time.
+The array indices are local to the block. The parent address at height `z`
+starts at `first / 2^z`. A 1,024-leaf block has 255 batches of four parents
+and three scalar parents across its final two levels. The [tree proof](Proof/Fast/Tree.lean)
+covers arbitrary starting indices, array lengths and heights.
+
+[Signing](Fast/Driver.lean) keeps all 2,047 nodes of the lower block packed and
+encodes only the ten siblings selected for a signature. The optional cache
+retains these packed levels. Key generation drops the lower levels before
+encoding the upper tree. The [accessor proofs](Proof/Fast/Driver.lean) relate
+both operations to the full byte representation. The height-11
+[fixture](Tests/RetainedLevels.jsonl) checks both retained levels against
+`evm/xmss.py` using the full-range key derivation and the first 2,048 leaves.
+
 The [verifier](Fast/Driver.lean) extracts the 72 base-four digits directly from
 the first three digest lanes. It reads chain inputs and authentication nodes from
 the signature after checking its length. The [refinement proof](Proof/Fast/Driver.lean)
@@ -297,6 +311,27 @@ changes and on each target machine. There is no runtime CPU dispatch. On the tes
 x86-64 host with AVX-512, the kernel used four-wide 256-bit vector rotates and
 ternary logic. The compiler chooses the instruction sequence for each target.
 
+### Merkle parent benchmark
+
+```sh
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+taskset -c 15 .lake/build/bin/benchVerify --parents
+taskset -c 15 .lake/build/bin/benchVerify-native --parents
+python3 scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl
+```
+
+The [benchmark](Runner/Bench.lean) starts with 1,024 synthetic packed leaves.
+It alternates the order of the scalar and batched builders and checks every
+node outside the timers, including the block ending at leaf 4,294,967,295.
+The table reports median microseconds for all 1,023 parents over 100 timed
+blocks after one warm-up. WOTS leaf generation and randomizer search are
+outside this measurement.
+
+| Build | CPU 15 scalar | CPU 15 batched | CPU 24 scalar | CPU 24 batched |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 1,118 | 289 | 1,453 | 356 |
+| Portable | 1,016 | 748 | 1,081 | 773 |
+
 ### Key generation and signing benchmark
 
 The benchmark uses a zero seed and the 36 message bytes 0 through 35. It needs
@@ -305,35 +340,44 @@ This setup runs outside the timers. Each sample signs at a fresh index, starting
 By default `signBounded` uses the full attempt budget and rebuilds the 1,024-leaf block.
 
 ```sh
-lake build fast
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
 PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.benchmark xmss \
-  --runs 5 --keygens 3 --leanvm .lake/libleanvm.so
+  --runner .lake/build/bin/fast-native --runs 12 --keygens 5 --leanvm .lake/libleanvm.so
 ```
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-In one comparison on CPU 15, median stateless signing took 114 ms with
-`fast-native` and 41.2 ms with leanVM. A second Lean run with caching took
-338 ms at index 0 and a median of 32.5 ms for indices 1–4. The number of
-attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index order
-in both modes. Search lengths vary, and warm signatures skip the block
-rebuild. All five signatures in each run matched leanVM byte for byte after
-accounting for its four-byte index prefix.
+On CPU 15, median stateless signing for indices 0–11 took 108.8 ms with
+`fast-native` and 43.2 ms with leanVM. A second Lean run with caching took
+181.7 ms at index 0 and a median of 22.3 ms for indices 1–11. The first
+index took 478,512 attempts. Search lengths vary, and warm signatures skip
+the block rebuild. All 12 signatures in each run matched leanVM byte for
+byte after accounting for its four-byte index prefix.
 
-Height-10 key generation took medians of 81.3 and 83.8 ms in the two runs.
-The leanVM pruned key generator took 31.7 and 37.3 ms. Both generate 1,024
+Height-10 key generation took medians of 83.3 and 74.8 ms in the two runs.
+The leanVM pruned key generator took 32.0 and 37.3 ms. Both generate 1,024
 leaves. The pruned generator binds a range and fills the remaining levels of
 a height-32 tree with surrogates. The public key comparison uses the Python
 pruned fixture and leanVM.
 
-To isolate the packed SHAKE reader, we alternated the previous and current
-builds on CPU 25 for 12 rounds after one warm-up per runner. Median
-height-10 key generation fell from 313.5 to 136.5 ms for the host build and
-from 305.0 to 197.2 ms for the portable build. In 12 additional rounds with the
-two host builds running concurrently on CPU 14, median process CPU time per
-key fell from 227.9 to 96.8 ms. The machine was shared and load varied.
+We also rotated three Lean builds through all six run orders on CPUs 12
+and 23, with one warm-up and 24 rounds per core. Each build generated the
+same reduced key and signed the same 24 indices with identical signatures
+and attempt counts. The table shows median wall times in milliseconds
+across the 48 samples per build. The middle column adds four-way parents
+to the previous build. The last column also keeps the lower tree packed.
 
-Pass `--runner .lake/build/bin/fast-native` to measure the CPU-specific build.
+| Operation | Previous | Four-way parents | Four-way parents and packed levels |
+| --- | ---: | ---: | ---: |
+| Native height-10 key generation | 85.7 | 81.3 | 81.3 |
+| Native stateless signing | 107.4 | 109.2 | 108.9 |
+| Portable height-10 key generation | 182.9 | 181.5 | 179.8 |
+| Portable stateless signing | 263.4 | 266.2 | 265.8 |
+
+The parent hashes account for a small part of the full operation. The
+shared host showed no consistent improvement in overall signing time.
+
+Omit `--runner` to measure the portable build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
 alone or pass `--runner PATH` to time an earlier binary. The Lean timings include a JSON
 round trip to a warmed process. The script calls leanVM through its C ABI. These small
