@@ -61,15 +61,15 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
   return some (fast ≤ regressionMultiplier * baseline)
 
-private def timePair {α : Type} (i : Nat) (one four : Unit → α) :
+private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
     IO ((α × Nat) × (α × Nat)) := do
   if i % 2 == 0 then
-    let x ← time one
-    let y ← time four
+    let x ← time left
+    let y ← time right
     return (x, y)
   else
-    let y ← time four
-    let x ← time one
+    let y ← time right
+    let x ← time left
     return (x, y)
 
 /-- The single-leaf control already uses four-way chains. Compare the entire
@@ -78,27 +78,36 @@ private def benchLeaves : IO Unit := do
   let P := (List.range N).map Nat.toUInt8
   let S := (List.range 32).map Nat.toUInt8
   let one := fun p s first count ↦ (List.range count).map fun i ↦ Fast.wotsPkNode p s (first + i)
-  let four := Fast.LeafBatch.generate
+  let four := fun p s first count ↦ FastKeccak.mapInFours (Fast.wotsPkNode p s)
+    (Fast.LeafBatch.run p s) (List.range' first count)
+  let eight := Fast.LeafBatch.generate
   let check := fun (a b : List Fast.Node) (first : Nat) ↦ do
     unless a.map Fast.writeNode == b.map Fast.writeNode do
       throw (IO.userError s!"WOTS leaf mismatch starting at {first}")
-  for count in [:8] do
-    let first := 2 ^ H - count
-    check (one P S first count) (four P S first count) first
+  let checkPaths := fun p seed first count ↦ do
+    let expected := one p seed first count
+    check expected (four p seed first count) first
+    check expected (eight p seed first count) first
+  for count in [:17] do
+    checkPaths P S (2 ^ H - count) count
   for size in [95, 96, 97] do
-    let seed := List.replicate size 1
-    check (one P seed 1022 5) (four P seed 1022 5) 1022
+    checkPaths P (List.replicate size 1) 1022 13
+  checkPaths (P.drop 1) S 0 8
   let count := 32
   let mut single := #[]
-  let mut batched := #[]
+  let mut fourTimes := #[]
+  let mut eightTimes := #[]
   for i in [:101] do
     let first := i * count
-    let ((a, t), (b, u)) ← timePair i (fun _ ↦ one P S first count) (fun _ ↦ four P S first count)
+    let (a, t) ← time fun _ ↦ one P S first count
+    let ((b, u), (c, v)) ← timePair i (fun _ ↦ four P S first count) (fun _ ↦ eight P S first count)
     check a b first
+    check a c first
     if i > 0 then
       single := single.push t
-      batched := batched.push u
-  IO.println s!"{count} WOTS leaves: individual {median single} µs, batched {median batched} µs"
+      fourTimes := fourTimes.push u
+      eightTimes := eightTimes.push v
+  IO.println s!"{count} WOTS leaves: individual {median single} µs, four {median fourTimes} µs, eight {median eightTimes} µs"
 
 /-- Scalar control for a single signing block. Use the same packed inputs as
 the fast builder and recompute the global parent addresses independently. -/
