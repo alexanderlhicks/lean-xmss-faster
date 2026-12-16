@@ -18,7 +18,7 @@ def heightLane (height : Nat) : UInt64 :=
   ((height >>> 8).toUInt8.toUInt64 <<< 16) |||
   (height.toUInt8.toUInt64 <<< 24)
 
-def withHeight (header : Packed) (height : Nat) : Packed :=
+@[inline] def withHeight (header : Packed) (height : Nat) : Packed :=
   { header with a04 := heightLane height }
 
 /-- The 76-byte parent input followed by Keccak padding. The right child's lanes start

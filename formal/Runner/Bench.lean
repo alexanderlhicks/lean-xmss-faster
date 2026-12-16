@@ -72,6 +72,41 @@ private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
     let x ← time left
     return (x, y)
 
+open FastKeccak in
+private def chainLoop (endpoints : Nat → Four Fast.Node → Four Fast.Node → Packed)
+    (seed : Packed) (count : Nat) : Packed := Id.run do
+  let mut x := seed
+  for i in [:count] do
+    let lo := ShakeChains.unpackFour x.a00 x.a01 x.a02 x.a03 x.a04 x.a05 x.a06 x.a07 x.a08
+    let hi := ShakeChains.unpackFour x.a09 x.a10 x.a11 x.a12 x.a13 x.a14 x.a15 x.a16 x.a17
+    x := endpoints (8 * (i % 9)) lo hi
+  return x
+
+open FastKeccak in
+/-- Feed each group back as the next eight inputs, cycling through all 72
+chain addresses. Compare every prefix of the first cycle before timing. -/
+private def benchChains : IO Unit := do
+  let P := (List.range N).map Nat.toUInt8
+  let header := Fast.chainHeader P (2 ^ H - 1)
+  let general := chainLoop (Leaf8.endpoints8 (Fast.withHeight header) (W - 1))
+  let fixed := chainLoop (Fast.Chains3.endpoints header)
+  let check := fun a b ↦ do
+    unless unpack a == unpack b do throw (IO.userError "WOTS chain mismatch")
+  let seed := permute header
+  for n in [1:10] do
+    check (general seed n) (fixed seed n)
+  let count := 9 * 32
+  let mut oldTimes := #[]
+  let mut newTimes := #[]
+  for i in [:101] do
+    let start := { seed with a00 := i.toUInt64 }
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ general start count) (fun _ ↦ fixed start count)
+    check a b
+    if i > 0 then
+      oldTimes := oldTimes.push t
+      newTimes := newTimes.push u
+  IO.println s!"{count * 8} WOTS chains: general {median oldTimes} µs, three-step {median newTimes} µs"
+
 /-- The single-leaf control already uses four-way chains. Compare the entire
 ordered list, including tails and SHAKE inputs on either side of one rate block. -/
 private def benchLeaves : IO Unit := do
@@ -205,13 +240,14 @@ private def benchBlock : IO Unit := do
   IO.println s!"WOTS block (µs): previous {median oldTimes}, retained {median fullTimes}, single {median pathTimes}"
 
 def main (args : List String) : IO Unit := do
+  if args == ["--chains"] then return ← benchChains
   if args == ["--leaves"] then return ← benchLeaves
   if args == ["--block"] then return ← benchBlock
   if args == ["--parents"] then return ← benchParents
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0
