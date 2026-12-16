@@ -85,26 +85,29 @@ def compressionBlocks (header : Bytes) (a b c d e f g h i : Packed) : Blocks 9 :
 
 /-- Group i starts at lane i of block i. It takes 17 - i words from that
 block and i + 1 from the next. Only the first 162 lanes are consumed. -/
-def leafBlocksWith (chain pk : Nat → Packed) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
+@[inline] def leafBlocksUsing (endpoints : Nat → Four Node → Four Node → Packed)
+    (pk : Packed) (states : Blocks 9) : Blocks 9 :=
   let (a, b, c, d, e, f, g, h, i, j) := states
-  let t := withHeight (chain leaf)
-  let (x0, x1, x2, x3) := first32 t (W - 1) a b c d e
-  let x4 := endpoints8 t (W - 1) 32
+  let (x0, x1, x2, x3) := first32With endpoints a b c d e
+  let x4 := endpoints 32
     (ShakeChains.unpackFour e.a04 e.a05 e.a06 e.a07 e.a08 e.a09 e.a10 e.a11 e.a12)
     (ShakeChains.unpackFour e.a13 e.a14 e.a15 e.a16 f.a00 f.a01 f.a02 f.a03 f.a04)
-  let x5 := endpoints8 t (W - 1) 40
+  let x5 := endpoints 40
     (ShakeChains.unpackFour f.a05 f.a06 f.a07 f.a08 f.a09 f.a10 f.a11 f.a12 f.a13)
     (ShakeChains.unpackFour f.a14 f.a15 f.a16 g.a00 g.a01 g.a02 g.a03 g.a04 g.a05)
-  let x6 := endpoints8 t (W - 1) 48
+  let x6 := endpoints 48
     (ShakeChains.unpackFour g.a06 g.a07 g.a08 g.a09 g.a10 g.a11 g.a12 g.a13 g.a14)
     (ShakeChains.unpackFour g.a15 g.a16 h.a00 h.a01 h.a02 h.a03 h.a04 h.a05 h.a06)
-  let x7 := endpoints8 t (W - 1) 56
+  let x7 := endpoints 56
     (ShakeChains.unpackFour h.a07 h.a08 h.a09 h.a10 h.a11 h.a12 h.a13 h.a14 h.a15)
     (ShakeChains.unpackFour h.a16 i.a00 i.a01 i.a02 i.a03 i.a04 i.a05 i.a06 i.a07)
-  let x8 := endpoints8 t (W - 1) 64
+  let x8 := endpoints 64
     (ShakeChains.unpackFour i.a08 i.a09 i.a10 i.a11 i.a12 i.a13 i.a14 i.a15 i.a16)
     (ShakeChains.unpackFour j.a00 j.a01 j.a02 j.a03 j.a04 j.a05 j.a06 j.a07 j.a08)
-  compressionBlocksWith (pk leaf) x0 x1 x2 x3 x4 x5 x6 x7 x8
+  compressionBlocksWith pk x0 x1 x2 x3 x4 x5 x6 x7 x8
+
+def leafBlocksWith (chain pk : Nat → Packed) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
+  leafBlocksUsing (endpoints8 (withHeight (chain leaf)) (W - 1)) (pk leaf) states
 
 def leafBlocks (P : Bytes) : Nat → Blocks 9 → Blocks 9 :=
   leafBlocksWith (chainHeader P) (fun i ↦ readHeader (P ++ adrs WOTS_PK i))

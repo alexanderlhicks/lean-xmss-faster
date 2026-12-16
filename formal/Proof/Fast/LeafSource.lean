@@ -2,6 +2,7 @@ module
 
 public import Fast.LeafSource
 public import Proof.Fast.LeafBatch
+public import Proof.Fast.Chains3
 public import HashSigTools.Proof.LeafInput
 
 @[expose] public section
@@ -36,6 +37,12 @@ private theorem pk_eq (P : Bytes) (hp : P.length = N) :
   simpa only [head, adrs, List.append_assoc, be4_bytes, indexBytes] using
     withLeaf_readHeader head (be 4 0 ++ be 4 0) hh i
 
+theorem leafBlocks3_eq (chain pk : Nat → Packed) :
+    leafBlocks3 chain pk = leafBlocksWith chain pk := by
+  funext leaf states
+  rw [leafBlocks3, Chains3.endpoints_eq]
+  rfl
+
 attribute [local irreducible] compress8 squeeze8 withLeaf shakeBlock readHeader chainHeader in
 theorem withBatch_eq {α : Type} (P S : Bytes)
     (use : (Eight Nat → Eight Node) → α) :
@@ -50,7 +57,7 @@ theorem withBatch_eq {α : Type} (P S : Bytes)
       simpa only [adrs, List.length_append, be_length, hp, N] using hs
     unfold run8 packedBatch
     simp only [Eight.map, Four.map, shortInputs, short, hp, and_self, ↓reduceIte,
-      prf_eq P S _ hp, chain_eq P hp, pk_eq P hp, leafBlocks]
+      prf_eq P S _ hp, chain_eq P hp, pk_eq P hp, leafBlocks3_eq, leafBlocks]
   · rfl
 
 theorem treeSource_eq (P S : Bytes) (first : Nat) :

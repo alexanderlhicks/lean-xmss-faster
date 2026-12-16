@@ -41,29 +41,36 @@ half of an eight-node group needs a list of boxed UInt64 values. -/
     ((d.mid >>> 16) ||| (d.hi.toUInt64 <<< 48))
 
 /-- The first 18 words hold eight serialized 18-byte nodes. -/
-def endpoints8 (t : Nat → Packed) (steps start : Nat) (lo hi : Four Node18) : Packed :=
-  let ys := Chain8.batch8 t steps start ⟨lo, hi⟩
+@[inline] def packEndpoints (ys : Eight Node18) : Packed :=
   withNine ys.lo fun a b c d e f g h i ↦
     withNine ys.hi fun j k l m n o p q r ↦
       ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, 0, 0, 0, 0, 0, 0, 0⟩
 
+def endpoints8 (t : Nat → Packed) (steps start : Nat) (lo hi : Four Node18) : Packed :=
+  packEndpoints (Chain8.batch8 t steps start ⟨lo, hi⟩)
+
 /-- The first 32 starts occupy 72 lanes in five SHAKE blocks.
 Each group of eight starts one lane later in the next block. -/
-@[inline] def first32 (t : Nat → Packed) (steps : Nat) (a b c d e : Packed) :
+@[inline] def first32With (endpoints : Nat → Four Node18 → Four Node18 → Packed)
+    (a b c d e : Packed) :
     Packed × Packed × Packed × Packed :=
-  let x0 := endpoints8 t steps 0
+  let x0 := endpoints 0
     (ShakeChains.unpackFour a.a00 a.a01 a.a02 a.a03 a.a04 a.a05 a.a06 a.a07 a.a08)
     (ShakeChains.unpackFour a.a09 a.a10 a.a11 a.a12 a.a13 a.a14 a.a15 a.a16 b.a00)
-  let x1 := endpoints8 t steps 8
+  let x1 := endpoints 8
     (ShakeChains.unpackFour b.a01 b.a02 b.a03 b.a04 b.a05 b.a06 b.a07 b.a08 b.a09)
     (ShakeChains.unpackFour b.a10 b.a11 b.a12 b.a13 b.a14 b.a15 b.a16 c.a00 c.a01)
-  let x2 := endpoints8 t steps 16
+  let x2 := endpoints 16
     (ShakeChains.unpackFour c.a02 c.a03 c.a04 c.a05 c.a06 c.a07 c.a08 c.a09 c.a10)
     (ShakeChains.unpackFour c.a11 c.a12 c.a13 c.a14 c.a15 c.a16 d.a00 d.a01 d.a02)
-  let x3 := endpoints8 t steps 24
+  let x3 := endpoints 24
     (ShakeChains.unpackFour d.a03 d.a04 d.a05 d.a06 d.a07 d.a08 d.a09 d.a10 d.a11)
     (ShakeChains.unpackFour d.a12 d.a13 d.a14 d.a15 d.a16 e.a00 e.a01 e.a02 e.a03)
   (x0, x1, x2, x3)
+
+@[inline] def first32 (t : Nat → Packed) (steps : Nat) (a b c d e : Packed) :
+    Packed × Packed × Packed × Packed :=
+  first32With (endpoints8 t steps) a b c d e
 
 /-- The first four compression blocks consume the five header lanes and
 63 endpoint lanes. The next block begins at lane 9 of group d. -/

@@ -12,6 +12,7 @@
 | `scripts/check_runners.py` on `Tests/VerificationCorpus.jsonl`, `SigningCorpus.jsonl` and `SigningSearches.jsonl` | `Formal` | either native runner gives a different answer |
 | `scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl` | `Formal` | the retained upper levels of a height-11 key differ from `evm/xmss.py`'s |
 | `benchVerify --parents` and `benchVerify-native --parents` | `Formal` | the four-way Merkle levels differ from the scalar control |
+| `benchVerify --chains` and `benchVerify-native --chains` | `Formal` | the three-step WOTS chains differ from the general chain schedule |
 | `benchVerify --block` and `benchVerify-native --block` | `Formal` | the shared-input leaf source, or the retained or single-path block tree, differs from the four-way block builder |
 | `benchVerify --leaves` and `benchVerify-native --leaves` | `Formal` | four- or eight-leaf WOTS generation, with or without the per-block templates, differs from leaf-by-leaf generation |
 | `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign`: nightly with the date as the seed, by hand with any seed, and a short run on pull requests that change the campaign | <ul><li>fast Lean, the reference runner, `evm/xmss.py` and leanVM bindings 0.23.0 disagree on a pruned or reduced public key, a signature, a refusal or a verdict</li><li>a verifier exit is never reached</li></ul> |

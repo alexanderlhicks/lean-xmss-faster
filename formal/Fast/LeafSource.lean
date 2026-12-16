@@ -1,6 +1,7 @@
 module
 
 public import Fast.LeafBatch
+public import Fast.Chains3
 public import HashSigTools.Fast.LeafInput
 public import HashSigTools.Fast.Tree8
 
@@ -10,11 +11,14 @@ namespace leanXMSS.Fast.LeafBatch
 
 open Spec FastKeccak FastKeccak.Leaf8
 
+def leafBlocks3 (chain pk : Nat → Packed) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
+  leafBlocksUsing (Chains3.endpoints (chain leaf)) (pk leaf) states
+
 def packedBatch (t : Templates) (leaves : Eight Nat) : Eight Node :=
   let states := squeeze8 9 (Eight.permute8 (leaves.map (withLeaf t.prf)))
   let chain := withLeaf t.chain
   let pk := withLeaf t.pk
-  compress8 (Eight.zipWith (leafBlocksWith chain pk) leaves states)
+  compress8 (Eight.zipWith (leafBlocks3 chain pk) leaves states)
 
 /-- Share three domain-separated templates across the tree or key-generation
 chunk. Multi-block PRF inputs retain the general sponge path. -/

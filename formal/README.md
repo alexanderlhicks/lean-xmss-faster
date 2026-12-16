@@ -291,6 +291,16 @@ and its [proof](vendor/hashsig-tools/HashSigTools/Proof/Leaf8.lean).
 The shared code also unpacks the first 32 chain starts and packs the
 first four compression blocks. Each scheme supplies the remaining blocks.
 
+The prepared XMSS leaf generator uses a [fixed three-step loop](Fast/Chains3.lean)
+for all 72 chains. It constructs the eight chain addresses from a common
+header, runs steps 0, 1 and 2, and packs the results inside each branch.
+This lets Lean pass the intermediate digest words directly to the next
+step and avoid allocating individual templates. The [proof](Proof/Fast/Chains3.lean)
+equates the packed result to the general loop for arbitrary headers,
+starting chain indices and inputs, for both settings of `eightChains`.
+Verification and signing an individual WOTS message still use variable
+chain lengths.
+
 The type `Blocks 9` holds the first block and nine more. The 72 chain
 starts occupy 162 of the 170 rate lanes in ten SHAKE states. Group
 `i` of eight starts reads 18 lanes beginning at lane `i` of state `i`,
@@ -369,29 +379,46 @@ pairs of rounds separate. The choice is fixed at build time. The native
 binaries on the test host used 256-bit and 512-bit vector rotates and
 ternary logic. Rebuild on each target machine and after source changes.
 
-### WOTS leaf benchmark
+### WOTS chain and leaf benchmarks
 
 ```sh
 PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+taskset -c 24 .lake/build/bin/benchVerify --chains
+taskset -c 24 .lake/build/bin/benchVerify-native --chains
 taskset -c 24 .lake/build/bin/benchVerify --leaves
 taskset -c 24 .lake/build/bin/benchVerify-native --leaves
 ```
 
-The [benchmark](Runner/Bench.lean) checks all leaves against individual
-generation, including short tails, 135–137 byte SHAKE inputs, an unusual
-public seed length and carries across each byte of the leaf index. The
-two eight-leaf implementations run in alternating order. The prepared
-version packs the PRF, chain and compression addresses once per range.
-Times are median microseconds for 32 leaves over 100 rounds after a warm-up.
+The [chain benchmark](Runner/Bench.lean) runs 288 groups of eight chains,
+feeding each output back into the next group. It checks every prefix of
+the first nine groups and each timed result against the general loop.
+The table reports median microseconds for 2,304 chains over 100 rounds
+after one warm-up. The timing order alternates each round.
+
+| CPU | Build | General | Three steps |
+| --- | --- | ---: | ---: |
+| 2 | Native | 951 | 707 |
+| 11 | Native | 912 | 709 |
+| 24 | Native | 951 | 701 |
+| 2 | Portable | 3,878 | 3,610 |
+| 11 | Portable | 3,828 | 3,555 |
+| 24 | Portable | 3,802 | 3,544 |
+
+The leaf benchmark checks all leaves against individual generation,
+including short tails, 135–137 byte SHAKE inputs, an unusual public seed
+length and carries across each byte of the leaf index. The two eight-leaf
+implementations run in alternating order. The prepared version shares
+three address templates across the range and uses the fixed three-step
+loop. Times are median microseconds for 32 leaves over 100 timed rounds.
 
 | CPU | Build | Individual | Four | Eight | Prepared eight |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 10 | Native | 2,348 | 1,854 | 1,644 | 1,142 |
-| 14 | Native | 2,469 | 1,966 | 2,088 | 1,220 |
-| 31 | Native | 2,355 | 1,846 | 1,628 | 1,121 |
-| 10 | Portable | 5,812 | 5,732 | 5,437 | 4,976 |
-| 14 | Portable | 6,438 | 6,244 | 5,874 | 5,267 |
-| 31 | Portable | 6,715 | 6,641 | 6,145 | 5,475 |
+| 2 | Native | 2,214 | 1,731 | 1,482 | 735 |
+| 11 | Native | 2,330 | 1,802 | 1,489 | 755 |
+| 24 | Native | 2,278 | 1,777 | 1,483 | 757 |
+| 2 | Portable | 4,953 | 4,879 | 4,654 | 4,009 |
+| 11 | Portable | 5,048 | 4,967 | 4,729 | 4,029 |
+| 24 | Portable | 5,042 | 5,013 | 4,722 | 4,063 |
 
 ### Merkle parent benchmark
 
@@ -432,22 +459,22 @@ uses the final block in the height-32 tree. Additional tests exercise
 Median milliseconds over 16 timed blocks on a shared AVX-512 host follow.
 The order reverses on alternate calls. These figures exclude the randomizer
 search. The control builds full levels with separate headers per leaf.
-The two fused modes share the three templates. Load varied between runs.
+The two fused modes share the three templates and use the fixed chain loop.
 
 | CPU | Build | Control | Retained | Single path |
 | --- | --- | ---: | ---: | ---: |
-| 10 | Native | 62.13 | 53.39 | 44.72 |
-| 14 | Native | 67.10 | 58.32 | 47.96 |
-| 31 | Native | 72.59 | 64.15 | 46.67 |
-| 10 | Portable | 173.49 | 169.44 | 162.06 |
-| 14 | Portable | 195.81 | 161.42 | 164.24 |
-| 31 | Portable | 176.08 | 156.39 | 165.08 |
+| 2 | Native | 49.52 | 24.47 | 24.34 |
+| 11 | Native | 47.99 | 25.08 | 24.61 |
+| 24 | Native | 48.45 | 24.80 | 24.26 |
+| 2 | Portable | 154.95 | 132.99 | 132.17 |
+| 11 | Portable | 155.05 | 133.15 | 133.07 |
+| 24 | Portable | 155.22 | 133.03 | 135.05 |
 
 For the native warm-up, Lean counted 859,667 heartbeats for the control,
-412,879 for the retained tree and 411,162 for a single path. The earlier
-fused runner, which reused only the PRF input, counted 486,546 and 484,829
-respectively. Heartbeats count allocation events without weighting them
-by object size.
+182,479 for the retained tree and 180,762 for a single path. With the
+same three templates and the general chain loop the latter two counts
+were 412,879 and 411,162. Heartbeats count allocation events without
+weighting them by object size.
 
 ### Key generation and signing benchmark
 
@@ -464,41 +491,43 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 25 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-We alternated the previous and current runners on CPUs 10, 14 and 31 of
-a shared AVX-512 host. Both versions used fused signing blocks and reused
-the packed SHAKE input. The current runner also reuses the chain and
-compression headers. After a warm-up, each runner generated 24 reduced
-keys and signed at indices 0–23 on each CPU. The keys, signatures and
-attempt counts matched. Times are pooled wall-clock medians in milliseconds.
-The final column gives the median of the 72 time reductions for matching
-inputs and CPUs. Load varied between runs. On CPU 31 the native signing
-median rose from 68.61 to 75.17 ms even though the median paired time
-fell by 2.83%.
+We compared the previous and current runners on CPUs 2, 11, 24, 19, 26
+and 30 of a shared AVX-512 host, in two groups of three pinned cores.
+Both runners used fused block construction and shared all three templates.
+The current runner specializes the three chain steps. After a warm-up,
+each runner generated 24 reduced keys and signed at indices 0–23 on
+each CPU. We alternated runner order and checked that keys, signatures
+and attempt counts matched.
+
+Times are pooled wall-clock medians in milliseconds. The final column
+is the median of `1 − current / previous` across 144 matched pairs per
+row. It can differ from the ratio of the two medians, particularly for
+signing where search costs vary by index.
 
 | Operation | Build | Previous | Current | Median paired reduction |
 | --- | --- | ---: | ---: | ---: |
-| Height-10 key generation | Native | 47.97 | 41.69 | 13.80% |
-| Stateless signing | Native | 73.39 | 68.21 | 8.75% |
-| Height-10 key generation | Portable | 163.49 | 155.36 | 1.94% |
-| Stateless signing | Portable | 235.59 | 229.65 | 2.85% |
+| Height-10 key generation | Native | 39.31 | 25.60 | 34.07% |
+| Stateless signing | Native | 63.35 | 38.74 | 28.09% |
+| Height-10 key generation | Portable | 140.00 | 132.52 | 5.06% |
+| Stateless signing | Portable | 203.88 | 196.70 | 4.27% |
 
 In separate comparisons with leanVM 0.23.0, both Lean signing modes matched
 the pruned fixture public key and all 12 signatures after accounting for
 leanVM's four-byte index prefix. Times are medians in milliseconds for
 nine key generations and 12 stateless signatures per CPU. Signing times depend on the index and shared machine load.
 
-| Operation | Lean native CPU 7 | leanVM CPU 7 | Lean native CPU 25 | leanVM CPU 25 |
+| Operation | Lean native CPU 19 | leanVM CPU 19 | Lean native CPU 26 | leanVM CPU 26 |
 | --- | ---: | ---: | ---: | ---: |
-| Key generation, 1,024 leaves | 43.1 | 33.6 | 34.4 | 41.6 |
-| Stateless signing | 57.9 | 44.8 | 64.3 | 48.9 |
+| Key generation, 1,024 leaves | 24.5 | 29.8 | 23.8 | 32.2 |
+| Stateless signing | 38.0 | 39.5 | 38.9 | 43.8 |
 
 Lean generates a height-10 tree. The leanVM pruned generator binds a range
 and fills the remaining levels of a height-32 tree with surrogates. Signing
 uses the Python pruned fixture for Lean and the corresponding leanVM key.
 
-With `--cache-block`, Lean took 98.3 ms on CPU 7 and 104.4 ms on CPU 25
+With `--cache-block`, Lean took 79.7 ms on CPU 19 and 92.6 ms on CPU 26
 for index 0, which required 478,512 attempts. Subsequent signatures at
-indices 1–11 reused the block and took medians of 17.2 and 16.6 ms,
+indices 1–11 reused the block and took medians of 11.3 and 11.4 ms,
 respectively. The stateless comparison above includes the block rebuild.
 
 Omit `--runner` to measure the portable build.
