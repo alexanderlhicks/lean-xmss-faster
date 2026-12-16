@@ -306,17 +306,27 @@ possible and individual leaves for the last one to three. SHAKE inputs
 of 136 bytes or more use the general sponge. The
 [driver proof](Proof/Fast/Driver.lean) applies this equality to tree construction.
 
-[Merkle construction](Fast/Tree.lean) hashes four pairs of children at a time.
-The array indices are local to the block. The parent address at height `z`
-starts at `first / 2^z`. A 1,024-leaf block has 255 batches of four parents
-and three scalar parents across its final two levels. The [tree proof](Proof/Fast/Tree.lean)
-covers arbitrary starting indices, array lengths and heights.
+For a 1,024-leaf signing block, the [leaf source](Fast/LeafSource.lean)
+packs a short SHAKE input once. Each leaf replaces bytes 28–31 with its
+global index in big-endian order. The [input proof](Proof/Fast/LeafSource.lean)
+covers every index, including the last block of the height-32 tree.
 
-[Signing](Fast/Driver.lean) keeps all 2,047 nodes of the lower block packed and
-encodes only the ten siblings selected for a signature. The optional cache
-retains these packed levels. Key generation drops the lower levels before
-encoding the upper tree. The [accessor proofs](Proof/Fast/Driver.lean) relate
-both operations to the full byte representation. The height-11
+The [shared tree builder](vendor/hashsig-tools/HashSigTools/Fast/Tree8.lean)
+consumes two batches of eight leaves immediately to produce eight parents.
+It repeats this reduction through seven levels. At height `z`, the parent
+addresses start at `first / 2^z`. The [block builder](Fast/BlockTree.lean)
+handles the remaining eight nodes with four-way and scalar hashes.
+Other tree sizes use the [general builder](Fast/Tree.lean).
+
+A single-use signature saves one sibling per row and skips computing
+the block root. The optional signing cache keeps all 2,047 packed nodes
+for subsequent signatures. Height-10 key generation also uses this
+retained tree and serializes only the upper levels needed by the key.
+The [shared proof](vendor/hashsig-tools/HashSigTools/Proof/Tree8.lean)
+checks both schedules against scalar hashes. The [block proof](Proof/Fast/BlockTree.lean)
+checks every retained level and the single-use path against the general
+builder for arbitrary block offsets. The [driver proof](Proof/Fast/Driver.lean)
+connects the selected siblings to the reference signature. The height-11
 [fixture](Tests/RetainedLevels.jsonl) checks both retained levels against
 `evm/xmss.py` using the full-range key derivation and the first 2,048 leaves.
 
@@ -389,7 +399,8 @@ taskset -c 15 .lake/build/bin/benchVerify-native --parents
 python3 scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl
 ```
 
-The [benchmark](Runner/Bench.lean) starts with 1,024 synthetic packed leaves.
+This benchmark isolates the general four-way tree builder. The
+[benchmark](Runner/Bench.lean) starts with 1,024 synthetic packed leaves.
 It alternates the order of the scalar and batched builders and checks every
 node outside the timers, including the block ending at leaf 4,294,967,295.
 The table reports median microseconds for all 1,023 parents over 100 timed
@@ -400,6 +411,37 @@ outside this measurement.
 | --- | ---: | ---: | ---: | ---: |
 | Native | 1,118 | 289 | 1,453 | 356 |
 | Portable | 1,016 | 748 | 1,081 | 773 |
+
+### WOTS block benchmark
+
+```sh
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+taskset -c 11 .lake/build/bin/benchVerify --block
+taskset -c 11 .lake/build/bin/benchVerify-native --block
+```
+
+The [benchmark](Runner/Bench.lean) compares the original eight-leaf
+generator and four-way parent builder with the two fused modes. It checks
+every retained node and the ten siblings of the selected path. The warm-up
+uses the final block in the height-32 tree. Additional tests exercise
+32-, 95-, 96- and 97-byte seeds at the last eight leaf indices.
+
+Median milliseconds over 16 timed blocks on a shared AVX-512 host follow.
+The order reverses on alternate calls. These figures exclude the randomizer
+search. The short runs were sensitive to load, especially on CPU 27.
+
+| CPU | Build | Previous | Retained | Single path |
+| --- | --- | ---: | ---: | ---: |
+| 11 | Native | 84.39 | 74.92 | 62.22 |
+| 27 | Native | 72.23 | 77.76 | 57.82 |
+| 30 | Native | 84.13 | 57.94 | 57.05 |
+| 11 | Portable | 191.22 | 179.67 | 176.64 |
+| 27 | Portable | 181.65 | 169.62 | 168.92 |
+| 30 | Portable | 180.48 | 166.34 | 165.31 |
+
+For the native warm-up, Lean counted 854,547 heartbeats for the previous
+builder, 486,546 for the retained tree and 484,829 for a single path.
+This measures allocation events, with no weighting for object size.
 
 ### Key generation and signing benchmark
 
@@ -416,35 +458,38 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 25 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-We alternated the previous four-leaf runner and the current eight-leaf
-runner on CPUs 23, 24 and 29 of a shared AVX-512 host. Both versions use
-the same WOTS chain widths and eight-way randomizer search. After a warm-up,
-each runner generated 24 reduced keys and signed at indices 0–23 on each
-CPU. The keys, signatures and attempt counts matched. Times are pooled
-wall-clock medians in milliseconds across the 72 samples per build.
+We alternated the previous and current runners on CPUs 11, 27 and 30 of
+a shared AVX-512 host. Both versions already used eight-leaf batches and
+the same randomizer search. After a warm-up, each runner generated 24
+reduced keys and signed at indices 0–23 on each CPU. The keys, signatures
+and attempt counts matched. Times are pooled wall-clock medians in
+milliseconds. The final column gives the median of the 72 time reductions
+for matching inputs and CPUs.
 
-| Operation | Previous native | Current native | Previous portable | Current portable |
-| --- | ---: | ---: | ---: | ---: |
-| Height-10 key generation | 57.9 | 49.4 | 166.9 | 160.4 |
-| Stateless signing | 72.3 | 65.0 | 236.5 | 218.2 |
+| Operation | Build | Previous | Fused | Median paired reduction |
+| --- | --- | ---: | ---: | ---: |
+| Height-10 key generation | Native | 60.77 | 51.31 | 16.81% |
+| Stateless signing | Native | 87.18 | 77.25 | 11.75% |
+| Height-10 key generation | Portable | 183.57 | 169.73 | 6.92% |
+| Stateless signing | Portable | 269.42 | 256.64 | 4.26% |
 
 In separate comparisons with leanVM 0.23.0, both Lean signing modes matched
 the pruned fixture public key and all 12 signatures after accounting for
 leanVM's four-byte index prefix. Times are medians in milliseconds for
 nine key generations and 12 stateless signatures per CPU. Signing times depend on the index and shared machine load.
 
-| Operation | Lean native CPU 14 | leanVM CPU 14 | Lean native CPU 25 | leanVM CPU 25 |
+| Operation | Lean native CPU 24 | leanVM CPU 24 | Lean native CPU 7 | leanVM CPU 7 |
 | --- | ---: | ---: | ---: | ---: |
-| Key generation, 1,024 leaves | 49.0 | 31.8 | 50.2 | 31.6 |
-| Stateless signing | 69.1 | 44.4 | 74.9 | 46.0 |
+| Key generation, 1,024 leaves | 55.6 | 32.0 | 50.3 | 37.7 |
+| Stateless signing | 67.1 | 43.6 | 71.5 | 47.0 |
 
 Lean generates a height-10 tree. The leanVM pruned generator binds a range
 and fills the remaining levels of a height-32 tree with surrogates. Signing
 uses the Python pruned fixture for Lean and the corresponding leanVM key.
 
-With `--cache-block`, Lean took 174.3 ms on CPU 14 and 114.4 ms on CPU 25
+With `--cache-block`, Lean took 111.3 ms on CPU 24 and 110.5 ms on CPU 7
 for index 0, which required 478,512 attempts. Subsequent signatures at
-indices 1–11 reused the block and took medians of 18.5 and 13.9 ms,
+indices 1–11 reused the block and took medians of 19.3 and 19.5 ms,
 respectively. The stateless comparison above includes the block rebuild.
 
 Omit `--runner` to measure the portable build.

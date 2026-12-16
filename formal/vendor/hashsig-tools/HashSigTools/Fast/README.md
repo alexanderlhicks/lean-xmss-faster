@@ -20,6 +20,8 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.Chain8.run`: advances eight 18-byte hash chains through a range of steps, keeping the templates and states interleaved | each chain stepped on its own with `Chain18.chainStep` | `Chain8.run_eq` ([Proof/Chain8.lean](../Proof/Chain8.lean)), for every start and step count |
 | `FastKeccak.Chain8.endpoints`, `endpointWords`: like `ShakeChains.endpoints`, but take two nine-lane groups at a time through `batch8` and finish an unpaired group with the four-way kernel. `batch8` runs `Chain8.run` when the build-time switch `Chain8.eightChains` is true, and two `Chain18.run` batches otherwise | `ShakeChains.endpoints`, and the grouped words of `ShakeChains.consume` | `Chain8.endpoints_eq`, `endpointWords_eq`. `batch8_eq` holds for both values of `eightChains`, which is `opaque`, so the proof never uses its value |
 | `FastKeccak.Leaf8.squeeze8`, `absorb8`, `compress8`: eight independent SHAKE256 squeezes and Keccak-256 compressions through `Eight.permute8`, passing fixed-length streams of packed blocks between stages. `endpoints8` and `first32` pack chain endpoints straight into those blocks | eight scalar squeezes and absorptions | `Leaf8.squeeze8_eq`, `absorb8_eq`, `compress8_eq` ([Proof/Leaf8.lean](../Proof/Leaf8.lean)); each scheme proves its block layout against its list path |
+| `FastKeccak.Tree8.build`, `reduceRow`: reduce 8·2^n WOTS leaves to eight nodes, hashing each pair of leaf batches straight into eight parents (`Tree8.hash`). With `keep` they return every row for a reusable tree; without it, only the requested sibling per row. `Tree8.hash` uses `Eight.permute8` when `Chain8.eightChains` is true and two `permute4` calls otherwise | scalar parent hashes over arrays, with array lookups for the siblings (`Tree8.model`) | `Tree8.build_eq` ([Proof/Tree8.lean](../Proof/Tree8.lean)), for any block function, sibling choice and consumer. `hash_eq` is proved by cases on the switch |
+| `FastKeccak.Leaf8.withLeaf`: sets the four-byte key-pair index in a SHAKE input block packed once per tree | packing the whole input again for each leaf | `withLeaf_shakeBlock` ([Proof/LeafInput.lean](../Proof/LeafInput.lean)), when the index starts at byte 28 |
 | `FastKeccak.Chain.recover`: groups hash chains by their starting step, advances each group of four to a common step, then finishes the four together | each chain advanced on its own to the endpoint | `Chain.recover_eq` ([Proof/Chains.lean](../Proof/Chains.lean)), given a four-way step equal to four scalar steps. `grouped_eq` shows the result is in input order for any grouping |
 
 The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
@@ -83,7 +85,10 @@ The script prints which chain schedule it selected. On a host without AVX-512, `
 runs the same Lean definitions as `fast`. On an AVX-512 host it runs one different definition,
 the value of the `opaque` switch `eightChains`. The proofs are checked once, in Lake's build, where
 the switch is `false`. They still apply to the eight-way build because the kernel cannot unfold an
-`opaque` constant, so no proof depends on its value: `batch8_eq` is proved by cases on it. This is
+`opaque` constant, so no proof depends on its value: `batch8_eq` and `Tree8.hash_eq` are proved by
+cases on it. `Tree8.hash` and consumer modules that branch on the switch are not re-elaborated.
+Their compiled code reads the value from the C global that `Chain8`'s object defines, so they
+follow the re-elaborated value. This is
 an argument about the proofs, not a check of the re-elaborated module, which contains definitions
 only and is type-checked again when it is re-elaborated.
 

@@ -142,13 +142,68 @@ private def benchParents : IO Unit := do
       batched := batched.push u
   IO.println s!"{count - 1} parents: scalar {median scalar} µs, batched {median batched} µs"
 
+private def measureBlock {α : Type} (f : Unit → α) : IO (α × Nat × Nat) := do
+  let start ← IO.getNumHeartbeats
+  let (out, t) ← time f
+  return (out, t, (← IO.getNumHeartbeats) - start)
+
+/-- Compare the original four-way parent builder with cached and single-use
+block construction. Check every retained node and the selected path. -/
+private def benchBlock : IO Unit := do
+  let P := (List.range N).map Nat.toUInt8
+  let S := (List.range 32).map Nat.toUInt8
+  for size in [32, 95, 96, 97] do
+    let seed := List.replicate size (1 : UInt8)
+    let start := 2 ^ 32 - 8
+    let src := Fast.LeafBatch.treeSource P seed start
+    let batch := (FastKeccak.Tree8.next src).1
+    let expected := Fast.LeafBatch.run8 P seed (FastKeccak.Tree8.indices start)
+    let encode := fun b ↦ (FastKeccak.Tree8.prepend b []).map Fast.writeNode
+    unless encode batch == encode expected do
+      throw (IO.userError s!"WOTS input mismatch at seed length {size}")
+  let header := FastKeccak.singleInit (Fast.treePrefix P).toArray
+  let mut oldTimes := #[]
+  let mut fullTimes := #[]
+  let mut pathTimes := #[]
+  for i in [:17] do
+    let count := 2 ^ CACHED
+    let first := if i == 0 then 2 ^ H - count else (i-1) * count
+    let e := first + ([1023, 0, 7, 8, 15, 16, 511, 512].getD (i % 8) 0)
+    let pick := fun z ↦ (e / 2 ^ z).xor 1 - first / 2 ^ z
+    let old := fun _ : Unit ↦ Fast.merkleNodes header first CACHED
+      (Fast.LeafBatch.generate P S first count).toArray
+    let full := fun _ : Unit ↦ Fast.BlockTree.full P S first
+    let single := fun _ : Unit ↦ Fast.BlockTree.opening P S first pick
+    let ((a, t, x), (b, u, y), (path, v, w)) ←
+      if i % 2 == 0 then do
+        let a ← measureBlock old
+        let b ← measureBlock full
+        let c ← measureBlock single
+        pure (a, b, c)
+      else do
+        let c ← measureBlock single
+        let b ← measureBlock full
+        let a ← measureBlock old
+        pure (a, b, c)
+    let encode := fun (xs : List (Array Fast.Node)) ↦ xs.map fun level ↦ level.map Fast.writeNode
+    unless encode a == encode b && path == Fast.BlockTree.path pick CACHED 0 a do
+      throw (IO.userError s!"WOTS tree mismatch at {e}")
+    if i == 0 then
+      IO.println s!"Block heartbeats: previous {x}, retained {y}, single {w}"
+    else
+      oldTimes := oldTimes.push t
+      fullTimes := fullTimes.push u
+      pathTimes := pathTimes.push v
+  IO.println s!"WOTS block (µs): previous {median oldTimes}, retained {median fullTimes}, single {median pathTimes}"
+
 def main (args : List String) : IO Unit := do
   if args == ["--leaves"] then return ← benchLeaves
+  if args == ["--block"] then return ← benchBlock
   if args == ["--parents"] then return ← benchParents
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --leaves, --parents or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0
