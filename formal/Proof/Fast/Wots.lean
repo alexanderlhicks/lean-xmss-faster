@@ -2,6 +2,7 @@ module
 
 public import HashSigTools.Proof.Chains
 public import HashSigTools.Proof.Chain18
+public import HashSigTools.Proof.ShakeChains
 public import Fast.Wots
 public import Proof.Fast.Tree
 public import Proof.Fast.Compression
@@ -146,19 +147,35 @@ theorem endpoints_eq (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat)
   dsimp only [Function.comp, Prod.map, id]
   exact chainNodes_eq P leaf i v _ _ hp
 
+private theorem chunks_starts (input : Bytes) :
+    chunks (shakeRead input .chains) N =
+      (ShakeChains.starts input (V / 4)).map writeNode := by
+  change chunks (shake256 input (V / 4 * 72)).toList N = _
+  rw [← ShakeChains.starts_eq]
+  generalize ShakeChains.starts input (V / 4) = xs
+  induction xs with
+  | nil => simp [chunks]
+  | cons v vs ih =>
+    rw [List.flatMap_cons, List.map_cons, ← ih]
+    conv => lhs; rw [chunks.eq_def]
+    rfl
+
 theorem wotsPkNode_eq (P S : Bytes) (leaf : Nat) :
     writeNode (wotsPkNode P S leaf) = Gen.wotsPk (M := Id) keccak shakeRead P S leaf := by
-  let material := shakeRead (P ++ adrs WOTS_PRF leaf ++ S) .chains
-  have hm : material.length = V * N := by
-    simp [material, shakeRead, shake, HashSig.XofRead.bytes, HashSig.xofBytes, V, N]
   unfold wotsPkNode Gen.wotsPk
   simp only [Gen.wotsSecrets, Bind.bind, Functor.map]
   rw [show ∀ {α β : Type} (xs : List α) (f : α → Id β),
     (xs.mapM f : List β) = xs.map f from fun _ _ ↦ List.idRun_mapM]
   split
   · rename_i hp
-    rw [compress_eq, endpoints_eq _ _ material _ hp (Nat.le_of_eq hm.symm), List.take_of_length_le (Nat.le_of_eq hm)]
-    rfl
+    rw [compress_eq, List.flatMap_def, ShakeChains.endpoints_eq, chunks_starts,
+      List.zipIdx_map, List.map_map, List.map_map]
+    congr 1
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨v, i⟩ _
+    dsimp only [Function.comp, Prod.map, id]
+    exact chainNodes_eq P leaf i v 0 (W - 1) hp
   · rw [hashNode_eq]
     simp only [chain_eq]
 

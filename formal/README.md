@@ -255,6 +255,15 @@ compression. The [proof](vendor/hashsig-tools/HashSigTools/Proof/Chains.lean)
 covers arbitrary starting positions and incomplete batches. Key generation
 starts all chains at zero and skips grouping.
 
+During key generation and tree construction for signing, `wotsPkNode` uses a
+[packed SHAKE256 reader](vendor/hashsig-tools/HashSigTools/Fast/ShakeChains.lean).
+It collects the 17 output lanes of each block and unpacks nine lanes at a time
+into four 18-byte starting values. Each group goes straight into the chain loop.
+This produces 72 starts from ten blocks without building a 1,296-byte list or
+a list of starting nodes. The [proof](vendor/hashsig-tools/HashSigTools/Proof/ShakeChains.lean)
+covers groups spanning blocks and preserves the byte order and chain indices.
+Public seeds of lengths other than 18 bytes use the general byte path.
+
 [WOTS compression](Fast/Compression.lean) packs four 18-byte endpoints into nine
 little-endian lanes at a time. The five header lanes and 162 endpoint lanes fill
 nine Keccak rate blocks and 14 lanes of a tenth. The
@@ -303,26 +312,26 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-In one comparison on CPU 15, `fast-native` took a median of 252 ms for
-stateless signing and leanVM took 50.3 ms. A second run with caching took
-403 ms at index 0 and a median of 24.2 ms for indices 1–4. The number of
+In one comparison on CPU 15, median stateless signing took 114 ms with
+`fast-native` and 41.2 ms with leanVM. A second Lean run with caching took
+338 ms at index 0 and a median of 32.5 ms for indices 1–4. The number of
 attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index order
 in both modes. Search lengths vary, and warm signatures skip the block
-rebuild. All five signatures matched leanVM byte for byte after accounting
-for its four-byte index prefix.
+rebuild. All five signatures in each run matched leanVM byte for byte after
+accounting for its four-byte index prefix.
 
-Height-10 key generation took medians of 318 and 222 ms in the two runs.
-The leanVM pruned key generator took 40.6 and 40.8 ms. Both generate 1,024
+Height-10 key generation took medians of 81.3 and 83.8 ms in the two runs.
+The leanVM pruned key generator took 31.7 and 37.3 ms. Both generate 1,024
 leaves. The pruned generator binds a range and fills the remaining levels of
 a height-32 tree with surrogates. The public key comparison uses the Python
 pruned fixture and leanVM.
 
-In a separate comparison on CPU 19 we alternated the build before the new
-chain loop with the current build for 12 rounds after one warm-up per runner.
-Median height-10 key generation fell from 251 to 231 ms for the host build and
-from 367 to 359 ms for the portable build. In 12 additional rounds with the
-two host builds running concurrently on CPU 5, median process CPU time per
-key fell from 236 to 224 ms. The machine was shared and load varied.
+To isolate the packed SHAKE reader, we alternated the previous and current
+builds on CPU 25 for 12 rounds after one warm-up per runner. Median
+height-10 key generation fell from 313.5 to 136.5 ms for the host build and
+from 305.0 to 197.2 ms for the portable build. In 12 additional rounds with the
+two host builds running concurrently on CPU 14, median process CPU time per
+key fell from 227.9 to 96.8 ms. The machine was shared and load varied.
 
 Pass `--runner .lake/build/bin/fast-native` to measure the CPU-specific build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
@@ -344,6 +353,9 @@ and authentication path. The fast measurements use the same phase functions as t
 
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
 WOTS compression takes ten, and Merkle parents take 32.
+
+The following measurements cover the change to the four-chain loop.
+The later packed SHAKE reader leaves verification unchanged.
 
 We rotated four builds over 16 rounds on a shared machine, eight each on CPUs
 25 and 27. The previous builds already used four-way Keccak but split each batch

@@ -1,6 +1,7 @@
 module
 
 public import HashSigTools.Fast.Chains
+public import HashSigTools.Fast.ShakeChains
 public import Fast.Tree
 public import Fast.Compression
 
@@ -67,9 +68,12 @@ def endpoints (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat) : List Nod
   recoverNodes (chainHeader P leaf) ds (readNodes V data)
 
 def wotsPkNode (P S : Bytes) (leaf : Nat) : Node :=
-  let material := shakeRead (P ++ adrs WOTS_PRF leaf ++ S) .chains
-  if P.length = N then compress P leaf (endpoints P leaf material [])
+  let input := P ++ adrs WOTS_PRF leaf ++ S
+  if P.length = N then
+    let ends := ShakeChains.endpoints (withHeight (chainHeader P leaf)) (W - 1) (V / 4) input
+    compress P leaf ends
   else
+    let material := shakeRead input .chains
     let ends := (chunks material N).zipIdx.map fun (v, i) ↦
       chain P leaf i v 0 (W - 1)
     hashNode (P ++ adrs WOTS_PK leaf ++ ends.flatten)

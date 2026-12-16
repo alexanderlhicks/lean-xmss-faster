@@ -27,7 +27,7 @@ them. It also states what the compiled executable trusts beyond them.
 | Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
 | --- | --- | --- | --- | --- |
 | `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
-| `keygen` | `Fast.keygen`, with array-backed Merkle levels and four-way WOTS chains | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygen` | `Fast.keygen`, with array-backed Merkle levels and four-way WOTS chains fed straight from SHAKE256 output lanes (`FastKeccak.ShakeChains.endpoints`) | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
 | `keygenReduced` | `Fast.keygenWith` | `Ref.keygenWith` | `Fast.keygenWith_eq` | `Implementation.keygenWith_eq` |
 | `sign` | `Fast.sign` | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
