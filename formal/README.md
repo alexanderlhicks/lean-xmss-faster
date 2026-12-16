@@ -254,13 +254,25 @@ and counts, including zero.
 The proof covers the Lean definitions. Lean's compiler and LLVM generate the
 machine instructions and remain part of the trusted toolchain.
 
-The verifier groups the 72 WOTS chains by starting digit. Each group has a
-common length, so every batch can run all its steps together. The
-[shared implementation](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
-keeps the original address of each chain and restores signature order before
-compression. The [proof](vendor/hashsig-tools/HashSigTools/Proof/Chains.lean)
-covers arbitrary starting positions and incomplete batches. Key generation
-starts all chains at zero and skips grouping.
+The [verifier](Fast/Driver.lean) reads each of the 72 WOTS values once.
+The [node reader](Fast/VerifyPath.lean) returns the unread bytes along
+with the nodes, so verification can start reading the authentication path
+without walking past the WOTS values again. At each level the low bit of
+the current index selects the left or right child. Dividing by two gives
+the parent address and the index for the next iteration. The
+[path proof](Proof/Fast/VerifyPath.lean) relates the loop to the indexed
+fold for every starting level, path length and index.
+
+[WOTS recovery](Fast/Recover.lean) collects three groups of chains by
+starting digit. Digit 3 already supplies the endpoint. The AVX-512 build
+runs eight chains of the same length at a time, then handles the remainder
+in fours and singles. Other builds use fours and singles throughout.
+Each value keeps its original chain address. The [recovery proof](Proof/Fast/Recover.lean)
+shows that restoring the endpoints to signature order agrees with the
+[general chain algorithm](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
+for arbitrary digits and inputs, including incomplete batches. The
+[driver proof](Proof/Fast/Driver.lean) connects both changes to the reference
+verifier. Key generation starts all chains at zero and skips grouping.
 
 The single-leaf function `wotsPkNode` uses a
 [packed SHAKE256 reader](vendor/hashsig-tools/HashSigTools/Fast/ShakeChains.lean).
@@ -551,35 +563,48 @@ and authentication path. The fast measurements use the same phase functions as t
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
 WOTS compression takes ten, and Merkle parents take 32.
 
-The following measurements cover the change to the four-chain loop.
-The later packed SHAKE reader leaves verification unchanged.
+The following commands check all partial batch sizes, signature node
+reads of lengths 0–18 and paths that exercise each of the 32 index bits.
 
-We rotated four builds over 16 rounds on a shared machine, eight each on CPUs
-25 and 27. The previous builds already used four-way Keccak but split each batch
-back into four states between chain steps. Each entry is the median across the
-two valid fixtures (indices 7 and 4,294,967,295) after taking the median across
-rounds for each fixture. Times are in microseconds. The phase clocks run
-separately, so their medians need not sum to the total.
+```sh
+.lake/build/bin/benchVerify --recovery
+.lake/build/bin/benchVerify-native --recovery
+```
 
-| Verifier | Full verification (µs) | Digest (µs) | WOTS chains (µs) | Compression (µs) | Path (µs) |
+We compared the previous verifier with the new signature reader, path
+loop and WOTS recovery on a shared AVX-512 host. We rotated the four
+binaries over four rounds on each of CPUs 5, 9, 27 and 31. Each process
+timed 200 verifications after a warm-up for each valid corpus signature
+(indices 7 and 4,294,967,295). Each entry is the median of those 32
+per-signature medians, in microseconds. The phase clocks run separately.
+Previously the path clock included a second traversal of the signature
+prefix. The new chain clock includes returning the suffix to the caller.
+
+| Verifier | Full verification | Digest | WOTS chains | Compression | Path |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Previous portable | 222.49 | 7.81 | 113.51 | 20.21 | 63.97 |
-| Current portable | 182.55 | 6.29 | 90.80 | 15.70 | 52.62 |
-| Previous host CPU | 170.54 | 7.07 | 73.88 | 16.90 | 56.90 |
-| Current host CPU | 182.82 | 7.68 | 76.24 | 19.83 | 64.12 |
+| Previous portable | 154.98 | 5.64 | 77.44 | 14.29 | 45.72 |
+| Current portable | 123.61 | 5.73 | 60.74 | 14.46 | 30.27 |
+| Previous native | 132.77 | 5.66 | 54.68 | 14.39 | 46.42 |
+| Current native | 101.00 | 5.86 | 38.10 | 15.48 | 32.39 |
 
-The host build was slower in this comparison. At index 7 its median fell from
-176 to 159 µs, while at the highest index it rose from 165 to 206 µs.
-To check for load effects we also started the two host binaries together on
-the same core, eight pairs each on CPUs 17 and 3. In that run the median fell
-from 154 to 148 µs, with chains falling from 64.0 to 59.4 µs. Sharing a core
-introduces scheduling noise. These measurements do not establish a consistent
-change in native verification speed.
+Pairing by CPU, round and signature, the median reduction in total
+verification time was 21.9% portable and 23.2% native. Each run passed
+the `--check` budget of seven times the measured cost of 112 scalar
+permutations. Shared-machine load can affect these figures.
 
-All 16 rotating rounds passed the `--check` regression budget of seven times
-the measured cost of 112 scalar permutations. Use an idle pinned core for this
-check. Hosted CI runs the proofs, import guards, corpus replays, and directed
-WOTS regressions.
+We also verified 24 signatures at indices 0–23 from the zero-seed
+pruned key and the 36-byte message used in the signing benchmark.
+Across two rounds on each of the same four CPUs, the median native
+time fell from 136.47 to 107.45 µs. The median paired reduction was
+20.9%. On those signatures leanVM 0.23.0 took 43.6–44.1 µs across the
+four CPUs. We called its C ABI from Python, with the index prefix
+already attached, and timed 200 calls per signature after a warm-up.
+The Lean timings use the internal benchmark and exclude JSON.
+
+For each of those signatures, flipping one bit in each of the 72 WOTS
+values and 32 authentication siblings in separate trials produced
+2,496 invalid signatures. The reference, portable and native verifiers
+rejected all of them.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

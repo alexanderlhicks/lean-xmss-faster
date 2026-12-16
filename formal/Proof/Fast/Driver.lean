@@ -2,6 +2,7 @@ module
 
 public import Fast.Driver
 public import Proof.Fast.Search
+public import Proof.Fast.VerifyPath
 public import Proof.Fast.BlockTree
 public import Proof.Fast.Wots
 public import Proof.Fast.LeafBatch
@@ -106,7 +107,10 @@ theorem climb_eq (P : Bytes) (value : Node) (e : Nat) (path : Bytes)
     climb P value e path =
       Gen.climb (M := Id) (Gen.treeNode keccak P) (writeNode value) e (chunks path N) := by
   unfold climb Gen.climb
-  rw [← readNodes_eq _ _ hs, List.zipIdx_map]
+  dsimp only
+  have h := climbLoop_eq (singleInit (treePrefix P).toArray) e H 0 value path
+  rw [Nat.pow_zero, Nat.div_one] at h
+  rw [h, ← readNodes_eq _ _ hs, List.zipIdx_map]
   exact climbFold_eq P e hp _ value
 
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
@@ -128,7 +132,7 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
     split
     · rfl
-    · rw [climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
+    · rw [endpointsAndPath_eq, climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

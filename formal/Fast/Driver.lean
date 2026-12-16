@@ -1,6 +1,7 @@
 module
 
 public import Fast.Search
+public import Fast.VerifyPath
 public import Fast.BlockTree
 
 @[expose] public section
@@ -24,17 +25,6 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 
-def climbStep (header : FastKeccak.Packed) (e : Nat) (node : Node) (entry : Node × Nat) : Node :=
-  let (other, z) := entry
-  let index := e / 2 ^ (z + 1)
-  if e / 2 ^ z % 2 = 0 then parentHash header (z + 1) index node other
-  else parentHash header (z + 1) index other node
-
-/-- After the signature length check, read all H siblings directly from the path suffix. -/
-def climb (P : Bytes) (value : Node) (e : Nat) (path : Bytes) : Bytes :=
-  let header := FastKeccak.singleInit (treePrefix P).toArray
-  writeNode ((readNodes H path).zipIdx.foldl (climbStep header e) value)
-
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
   if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then
     pure false
@@ -43,8 +33,7 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
     let P := pk.drop N
     let ds := digits P root e m (sig.take N)
     if ds.sum ≠ T then pure false else do
-      let ends := endpoints P e (sig.drop N) ds
-      let siblings := sig.drop (N + V * N)
+      let (ends, siblings) := endpointsAndPath P e (sig.drop N) ds
       pure (climb P (compress P e ends) e siblings == root)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
