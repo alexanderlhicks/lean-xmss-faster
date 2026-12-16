@@ -55,6 +55,12 @@ example (limit cached height bound : Nat) (key : SecretKey) (e : Nat) (m : Bytes
       .ok (Fast.signTriesWith limit cached height bound key e m) :=
   Implementation.signTriesWith_eq_reviewed limit cached height bound key e m
 
+example (previous : Option Fast.SigningBlock) (limit : Nat) (key : SecretKey) (e : Nat)
+    (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e m) =
+      .ok (Fast.signCached previous limit key e m).1 :=
+  Implementation.signCached_eq_reviewed previous limit key e m
+
 example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
   Implementation.keccak_eq_reviewed data
 

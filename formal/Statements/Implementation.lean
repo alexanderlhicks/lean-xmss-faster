@@ -63,6 +63,16 @@ theorem signTriesWith_eq_reviewed (limit cached height bound : Nat) (key : Secre
   rw [Fast.signTriesWith_eq]
   exact Forward.signTriesWith _ limit cached height bound key e message
 
+/-- The `--cache-block` runner signs with `signCached`. Whatever block it retained, the
+signature and attempt count are those of the reviewed bounded signing. -/
+theorem signCached_eq_reviewed (previous : Option Fast.SigningBlock) (limit : Nat)
+    (key : SecretKey) (e : Nat) (message : Bytes) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e message) =
+        .ok (Fast.signCached previous limit key e message).1 := by
+  rw [Fast.signCached_eq]
+  exact signTriesWith_eq_reviewed limit CACHED H (2 ^ H) key e message
+
 theorem keccak_eq_reviewed (data : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.keccak256 data) =
       .ok (Fast.keccak data) := by
