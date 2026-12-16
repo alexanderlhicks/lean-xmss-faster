@@ -2,6 +2,7 @@ module
 
 public import HashSigTools.Fast.LeafInput
 public import HashSigTools.Proof.SingleBlock
+public import HashSigTools.Proof.Chain18
 
 @[expose] public section
 
@@ -13,7 +14,7 @@ def indexBytes (i : Nat) : List UInt8 :=
 private theorem lane (a b c d : UInt8) (i : Nat) :
     (0 ^^^ (popWord (a :: b :: c :: d :: indexBytes 0)).1) ||| Chain18.counterLane i =
       (0 ^^^ (popWord (a :: b :: c :: d :: indexBytes i)).1) := by
-  simp [popWord, indexBytes, Chain18.counterLane, UInt64.or_assoc]
+  simp [popWord, indexBytes, Chain18.counterLane_eq, UInt64.or_assoc]
 
 private theorem rawLane (a b c d : UInt8) (i : Nat) :
     (popWord (a :: b :: c :: d :: indexBytes 0)).1 ||| Chain18.counterLane i =

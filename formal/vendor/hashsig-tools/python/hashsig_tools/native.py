@@ -19,7 +19,9 @@ def main():
     x86 = platform.machine() == "x86_64"
     avx512 = x86 and "__AVX512F__" in subprocess.check_output(
         [prefix / "bin/clang", "-march=native", "-dM", "-E", "-x", "c", "-"], input="", text=True)
-    widths = {"Four": 256, "Eight": 512}
+    # The scalar permutation benefits from native rotates and AND-NOT.
+    # Forcing SLP across lanes of a single state adds expensive shuffles.
+    widths = {"Keccak": None, "Four": 256, "Eight": 512}
     # The same Lean proof covers both values of the chain batch option.
     options = {}
     if avx512:
@@ -40,8 +42,12 @@ def main():
                 if arg not in objects:
                     source = Path(arg.strip('"').removesuffix(".o.export"))
                     obj = Path(tmp) / f"{kernel}.o"
-                    arch = (["-march=native", f"-mprefer-vector-width={width}"]
-                            if x86 else ["-mcpu=native"])
+                    flags = ["-march=native" if x86 else "-mcpu=native"]
+                    if width is not None:
+                        if x86:
+                            flags.append(f"-mprefer-vector-width={width}")
+                        flags.extend(["-mllvm", "-slp-threshold=-1000",
+                                      "-mllvm", "-slp-recursion-max-depth=24"])
                     if kernel in options:
                         # Keep Lake's module name, package and imports.
                         setup = source.with_suffix(".setup.json")
@@ -51,8 +57,7 @@ def main():
                                         "-c", source, lean], check=True)
                     subprocess.run(["leanc", "-c", str(source), "-o", str(obj), "-O3", "-DNDEBUG",
                                     "-DLEAN_EXPORTING", "-fPIC", "-ffunction-sections", "-fdata-sections",
-                                    *arch, "-mllvm", "-slp-threshold=-1000",
-                                    "-mllvm", "-slp-recursion-max-depth=24"], check=True)
+                                    *flags], check=True)
                     objects[arg] = f'"{obj}"'
                 args[args.index(arg)] = objects[arg]
             rsp = Path(tmp) / f"{name}-native.rsp"

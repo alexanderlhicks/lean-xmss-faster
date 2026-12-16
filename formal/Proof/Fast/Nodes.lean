@@ -2,6 +2,7 @@ module
 
 public import Fast.Nodes
 public import Proof.Fast.SingleBlock
+public import HashSigTools.Proof.Chain18
 import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
@@ -51,7 +52,7 @@ theorem chainBlock_eq (head value : Bytes) (step : Nat)
   have hd : (head ++ be 4 step ++ value).length = 58 := by simp [hh, hv, be_length]
   have hp := padSingle_byte (head ++ be 4 step ++ value) (by omega)
   simp only [chainBlock, readNode, singleInit, loadBlock, readWord, hp, hd, chainDataByte _ _ _ hh]
-  simp [byte_outside, hh, hv, counterLane, UInt64.or_assoc, be4_bytes, byte_list]
+  simp [byte_outside, hh, hv, Chain18.counterLane_eq, UInt64.or_assoc, be4_bytes, byte_list]
   have fits (x : UInt8) : (x.toUInt64 <<< (8 : UInt64)) < (65536 : UInt64) := by
     change (x.toUInt64 <<< (8 : UInt64)).toNat < (65536 : UInt64).toNat
     have hx := x.toNat_lt

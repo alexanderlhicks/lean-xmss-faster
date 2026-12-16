@@ -100,7 +100,8 @@ trusts the following:
 
 `python3 -m hashsig_tools.native` builds `fast-native`. It recompiles the C that Lean generated
 for the four-way and eight-way Keccak kernels with `-march=native` and LLVM's SLP vectorizer forced
-on. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
+on, and the scalar permutation (`HashSigTools.Fast.Keccak`) with `-march=native` alone, so it can use
+native rotate and AND-NOT instructions. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
 `hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
 one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
 switch `false`. They cover both values because the switch is `opaque`. Its readers are `Chain8.batch8`,
