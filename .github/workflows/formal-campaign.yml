@@ -75,6 +75,11 @@ jobs:
           python3 scripts/fuzz_verify.py --seed "$SEED" $VERIFY --workers 2 \
             --extra-corpus .lake/campaign/fresh-valid.jsonl --leanvm .lake/libleanvm.so \
             --coverage-table .lake/campaign/verification.md --mismatches .lake/campaign/verify-mismatches.jsonl
+      - name: Verification mutations with the CPU-specific build
+        run: |
+          python3 scripts/fuzz_verify.py --seed "$SEED" $VERIFY --workers 2 \
+            --extra-corpus .lake/campaign/fresh-valid.jsonl --leanvm .lake/libleanvm.so --fast-runner fast-native \
+            --mismatches .lake/campaign/verify-native-mismatches.jsonl
       - name: Keep the report and any mismatches
         if: always()
         uses: actions/upload-artifact@v4

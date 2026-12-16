@@ -33,7 +33,7 @@ them. It also states what the compiled executable trusts beyond them.
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` at the scheme's cache depth, height and leaf bound | `Fast.signCached_eq` | `signCached_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the input packed once and a digit-weight table | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
-| `verify` | `Fast.verify`, with the path node kept in packed lanes | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
+| `verify` | `Fast.verify`, with WOTS chains recovered by `FastKeccak.Chain.recover` and the path node kept in packed lanes | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
 
 Each equality holds for every argument. That includes keys, messages and signatures of the
 wrong length, indices at or beyond 2^32, every tree height and cache depth, and every search
@@ -95,10 +95,12 @@ trusts the following:
 
 `python3 -m hashsig_tools.native` builds `fast-native`. It recompiles only the C that Lean
 generated for the four-way Keccak kernel, with `-march=native` and LLVM's SLP vectorizer forced
-on. Its Lean code and proofs are those of `fast`, and the vector instructions are LLVM's.
-CI replays the corpora and the cache session through it. `scripts/fuzz_sign.py --fast-runner
-fast-native` compares its keys and signatures with the reference runner, Python and leanVM. The
-result holds only for the CPU that built it, so rebuild and replay on each machine.
+on. Key generation, the searches and verification all use that kernel. Its Lean code and proofs
+are those of `fast`, and the vector instructions are LLVM's. CI replays the corpora and the cache session through it.
+`scripts/fuzz_sign.py --fast-runner fast-native` and `scripts/fuzz_verify.py --fast-runner
+fast-native` compare its keys, signatures and verdicts with the reference runner, Python and
+leanVM, and the nightly campaign runs both. The result holds only for the CPU that built it, so
+rebuild and replay on each machine.
 
 ## What is not covered
 
