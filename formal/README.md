@@ -85,7 +85,8 @@ with `signature` (hex or null) and `tries`. Invalid messages and leaf indices re
 tries. `randomizerTries` takes hex `P`, `root`, `message`, and `base` (big-endian), plus
 numeric `index`, `limit`, and `start`. It returns `found` (randomizer and digits, or null) and
 `tries`. The [search fixtures](Tests/SigningSearches.jsonl) cover zero attempts, exhaustion just
-below the first match, success at the first matching attempt, nonzero starts, and wraparound.
+below the first match, a hit in each of the eight positions, all remaining batch lengths,
+nonzero starts and wraparound.
 The theorem for `signTriesWith` covers every limit, cache depth, tree height, and leaf bound.
 
 By default each signing request rebuilds its 1,024-leaf block. Start
@@ -226,16 +227,22 @@ Every regrind passed the digit check and was rejected at the root.
 six keys, six messages per key and 8,192 mutations. It uploads the reports
 and any mismatches. A pull request that changes the campaign scripts runs a short version.
 
-### Four-way Keccak
+### Four-way and eight-way Keccak
 
-[WOTS public-key generation](Fast/Wots.lean) processes four full-length chains at
-a time. The [kernel](vendor/hashsig-tools/HashSigTools/Fast/Four.lean) interleaves
-corresponding 64-bit words and applies the same Lean round to each state.
-The 24 round constants appear in a fixed schedule. Each call processes two
-pairs of rounds, keeping the inlined body small enough for portable builds.
-The [permutation proof](vendor/hashsig-tools/HashSigTools/Proof/Four.lean) and
-[chain proof](Proof/Fast/Wots.lean) show that the results agree with the scalar
-functions in input order.
+The [four-way](vendor/hashsig-tools/HashSigTools/Fast/Four.lean) and
+[eight-way](vendor/hashsig-tools/HashSigTools/Fast/Eight.lean) kernels
+interleave corresponding 64-bit words and apply the same Lean round to
+each state. The [four-way proof](vendor/hashsig-tools/HashSigTools/Proof/Four.lean)
+and [eight-way proof](vendor/hashsig-tools/HashSigTools/Proof/Eight.lean)
+equate each permutation to independent scalar calls in input order.
+
+The [eight-chain loop](vendor/hashsig-tools/HashSigTools/Fast/Chain8.lean)
+interleaves the templates once and feeds each digest into the next step.
+It takes two groups of nine SHAKE lanes at a time and uses the four-chain
+loop for a final unpaired group. The [chain proof](vendor/hashsig-tools/HashSigTools/Proof/Chain8.lean)
+shows that one batch of eight gives the same results as two batches of four
+for every step count. It covers both settings of the build option, preserves
+input order and handles incomplete groups.
 
 The [four-chain loop](vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean) takes
 a starting step and a count. It keeps the Keccak states interleaved between
@@ -275,9 +282,10 @@ avoid building an intermediate 1,296-byte list.
 [Leaf generation](Fast/LeafBatch.lean) batches four independent leaves when
 generating keys or rebuilding a signing block. Each leaf has its own address
 and SHAKE256 state. The first ten permutations per leaf produce the chain
-inputs. The chain loop still runs four chains of the same leaf at a time.
-Each group of endpoints goes directly into nine compression lanes, avoiding
-a list of 72 endpoints. The final ten permutations again run across leaves.
+inputs. Within each leaf the AVX-512 build runs nine batches of eight
+chains. Other builds run 18 batches of four. Each group of four endpoints
+goes directly into nine compression lanes, avoiding a list of 72 endpoints.
+The final ten permutations again run across leaves.
 
 The [batch proof](Proof/Fast/LeafBatch.lean) shows that the ordered output
 equals a call to `wotsPkNode` at each index, for arbitrary starting indices,
@@ -304,9 +312,11 @@ the first three digest lanes. It reads chain inputs and authentication nodes fro
 the signature after checking its length. The [refinement proof](Proof/Fast/Driver.lean)
 covers all verifier inputs, including malformed signatures.
 
-The [randomizer search](Fast/Search.lean) only batches counters when all four trials
+The [randomizer search](Fast/Search.lean) uses batches of eight on both
+builds, independently of the WOTS setting. It only batches when all eight trials
 and the following counter use the same high bytes. It handles carries and the last
-one to three trials with scalar code. The [proof](Proof/Fast/Search.lean) preserves
+one to seven trials with scalar code. The sum of the 72 base-four digits fits in
+a `UInt16` because its maximum is 216. The [proof](Proof/Fast/Search.lean) preserves
 the first successful randomizer, digits and logical attempt count, including wraparound.
 
 `lake build fast` builds the portable executable. To let LLVM use the local CPU's
@@ -318,11 +328,14 @@ python3 -m hashsig_tools.native
 python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
 ```
 
-The helper builds `fast`, recompiles only Lean's generated four-way module for the
-host CPU, and links `.lake/build/bin/fast-native` separately. Rebuild it after source
-changes and on each target machine. There is no runtime CPU dispatch. On the tested
-x86-64 host with AVX-512, the kernel used four-wide 256-bit vector rotates and
-ternary logic. The compiler chooses the instruction sequence for each target.
+The helper builds `fast`, targets the two Keccak kernels to the host CPU and
+links `.lake/build/bin/fast-native` separately. On x86-64 with AVX-512F it
+enables `hashsig.eightChains` and raises the inlining threshold for the
+eight-way permutation so eight rounds can share one function body. Other
+native targets and the portable build use four-chain batches and keep
+pairs of rounds separate. The choice is fixed at build time. The native
+binaries on the test host used 256-bit and 512-bit vector rotates and
+ternary logic. Rebuild on each target machine and after source changes.
 
 ### WOTS leaf benchmark
 
@@ -333,15 +346,16 @@ taskset -c 4 .lake/build/bin/benchVerify-native --leaves
 ```
 
 The [benchmark](Runner/Bench.lean) alternates which implementation runs
-first and compares every leaf outside the timers. Both implementations
-already batch four chains per leaf. Extra cases check counts 0–7 at the
+first and compares every leaf outside the timers. The individual path uses
+four chains per batch. The batched path can use eight chains and also
+batches SHAKE and compression across leaves. Extra cases check counts 0–7 at the
 end of the index range and SHAKE inputs of 135, 136 and 137 bytes. Times
 are median microseconds for 32 leaves over 100 rounds after one warm-up.
 
 | Build | CPU 4 individual | CPU 4 batched | CPU 20 individual | CPU 20 batched |
 | --- | ---: | ---: | ---: | ---: |
-| Native | 2,480 | 2,066 | 2,286 | 1,957 |
-| Portable | 5,163 | 5,039 | 5,403 | 5,382 |
+| Native | 2,249 | 1,743 | 2,269 | 1,763 |
+| Portable | 5,099 | 5,110 | 5,204 | 5,092 |
 
 ### Merkle parent benchmark
 
@@ -373,45 +387,50 @@ By default `signBounded` uses the full attempt budget and rebuilds the 1,024-lea
 
 ```sh
 PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
-PYTHONPATH=vendor/hashsig-tools/python taskset -c 20 python3 -m hashsig_tools.benchmark xmss \
-  --runner .lake/build/bin/fast-native --runs 12 --keygens 5 --leanvm .lake/libleanvm.so
+PYTHONPATH=vendor/hashsig-tools/python taskset -c 25 python3 -m hashsig_tools.benchmark xmss \
+  --runner .lake/build/bin/fast-native --runs 12 --keygens 9 --leanvm .lake/libleanvm.so
 ```
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-On CPU 20, median stateless signing for indices 0–11 took 107.2 ms with
-`fast-native` and 47.7 ms with leanVM. A second Lean run with caching took
-188.0 ms at index 0 and a median of 27.4 ms for indices 1–11. The first
-index took 478,512 attempts. Search lengths vary, and warm signatures skip
-the block rebuild. All 12 signatures in each run matched leanVM byte for
-byte after accounting for its four-byte index prefix.
+We alternated the previous four-way runner and the current runner on CPUs
+15, 20 and 24 of a shared AVX-512 host. Both already batched SHAKE and
+compression across leaves. The current native build runs eight WOTS chains
+at once. Both current builds test eight randomizers at a time and accumulate
+digit weights in a `UInt16`. After a warm-up, each runner generated 24
+reduced keys and signed at indices 0–23 on each CPU. The keys, signatures
+and attempt counts matched. Times are pooled wall-clock medians in
+milliseconds across the 72 samples per build.
 
-Height-10 key generation took medians of 66.5 and 67.8 ms in the two runs.
-The leanVM pruned key generator took 35.8 and 38.5 ms. Both generate 1,024
-leaves. The pruned generator binds a range and fills the remaining levels of
-a height-32 tree with surrogates. The public key comparison uses the Python
-pruned fixture and leanVM.
+| Operation | Previous native | Current native | Previous portable | Current portable |
+| --- | ---: | ---: | ---: | ---: |
+| Height-10 key generation | 62.8 | 58.8 | 165.7 | 171.9 |
+| Stateless signing | 88.8 | 76.4 | 245.8 | 243.5 |
 
-We also rotated three Lean builds through all six run orders on CPUs 5
-and 26, with one warm-up and 24 rounds per core. Each build generated the
-same reduced key and signed the same 24 indices with identical signatures
-and attempt counts. The table shows median wall times in milliseconds
-across the 48 samples per build. All three builds use four-way chains and
-Merkle parents. The middle build batches SHAKE and compression across
-leaves. The final build also packs endpoints directly into compression lanes.
+A separate native search for 100,000 unsuccessful candidates took 22.1 ms
+before and 11.8 ms after on CPU 15. These are medians of 12 requests per
+runner, alternating order after one warm-up. The public parameter, root,
+starting randomizer and index were zero. The message was the same as above.
 
-| Operation | Previous | Batched leaves | Batched leaves with direct packing |
-| --- | ---: | ---: | ---: |
-| Native height-10 key generation | 79.4 | 68.4 | 66.7 |
-| Native stateless signing | 110.1 | 101.9 | 103.7 |
-| Portable height-10 key generation | 176.9 | 177.8 | 174.9 |
-| Portable stateless signing | 263.2 | 282.7 | 269.7 |
+In separate comparisons with leanVM 0.23.0, both Lean signing modes matched
+the pruned fixture public key and all 12 signatures after accounting for
+leanVM's four-byte index prefix. Times are medians in milliseconds for
+three key generations on CPU 14, nine on CPU 25 and 12 stateless signatures
+per CPU. Signing times depend on the index and shared machine load.
 
-Signing times depend on the index and shared machine load. Comparing each
-final request with its corresponding previous request on the same core,
-the median change was −15.4% for native key generation and −9.8% for
-native signing. For portable builds the changes were −1.1% and −0.4%.
-The portable signing results give no clear evidence of a speedup.
+| Operation | Lean native CPU 14 | leanVM CPU 14 | Lean native CPU 25 | leanVM CPU 25 |
+| --- | ---: | ---: | ---: | ---: |
+| Key generation, 1,024 leaves | 60.0 | 34.4 | 57.1 | 30.1 |
+| Stateless signing | 72.4 | 44.2 | 72.0 | 40.5 |
+
+Lean generates a height-10 tree. The leanVM pruned generator binds a range
+and fills the remaining levels of a height-32 tree with surrogates. Signing
+uses the Python pruned fixture for Lean and the corresponding leanVM key.
+
+With `--cache-block`, Lean took 114.4 ms on CPU 14 and 175.6 ms on CPU 25
+for index 0, which required 478,512 attempts. Subsequent signatures at
+indices 1–11 reused the block and took medians of 11.9 and 21.1 ms,
+respectively. The stateless comparison above includes the block rebuild.
 
 Omit `--runner` to measure the portable build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean

@@ -12,10 +12,13 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.keccak256Short`: a sparse single block for inputs under 128 bytes, and full 136-byte blocks absorbed into packed lanes otherwise | `Keccak.keccak256` | `keccak256Short_eq` ([Proof/SingleBlock.lean](../Proof/SingleBlock.lean)) and `keccak256Array_eq` ([Absorb.lean](Absorb.lean)) |
 | `FastKeccak.shake256`: absorbs into packed lanes and writes output bytes from the lanes | `Keccak.shake256` | `shake256_eq` ([Proof/Shake.lean](../Proof/Shake.lean)), for every input and output length |
 | `FastKeccak.permute4`: four independent states interleaved lane by lane, with the scalar round applied to each. `wideRounds` and `pairRounds` hold the round bodies out of line, and the transposes are inlined into callers | four calls of `permute` | `permute4_eq : permute4 x = x.map permute` ([Proof/Four.lean](../Proof/Four.lean)) |
+| `FastKeccak.Eight.permute8`: eight independent states interleaved lane by lane in 512-bit groups, with the scalar round applied to each | eight calls of `permute` | `Eight.permute8_eq : permute8 x = x.map permute` ([Proof/Eight.lean](../Proof/Eight.lean)) |
 | `FastKeccak.mapInFours`: maps a list in batches of four, then one at a time for the remainder | `List.map` | `mapInFours_eq`, given a batch function equal to the single one |
 | `FastKeccak.Compression.digest`: absorbs a header and 18-byte nodes as whole lanes, four nodes to nine lanes | `keccak256Short` of the header and the nodes' bytes | `Compression.digest_eq` ([Proof/Compression.lean](../Proof/Compression.lean)), for every number of nodes and every padding case |
 | `FastKeccak.Chain18.run`: advances four 18-byte hash chains through a range of steps, keeping the four states interleaved between permutations | each chain stepped on its own with `Chain18.chainStep` | `Chain18.run_eq` ([Proof/Chain18.lean](../Proof/Chain18.lean)), for every start and step count |
 | `FastKeccak.ShakeChains.endpoints`: squeezes SHAKE256 as lanes, unpacks nine lanes into four 18-byte nodes, including groups that cross a rate block, and runs each four from step zero with `Chain18.run` | the SHAKE256 output split into 18-byte nodes, each stepped on its own | `ShakeChains.starts_eq` ([Proof/ShakeChains.lean](../Proof/ShakeChains.lean)): the unpacked nodes serialize to exactly `shake256 data (groups * 72)`. `endpoints_eq`: each endpoint is its own node folded through the steps with its own chain index |
+| `FastKeccak.Chain8.run`: advances eight 18-byte hash chains through a range of steps, keeping the templates and states interleaved | each chain stepped on its own with `Chain18.chainStep` | `Chain8.run_eq` ([Proof/Chain8.lean](../Proof/Chain8.lean)), for every start and step count |
+| `FastKeccak.Chain8.endpoints`, `endpointWords`: like `ShakeChains.endpoints`, but take two nine-lane groups at a time through `batch8` and finish an unpaired group with the four-way kernel. `batch8` runs `Chain8.run` when the build-time switch `Chain8.eightChains` is true, and two `Chain18.run` batches otherwise | `ShakeChains.endpoints`, and the grouped words of `ShakeChains.consume` | `Chain8.endpoints_eq`, `endpointWords_eq`. `batch8_eq` holds for both values of `eightChains`, which is `opaque`, so the proof never uses its value |
 | `FastKeccak.Chain.recover`: groups hash chains by their starting step, advances each group of four to a common step, then finishes the four together | each chain advanced on its own to the endpoint | `Chain.recover_eq` ([Proof/Chains.lean](../Proof/Chains.lean)), given a four-way step equal to four scalar steps. `grouped_eq` shows the result is in input order for any grouping |
 
 The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
@@ -62,13 +65,30 @@ whether or not it is used.
 
 ## The CPU-specific build
 
-`python3 -m hashsig_tools.native` builds `fast-native`. It recompiles only the C that Lean
-generated for [Four.lean](Four.lean), with `-march=native` and LLVM's SLP vectorizer forced on,
-and links it in place of that one object using Lake's own link arguments. The Lean code and its
-proofs are identical. The vector instructions come from LLVM and have no proof. The consumers
-replay their corpora through `fast-native`, and their signing campaigns can compare it with the
-reference runner, Python and leanVM. The result is specific to the CPU that built it, so rebuild
-and replay on each machine.
+`python3 -m hashsig_tools.native` builds `fast-native` from Lake's own link arguments, replacing
+the objects of at most three modules and leaving Lake's build untouched:
+
+- [Four.lean](Four.lean): the C Lean generated is recompiled with `-march=native`, 256-bit
+  vectors and LLVM's SLP vectorizer forced on.
+- [Eight.lean](Eight.lean): recompiled the same way with 512-bit vectors. On AVX-512 hosts the
+  module is first re-elaborated with `compiler.small=50000`, a code-generation setting that
+  changes inlining, not definitions.
+- [Chain8.lean](Chain8.lean), on AVX-512 hosts only: re-elaborated with
+  `hashsig.eightChains=true`, so `Chain8.eightChains` evaluates to `true` and `batch8` takes the
+  eight-way schedule, then compiled with 512-bit vectors. Elsewhere it keeps Lake's object and the
+  four-way schedule.
+
+The script prints which chain schedule it selected. On a host without AVX-512, `fast-native`
+runs the same Lean definitions as `fast`. On an AVX-512 host it runs one different definition,
+the value of the `opaque` switch `eightChains`. The proofs are checked once, in Lake's build, where
+the switch is `false`. They still apply to the eight-way build because the kernel cannot unfold an
+`opaque` constant, so no proof depends on its value: `batch8_eq` is proved by cases on it. This is
+an argument about the proofs, not a check of the re-elaborated module, which contains definitions
+only and is type-checked again when it is re-elaborated.
+
+The vector instructions come from LLVM and have no proof. The consumers replay their corpora
+through `fast-native`, and their campaigns compare it with the reference runner, Python and
+leanVM. The result is specific to the CPU that built it, so rebuild and replay on each machine.
 
 ## What is not covered
 

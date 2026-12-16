@@ -27,12 +27,12 @@ them. It also states what the compiled executable trusts beyond them.
 | Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
 | --- | --- | --- | --- | --- |
 | `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
-| `keygen` | `Fast.keygen`, with array-backed Merkle levels whose parents are hashed four at a time, and WOTS leaves generated four at a time (`Fast.LeafBatch.generate`): four-way SHAKE256 and compression across leaves, four-way chains within each leaf, with endpoints fed straight into the compressor's lanes | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygen` | `Fast.keygen`, with array-backed Merkle levels whose parents are hashed four at a time, and WOTS leaves generated four at a time (`Fast.LeafBatch.generate`): four-way SHAKE256 and compression across leaves, chains within each leaf advanced eight or four at a time (`FastKeccak.Chain8.endpointWords`), with endpoints fed straight into the compressor's lanes | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
 | `keygenReduced` | `Fast.keygenWith` | `Ref.keygenWith` | `Fast.keygenWith_eq` | `Implementation.keygenWith_eq` |
 | `sign` | `Fast.sign`, which keeps the lower block's levels packed and encodes only the selected siblings | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` at the scheme's cache depth, height and leaf bound | `Fast.signCached_eq` | `signCached_eq_reviewed` |
-| `randomizerTries` | `Fast.randomizerTries`, with the input packed once and a digit-weight table | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
+| `randomizerTries` | `Fast.randomizerTries`, with the input packed once, a digit-weight table and eight candidates per `Eight.permute8` batch | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
 | `verify` | `Fast.verify`, with WOTS chains recovered by `FastKeccak.Chain.recover` and the path node kept in packed lanes | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
 
 Each equality holds for every argument. That includes keys, messages and signatures of the
@@ -95,10 +95,15 @@ trusts the following:
 
 ### The CPU-specific build
 
-`python3 -m hashsig_tools.native` builds `fast-native`. It recompiles only the C that Lean
-generated for the four-way Keccak kernel, with `-march=native` and LLVM's SLP vectorizer forced
-on. Key generation, the searches and verification all use that kernel. Its Lean code and proofs
-are those of `fast`, and the vector instructions are LLVM's. CI replays the corpora and the cache session through it.
+`python3 -m hashsig_tools.native` builds `fast-native`. It recompiles the C that Lean generated
+for the four-way and eight-way Keccak kernels with `-march=native` and LLVM's SLP vectorizer forced
+on. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
+`hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
+one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
+switch `false`. They cover both values because the switch is `opaque` and `Chain8.batch8_eq` is
+proved by cases on it. The script prints which schedule it chose, and the
+[shared README](../vendor/hashsig-tools/HashSigTools/Fast/README.md#the-cpu-specific-build) gives
+the details. The vector instructions are LLVM's. CI replays the corpora and the cache session through it.
 `scripts/fuzz_sign.py --fast-runner fast-native` and `scripts/fuzz_verify.py --fast-runner
 fast-native` compare its keys, signatures and verdicts with the reference runner, Python and
 leanVM, and the nightly campaign runs both. The result holds only for the CPU that built it, so

@@ -35,6 +35,10 @@ throughput gate or the Solidity comparison: run those by hand before a release.
 - **No unchecked overrides.** Do not use `@[extern]`, `@[implemented_by]` or `native_decide` anywhere
   either runner imports. `@[csimp]` is allowed only in `Fast/Csimp.lean`,
   which neither runner imports, for same-type equalities with a proof.
+- **Build-time switches stay opaque.** A Lean option that the CPU-specific build sets, such as
+  `hashsig.eightChains`, may reach code only through an `opaque` constant, and every proof about
+  code that reads it must hold for each value. Only `hashsig_tools.native` sets such options, and
+  the Fast README must name each module it re-elaborates.
 - **Every runner operation has a pinned theorem.** A new operation in `Runner/Protocol.lean` gets an
   end-to-end equality in `Statements/Implementation.lean`, pinned in `StatementsCheck.lean`. List it in `Fast/README.md`.
   If the reference has a function of the same type, add a `@[csimp]` theorem to `Fast/Csimp.lean`
