@@ -47,8 +47,8 @@ private theorem chains_eq (P : Bytes) (e : Nat) (values : List Bytes) (ds : List
   rintro ⟨v, i⟩ _
   exact chain_eq P v e i _ _
 
-private theorem leaf_eq (P : Bytes) (e : Nat) (ends : List Bytes) :
-    leaf P e ends = Gen.th (M := Id) keccak P (adrs WOTS_PK e) ends.flatten :=
+private theorem leafFromBytes_eq (P : Bytes) (e : Nat) (ends : Bytes) :
+    leafFromBytes P e ends = Gen.th (M := Id) keccak P (adrs WOTS_PK e) ends :=
   hashNode_eq P _ _
 
 private theorem climbStep_eq (P value sibling : Bytes) (e z : Nat)
@@ -107,12 +107,12 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
   split
   · rfl
-  · unfold Gen.wotsPkFromSig digits endpoints
+  · unfold Gen.wotsPkFromSig digits
     dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
     split
     · rfl
-    · rw [climb_eq, leaf_eq, chains_eq (start := fun ds i ↦ ds.getD i 0) (stop := fun _ _ ↦ W - 1)]
+    · rw [climb_eq, leafFromBytes_eq, endpointBytes_eq, mapM_id]
 
 theorem levels_eq (P S : Bytes) (first count height : Nat) :
     levels P S first count height =

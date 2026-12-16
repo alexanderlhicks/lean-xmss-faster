@@ -67,6 +67,8 @@ def run_campaign(*, description, formal, corpus, mutate, execute, batch_size, br
     parser.add_argument("--extra-corpus", type=Path, action="append", default=[],
                         help="more verification rows to mutate, such as a signing campaign's fresh signatures")
     parser.add_argument("--bin", type=Path, default=formal / ".lake/build/bin")
+    parser.add_argument("--fast-runner", choices=["fast", "fast-native"], default="fast",
+                        help="fast executable to compare; fast-native comes from python3 -m hashsig_tools.native")
     parser.add_argument("--replay", type=Path, help="re-evaluate saved verification requests")
     parser.add_argument("--seed", type=int, default=829)
     parser.add_argument("--mutations", type=int, default=4096)
@@ -103,7 +105,8 @@ def run_campaign(*, description, formal, corpus, mutate, execute, batch_size, br
 
         jobs = batches(cases, batch_size)
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            for batch in pool.map(execute, jobs, [args.leanvm] * len(jobs), [args.bin] * len(jobs)):
+            for batch in pool.map(execute, jobs, [args.leanvm] * len(jobs), [args.bin] * len(jobs),
+                                  [args.fast_runner] * len(jobs)):
                 for kind, request, trace, answers in batch:
                     expected, branch = trace["valid"], trace["branch"]
                     exits[branch] += 1

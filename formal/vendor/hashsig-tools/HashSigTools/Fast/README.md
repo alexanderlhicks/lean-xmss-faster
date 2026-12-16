@@ -13,6 +13,7 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.shake256`: absorbs into packed lanes and writes output bytes from the lanes | `Keccak.shake256` | `shake256_eq` ([Proof/Shake.lean](../Proof/Shake.lean)), for every input and output length |
 | `FastKeccak.permute4`: four independent states interleaved lane by lane, with the scalar round applied to each | four calls of `permute` | `permute4_eq : permute4 x = x.map permute` ([Proof/Four.lean](../Proof/Four.lean)) |
 | `FastKeccak.mapInFours`: maps a list in batches of four, then one at a time for the remainder | `List.map` | `mapInFours_eq`, given a batch function equal to the single one |
+| `FastKeccak.Chain.recover`: groups hash chains by their starting step, advances each group of four to a common step, then finishes the four together | each chain advanced on its own to the endpoint | `Chain.recover_eq` ([Proof/Chains.lean](../Proof/Chains.lean)), given a four-way step equal to four scalar steps. `grouped_eq` shows the result is in input order for any grouping |
 
 The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
 `AxiomsCheck.lean` checks every `HashSigTools` declaration it imports.

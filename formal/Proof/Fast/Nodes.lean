@@ -119,4 +119,46 @@ theorem readNode_writeNode (node : Node) : readNode (writeNode node) = node := b
     -UInt64.toUInt64_toUInt8, -UInt16.toUInt64_toUInt8, -UInt64.toUInt16_or,
     wordRoundTrip, halfWordRoundTrip]
 
+set_option maxHeartbeats 1500000 in
+private theorem readWord_byte (data : Array UInt8) (start i : Nat) (hi : i < 8) :
+    ((readWord data start >>> (8 * i).toUInt64).toUInt8) = (data[start + i]?).getD 0 := by
+  apply UInt8.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  interval_cases i <;> interval_cases j <;>
+    simp [readWord, byte, BitVec.shiftLeft_eq', BitVec.ushiftRight_eq']
+
+private theorem getWordByte (data : Bytes) (off j : Nat) (hj : j < 8)
+    (ho : off + j < data.length) :
+    (wordBytes (readWord data.toArray off))[j]'(by simpa [wordBytes_eq, Keccak.wordBytes] using hj) =
+      data[off + j] := by
+  simpa [wordBytes_eq, Keccak.wordBytes, Nat.mul_comm, List.getElem?_eq_getElem ho] using
+    readWord_byte data.toArray off j hj
+
+set_option maxHeartbeats 1000000 in
+theorem writeNode_readNode (data : Bytes) (h : data.length = N) :
+    writeNode (readNode data) = data := by
+  have hn : data.length = 18 := h
+  have hl (x : UInt64) : (wordBytes x).length = 8 := by simp [wordBytes_eq, Keccak.wordBytes]
+  apply List.ext_getElem (by rw [writeNode_length, h])
+  intro i hi hdata
+  simp only [writeNode, readNode]
+  rw [List.getElem_append]
+  split <;> rename_i hh
+  · rw [List.getElem_append]
+    split <;> rename_i hi'
+    · simpa only [Nat.zero_add] using getWordByte data 0 i (by rwa [hl] at hi') (by simpa)
+    · simp only [List.length_append, hl] at hh hi'
+      simp only [hl]
+      have he : 8 + (i - 8) = i := by omega
+      simpa only [he] using getWordByte data 8 (i - 8) (by omega) (by omega)
+  · rw [List.length_append, hl, hl] at hh
+    simp only [List.length_append, hl, upperByte, UInt64.toUInt8_toUInt16]
+    have hi' : i = 16 ∨ i = 17 := by omega
+    rcases hi' with rfl | rfl
+    · change (readWord data.toArray 16).toUInt8 = data[16]
+      simpa [wordBytes_eq, Keccak.wordBytes] using getWordByte data 16 0 (by decide) (by omega)
+    · change (readWord data.toArray 16 >>> 8).toUInt8 = data[17]
+      simpa [wordBytes_eq, Keccak.wordBytes] using getWordByte data 16 1 (by decide) (by omega)
+
 end leanXMSS.Fast
