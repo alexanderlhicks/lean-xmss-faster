@@ -255,7 +255,7 @@ compression. The [proof](vendor/hashsig-tools/HashSigTools/Proof/Chains.lean)
 covers arbitrary starting positions and incomplete batches. Key generation
 starts all chains at zero and skips grouping.
 
-During key generation and tree construction for signing, `wotsPkNode` uses a
+The single-leaf function `wotsPkNode` uses a
 [packed SHAKE256 reader](vendor/hashsig-tools/HashSigTools/Fast/ShakeChains.lean).
 It collects the 17 output lanes of each block and unpacks nine lanes at a time
 into four 18-byte starting values. Each group goes straight into the chain loop.
@@ -270,7 +270,20 @@ nine Keccak rate blocks and 14 lanes of a tenth. The
 [shared proof](vendor/hashsig-tools/HashSigTools/Proof/Compression.lean) covers
 the lane boundaries, absorption and final padding. The [scheme proof](Proof/Fast/Compression.lean)
 relates the result to the addressed hash. Both verification and key generation
-use this path without building an intermediate 1,296-byte list.
+avoid building an intermediate 1,296-byte list.
+
+[Leaf generation](Fast/LeafBatch.lean) batches four independent leaves when
+generating keys or rebuilding a signing block. Each leaf has its own address
+and SHAKE256 state. The first ten permutations per leaf produce the chain
+inputs. The chain loop still runs four chains of the same leaf at a time.
+Each group of endpoints goes directly into nine compression lanes, avoiding
+a list of 72 endpoints. The final ten permutations again run across leaves.
+
+The [batch proof](Proof/Fast/LeafBatch.lean) shows that the ordered output
+equals a call to `wotsPkNode` at each index, for arbitrary starting indices,
+counts and seeds. The final one to three leaves use the single-leaf function.
+SHAKE inputs of 136 bytes or more use independent sponge calls. The
+[driver proof](Proof/Fast/Driver.lean) applies this equality to tree construction.
 
 [Merkle construction](Fast/Tree.lean) hashes four pairs of children at a time.
 The array indices are local to the block. The parent address at height `z`
@@ -311,6 +324,25 @@ changes and on each target machine. There is no runtime CPU dispatch. On the tes
 x86-64 host with AVX-512, the kernel used four-wide 256-bit vector rotates and
 ternary logic. The compiler chooses the instruction sequence for each target.
 
+### WOTS leaf benchmark
+
+```sh
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+taskset -c 4 .lake/build/bin/benchVerify --leaves
+taskset -c 4 .lake/build/bin/benchVerify-native --leaves
+```
+
+The [benchmark](Runner/Bench.lean) alternates which implementation runs
+first and compares every leaf outside the timers. Both implementations
+already batch four chains per leaf. Extra cases check counts 0–7 at the
+end of the index range and SHAKE inputs of 135, 136 and 137 bytes. Times
+are median microseconds for 32 leaves over 100 rounds after one warm-up.
+
+| Build | CPU 4 individual | CPU 4 batched | CPU 20 individual | CPU 20 batched |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 2,480 | 2,066 | 2,286 | 1,957 |
+| Portable | 5,163 | 5,039 | 5,403 | 5,382 |
+
 ### Merkle parent benchmark
 
 ```sh
@@ -341,41 +373,45 @@ By default `signBounded` uses the full attempt budget and rebuilds the 1,024-lea
 
 ```sh
 PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
-PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.benchmark xmss \
+PYTHONPATH=vendor/hashsig-tools/python taskset -c 20 python3 -m hashsig_tools.benchmark xmss \
   --runner .lake/build/bin/fast-native --runs 12 --keygens 5 --leanvm .lake/libleanvm.so
 ```
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-On CPU 15, median stateless signing for indices 0–11 took 108.8 ms with
-`fast-native` and 43.2 ms with leanVM. A second Lean run with caching took
-181.7 ms at index 0 and a median of 22.3 ms for indices 1–11. The first
+On CPU 20, median stateless signing for indices 0–11 took 107.2 ms with
+`fast-native` and 47.7 ms with leanVM. A second Lean run with caching took
+188.0 ms at index 0 and a median of 27.4 ms for indices 1–11. The first
 index took 478,512 attempts. Search lengths vary, and warm signatures skip
 the block rebuild. All 12 signatures in each run matched leanVM byte for
 byte after accounting for its four-byte index prefix.
 
-Height-10 key generation took medians of 83.3 and 74.8 ms in the two runs.
-The leanVM pruned key generator took 32.0 and 37.3 ms. Both generate 1,024
+Height-10 key generation took medians of 66.5 and 67.8 ms in the two runs.
+The leanVM pruned key generator took 35.8 and 38.5 ms. Both generate 1,024
 leaves. The pruned generator binds a range and fills the remaining levels of
 a height-32 tree with surrogates. The public key comparison uses the Python
 pruned fixture and leanVM.
 
-We also rotated three Lean builds through all six run orders on CPUs 12
-and 23, with one warm-up and 24 rounds per core. Each build generated the
+We also rotated three Lean builds through all six run orders on CPUs 5
+and 26, with one warm-up and 24 rounds per core. Each build generated the
 same reduced key and signed the same 24 indices with identical signatures
 and attempt counts. The table shows median wall times in milliseconds
-across the 48 samples per build. The middle column adds four-way parents
-to the previous build. The last column also keeps the lower tree packed.
+across the 48 samples per build. All three builds use four-way chains and
+Merkle parents. The middle build batches SHAKE and compression across
+leaves. The final build also packs endpoints directly into compression lanes.
 
-| Operation | Previous | Four-way parents | Four-way parents and packed levels |
+| Operation | Previous | Batched leaves | Batched leaves with direct packing |
 | --- | ---: | ---: | ---: |
-| Native height-10 key generation | 85.7 | 81.3 | 81.3 |
-| Native stateless signing | 107.4 | 109.2 | 108.9 |
-| Portable height-10 key generation | 182.9 | 181.5 | 179.8 |
-| Portable stateless signing | 263.4 | 266.2 | 265.8 |
+| Native height-10 key generation | 79.4 | 68.4 | 66.7 |
+| Native stateless signing | 110.1 | 101.9 | 103.7 |
+| Portable height-10 key generation | 176.9 | 177.8 | 174.9 |
+| Portable stateless signing | 263.2 | 282.7 | 269.7 |
 
-The parent hashes account for a small part of the full operation. The
-shared host showed no consistent improvement in overall signing time.
+Signing times depend on the index and shared machine load. Comparing each
+final request with its corresponding previous request on the same core,
+the median change was −15.4% for native key generation and −9.8% for
+native signing. For portable builds the changes were −1.1% and −0.4%.
+The portable signing results give no clear evidence of a speedup.
 
 Omit `--runner` to measure the portable build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean

@@ -4,6 +4,7 @@ public import Fast.Driver
 public import Proof.Fast.Search
 public import Proof.Fast.Tree
 public import Proof.Fast.Wots
+public import Proof.Fast.LeafBatch
 public import Proof.Fast.Keccak
 public import HashSigTools.Proof.Shake
 
@@ -157,6 +158,7 @@ theorem levels_eq (P S : Bytes) (first count height : Nat) :
     rw [List.map_map]
     exact List.map_congr_left fun j _ ↦ wotsPkNode_eq P S (first + j)
   unfold levels
+  rw [LeafBatch.generate_eq]
   split
   · rename_i h
     change writeLevels _ = _
