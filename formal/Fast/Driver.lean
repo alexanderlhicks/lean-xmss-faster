@@ -13,12 +13,8 @@ open Spec
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   Id.run (Gen.digits (M := Id) keccak P root e m R)
 
-def endpoints (P : Bytes) (e : Nat) (values : Bytes) (ds : List Nat) : List Bytes :=
-  let header := chainHeader P e
-  (chunks values N).zipIdx.map fun (value, i) ↦ chainWith header P e i value (ds.getD i 0) (W - 1)
-
-def leaf (P : Bytes) (e : Nat) (ends : List Bytes) : Bytes :=
-  writeNode (hashNode (P ++ adrs WOTS_PK e ++ ends.flatten))
+def leafFromBytes (P : Bytes) (e : Nat) (ends : Bytes) : Bytes :=
+  writeNode (hashNode (P ++ adrs WOTS_PK e ++ ends))
 
 def climbStep (header : FastKeccak.Packed) (e : Nat) (node : Node) (entry : Bytes × Nat) : Node :=
   let (sibling, z) := entry
@@ -46,9 +42,9 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
     let P := pk.drop N
     let ds := digits P root e m (sig.take N)
     if ds.sum ≠ T then pure false else do
-      let ends := endpoints P e ((sig.drop N).take (V * N)) ds
+      let ends := endpointBytes P e ((sig.drop N).take (V * N)) ds
       let siblings := chunks (sig.drop (N + V * N)) N
-      pure (climb P (leaf P e ends) e siblings == root)
+      pure (climb P (leafFromBytes P e ends) e siblings == root)
 
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
 def levels (P S : Bytes) (first count height : Nat) : List (List Bytes) :=

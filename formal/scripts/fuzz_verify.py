@@ -92,10 +92,10 @@ def mutations(corpus, rng, count):
         yield kind, request
 
 
-def execute(batch, library, binaries):
+def execute(batch, library, binaries, fast_runner="fast"):
     xmss.keccak256 = keccak256
     leanvm = load_native_verifier(library, "lpq_xmss_verify") if library else None
-    with RunnerSession(binaries / "ref") as ref, RunnerSession(binaries / "fast") as fast:
+    with RunnerSession(binaries / "ref") as ref, RunnerSession(binaries / fast_runner) as fast:
         results = []
         for kind, request in batch:
             trace = ref.request({**request, "op": "verifyTrace"})

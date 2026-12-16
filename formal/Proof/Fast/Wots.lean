@@ -1,6 +1,6 @@
 module
 
-public import HashSigTools.Proof.Four
+public import HashSigTools.Proof.Chains
 public import Fast.Wots
 public import Proof.Fast.Tree
 
@@ -101,29 +101,71 @@ private theorem chainSteps4_eq (templates : Four Packed) (nodes : Four Node) (st
     rw [permute4_eq]
     rfl
 
-theorem pkChains4_eq (header : Packed) (P : Bytes) (leaf : Nat) (xs : Four (Bytes × Nat)) :
-    pkChains4 header P leaf xs = xs.map (pkChain header P leaf) := by
-  unfold pkChains4
+theorem recoverNodes_eq (header : Packed) (ds : List Nat) (values : List Node) :
+    recoverNodes header ds values = values.zipIdx.map fun (v, i) ↦
+      chainNodesWith header i v (List.range' (ds.getD i 0) (W - 1 - ds.getD i 0)) := by
+  unfold recoverNodes
+  dsimp only
+  rw [FastKeccak.Chain.recover_eq _ _ _ chainSteps4_eq, List.map_map]
+  simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+  rfl
+
+private theorem readChainValue_take (data : Bytes) :
+    readChainValue data = readChainValue (data.take N) := by
+  simp (disch := decide) [readChainValue, popWord_eq, readWord, byte_list, N,
+    List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+theorem readNodes_eq (n : Nat) (data : Bytes) (h : data.length = n * N) :
+    (readNodes n data).map writeNode = chunks data N := by
+  induction n generalizing data with
+  | zero =>
+    have : data = [] := List.eq_nil_of_length_eq_zero (by simpa using h)
+    subst data
+    simp [readNodes, chunks]
+  | succ n ih =>
+    rw [Nat.succ_mul] at h
+    have hl : (data.take N).length = N := by rw [List.length_take, h]; omega
+    rw [readNodes, List.map_cons, readChainValue_take, readChainValue_eq _ hl,
+      writeNode_readNode _ hl, ih _ (by rw [List.length_drop, h]; omega)]
+    cases data with
+    | nil => simp [N] at h
+    | cons b bs =>
+      conv => rhs; rw [chunks.eq_def]
+      rfl
+
+theorem writeNodes_eq (nodes : List Node) :
+    writeNodes nodes = (nodes.map writeNode).flatten := by
+  induction nodes with
+  | nil => rfl
+  | cons v vs ih => rw [writeNodes, ih]; rfl
+
+theorem endpointBytes_eq (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat) :
+    endpointBytes P leaf data ds = ((chunks data N).zipIdx.map fun (v, i) ↦
+      Gen.chain (M := Id) keccak P leaf i v (ds.getD i 0) (W - 1)).flatten := by
+  unfold endpointBytes
+  dsimp only
   split
   · rename_i h
-    obtain ⟨hp, ha, hb, hc, hd⟩ := h
-    simp only [chainSteps4_eq, Four.map, Four.zipWith, pkChain, chainWith, hp, ha, hb, hc, hd,
-      and_self, ↓reduceIte]
-    rfl
-  · rfl
+    rw [writeNodes_eq, recoverNodes_eq, ← readNodes_eq _ _ h.2, List.zipIdx_map,
+      List.map_map, List.map_map]
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨v, i⟩ _
+    dsimp only [Function.comp, Prod.map, id]
+    exact chainNodes_eq P leaf i v _ _ h.1
+  · apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨v, i⟩ _
+    exact chain_eq P v leaf i _ _
 
 theorem wotsPkNode_eq (P S : Bytes) (leaf : Nat) :
     writeNode (wotsPkNode P S leaf) = Gen.wotsPk (M := Id) keccak shakeRead P S leaf := by
   unfold wotsPkNode Gen.wotsPk
   dsimp only
-  rw [mapInFours_eq _ _ (pkChains4_eq _ P leaf), hashNode_eq]
-  simp only [Bind.bind, Id.run]
-  congr 1
-  apply congrArg List.flatten
+  rw [endpointBytes_eq, hashNode_eq]
+  simp only [Bind.bind]
   rw [show ∀ {α β : Type} (xs : List α) (f : α → Id β),
     (xs.mapM f : List β) = xs.map f from fun _ _ ↦ List.idRun_mapM]
-  apply List.map_congr_left
-  rintro ⟨x, i⟩ _
-  exact chain_eq P x leaf i 0 (W - 1)
+  rfl
 
 end leanXMSS.Fast

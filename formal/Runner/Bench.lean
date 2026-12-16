@@ -20,7 +20,7 @@ private def packedLoop (count seed : Nat) : FastKeccak.Packed := Id.run do
     state := FastKeccak.permute state
   return state
 
-private def bench (line : String) (floor : Float) : IO (Option Bool) := do
+private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
   let parsed : Except String (Option (Bytes × Nat × Bytes × Bytes)) := do
     let row ← Json.parse line
     let request ← row.getObjVal? "request"
@@ -45,8 +45,8 @@ private def bench (line : String) (floor : Float) : IO (Option Bool) := do
     let root := pk.take N
     let P := pk.drop N
     let (ds, d) ← time fun _ ↦ Fast.digits P root e m (sig.take N)
-    let (ends, c) ← time fun _ ↦ Fast.endpoints P e ((sig.drop N).take (V * N)) ds
-    let (leaf, w) ← time fun _ ↦ Fast.leaf P e ends
+    let (ends, c) ← time fun _ ↦ Fast.endpointBytes P e ((sig.drop N).take (V * N)) ds
+    let (leaf, w) ← time fun _ ↦ Fast.leafFromBytes P e ends
     let (top, a) ← time fun _ ↦
       Fast.climb P leaf e (chunks (sig.drop (N + V * N)) N)
     unless top == root && ds.sum == T do throw (IO.userError "phase result disagreed")
@@ -57,9 +57,9 @@ private def bench (line : String) (floor : Float) : IO (Option Bool) := do
       compress := compress.push w
       climb := climb.push a
   let fast := median total
-  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / floor}× floor, {(fast - floor) / 1000} ms above floor)"
+  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / baseline}× scalar baseline)"
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
-  return some (fast ≤ regressionMultiplier * floor)
+  return some (fast ≤ regressionMultiplier * baseline)
 
 def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
@@ -75,17 +75,17 @@ def main (args : List String) : IO Unit := do
     if seed > 0 then samples := samples.push elapsed
   let permutation := median samples / count.toFloat
   -- A valid signature uses one digest, 69 chain steps, ten compression blocks, and 32 parents.
-  let floor := 112 * permutation
+  let baseline := 112 * permutation
   IO.println s!"packed Keccak-f: {permutation} µs per permutation (lane checksum {lane})"
-  IO.println s!"112-permutation floor: {floor} µs, regression budget: {regressionMultiplier * floor} µs"
+  IO.println s!"112-permutation scalar baseline: {baseline} µs, regression budget: {regressionMultiplier * baseline} µs"
   let data ← IO.FS.readFile file
   let mut valid := 0
   let mut withinBudget := true
   for line in data.splitOn "\n" do
     if line.isEmpty then continue
-    if let some ok ← bench line floor then
+    if let some ok ← bench line baseline then
       valid := valid + 1
       withinBudget := withinBudget && ok
   unless valid > 0 do throw (IO.userError "verification corpus had no valid signatures")
   if check && !withinBudget then
-    throw (IO.userError s!"fast verification exceeded {regressionMultiplier}× the packed permutation floor")
+    throw (IO.userError s!"fast verification exceeded {regressionMultiplier}× the scalar baseline")

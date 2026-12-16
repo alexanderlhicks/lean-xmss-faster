@@ -233,7 +233,18 @@ a time. The [kernel](vendor/hashsig-tools/HashSigTools/Fast/Four.lean) interleav
 corresponding 64-bit words and applies the same Lean round to each state. The
 [permutation proof](vendor/hashsig-tools/HashSigTools/Proof/Four.lean) and
 [chain proof](Proof/Fast/Wots.lean) show that the results agree with the scalar
-functions in input order. Verification still uses scalar chains of varying lengths.
+functions in input order.
+The proof covers the Lean definitions. Lean's compiler and LLVM generate the
+machine instructions and remain part of the trusted toolchain.
+
+The verifier groups the 72 WOTS chains by starting digit. Each group has a
+common length, so every batch can run all its steps together. The
+[shared implementation](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
+keeps the original address of each chain and restores signature order before
+compression. The [proof](vendor/hashsig-tools/HashSigTools/Proof/Chains.lean)
+covers arbitrary starting positions and incomplete batches. Key generation
+starts all chains at zero and skips grouping. Both paths encode the endpoints
+directly into the byte string for compression.
 
 The [randomizer search](Fast/Search.lean) only batches counters when all four trials
 and the following counter use the same high bytes. It handles carries and the last
@@ -269,28 +280,19 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.be
 ```
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
-We rotated the three executables on CPU 15 over three runs. Each run timed one
-reduced key generation, three searches and five signatures per mode. The table
-gives medians across runs, using the median within each run for repeated operations.
 
-| Operation | Previous scalar | Portable `fast` | `fast-native` |
-| --- | ---: | ---: | ---: |
-| Height-10 keygen | 447 ms | 392 ms | 299 ms |
-| 30,000 search misses | 23.9 ms | 19.3 ms | 8.73 ms |
-| Stateless signing, indices 0–4 | 561 ms | 442 ms | 366 ms |
-| Cold cache, index 0 | 763 ms | 692 ms | 452 ms |
-| Warm cache, indices 1–4 | 65.6 ms | 58.7 ms | 25.0 ms |
+In one comparison on CPU 15, `fast-native` took a median of 372 ms for
+stateless signing and leanVM took 46.4 ms. A second run with caching took
+416 ms at index 0 and a median of 33.2 ms for indices 1–4. The number of
+attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index order
+in both modes. Search lengths vary, and warm signatures skip the block
+rebuild. All five signatures matched leanVM byte for byte after accounting
+for its four-byte index prefix.
 
-The number of attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index
-order across all modes. Compare timings within each row because the search lengths
-differ and warm signatures skip the block rebuild.
-
-In a separate comparison on the same core, stateless signing took 297 ms for
-`fast-native` and 38.7 ms for leanVM. All five signatures matched byte for byte
-after accounting for leanVM's four-byte index prefix. Lean's height-10 keygen took
-305 ms and leanVM's pruned keygen took 33.7 ms. Both generate 1,024 leaves,
-but the latter binds a leaf range and fills the remaining levels of a height-32 tree with surrogates. The public key
-comparison uses the Python pruned fixture and leanVM.
+Height-10 key generation took 278 ms in Lean. The leanVM pruned key generator
+took 39.9 ms. Both generate 1,024 leaves. The pruned generator binds a range
+and fills the remaining levels of a height-32 tree with surrogates. The public
+key comparison uses the Python pruned fixture and leanVM.
 
 Pass `--runner .lake/build/bin/fast-native` to measure the CPU-specific build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
@@ -301,31 +303,34 @@ samples are indicative. The native verification benchmark below times Lean witho
 ### Verification benchmark
 
 ```sh
-lake build benchVerify
-taskset -c 11 .lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl --check
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+taskset -c 11 .lake/build/bin/benchVerify-native Tests/VerificationCorpus.jsonl --check
 ```
 
+Use `lake build benchVerify` and `.lake/build/bin/benchVerify` for the portable build.
 Use an idle CPU available to the process. The report gives native reference and fast medians, the
 packed permutation time, and separate clocks for the digest, chain endpoints, WOTS compression,
 and authentication path. The fast measurements use the same phase functions as the runner.
 
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
-WOTS compression takes ten, and Merkle parents take 32. Before the four-way
-signing change we alternated two scalar binaries for six paired runs, three on
-CPU 11 and three on CPU 17. Each cell below gives the median across runs of the
-faster binary's per-fixture medians.
+WOTS compression takes ten, and Merkle parents take 32.
 
-| Leaf index | Reference (ms) | Fast (µs) | Digest (µs) | WOTS chains (µs) | WOTS compression (µs) | Path (µs) |
+We rotated the three builds over six runs on a shared machine, three pinned to CPU 11
+and three to CPU 10. Each entry gives the median across runs for that fixture in
+microseconds. The first three timing columns cover full verification. The last three
+show phases of the host build.
+
+| Leaf index | Previous scalar (µs) | Four-way portable (µs) | Four-way host CPU (µs) | WOTS chains (µs) | WOTS compression (µs) | Path (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 7 | 18.81 | 310 | 19.6 | 147 | 67.9 | 64.8 |
-| 4,294,967,295 | 17.60 | 291 | 18.2 | 133 | 60.4 | 62.1 |
+| 7 | 319.1 | 268.3 | 294.7 | 124.2 | 50.3 | 71.1 |
+| 4,294,967,295 | 301.8 | 300.4 | 252.2 | 104.6 | 41.9 | 64.5 |
 
-The median across these two fixtures fell from 387 µs to 301 µs. A packed
-permutation took 0.73 µs. Full verification took 3.53–3.87× the 112-permutation
-floor. The machine was shared, so the timings are indicative.
-The regression guard allows seven times the measured floor on an
-idle pinned core. Hosted CI runs the proofs, import guards, corpus replays, and directed WOTS
-regressions.
+Across these two fixtures, the median fell from 310.4 µs to 284.4 µs for the
+portable build and 273.5 µs for the host build. The portable build was faster
+at index 7. These timings are indicative. All runs passed the `--check` regression
+budget of seven times the measured cost of 112 scalar permutations. Use an idle
+pinned core for this check. Hosted CI runs the proofs, import guards, corpus
+replays, and directed WOTS regressions.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.
