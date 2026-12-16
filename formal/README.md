@@ -202,7 +202,21 @@ python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --workers 4 \
 Each stage appends disagreements to a mismatch file under `.lake`. Pass `fuzz_verify.py --replay` with
 that file and a separate `--mismatches` output to reproduce them.
 
-RESULTS-PLACEHOLDER
+Seed 20261215 of the signing stage found no disagreements:
+
+- eight pruned public keys from Python and leanVM;
+- four reduced-tree keys;
+- 53 signing requests, compared across 28 fast-Lean, 52 leanVM and 4 reference-runner outputs;
+- 48 fresh signatures, accepted by all four verifiers.
+
+See the [signing table](Tests/SigningCampaign.md). Seed 829 of the verification stage ran 16,384
+mutations, 100 regrinds and 50 valid controls, and found no disagreements:
+
+- 16,536 comparisons for fast Lean and for Python;
+- 15,169 for leanVM;
+- 12,437 through the Solidity ABI.
+
+Every regrind passed the digit check and was rejected at the root.
 
 `.github/workflows/formal-campaign.yml` runs both stages every night, with the date as the seed and
 six keys, six messages per key and 8,192 mutations. It uploads the reports
