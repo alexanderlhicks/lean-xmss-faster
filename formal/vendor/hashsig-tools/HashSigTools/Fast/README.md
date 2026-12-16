@@ -23,6 +23,7 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.Tree8.build`, `reduceRow`: reduce 8·2^n WOTS leaves to eight nodes, hashing each pair of leaf batches straight into eight parents (`Tree8.hash`). With `keep` they return every row for a reusable tree; without it, only the requested sibling per row. `Tree8.hash` uses `Eight.permute8` when `Chain8.eightChains` is true and two `permute4` calls otherwise | scalar parent hashes over arrays, with array lookups for the siblings (`Tree8.model`) | `Tree8.build_eq` ([Proof/Tree8.lean](../Proof/Tree8.lean)), for any block function, sibling choice and consumer. `hash_eq` is proved by cases on the switch |
 | `FastKeccak.Leaf8.withLeaf`: sets the four-byte key-pair index in a SHAKE input block, WOTS chain template or compression header packed once per tree (`Leaf8.Templates`, `readHeader`, `prependPacked`) | packing the whole input or header again for each leaf | `withLeaf_shakeBlock`, `withLeaf_popRate`, `withLeaf_readHeader`, `withLeaf_singleInit` ([Proof/LeafInput.lean](../Proof/LeafInput.lean)), when the index starts at byte 28 |
 | `FastKeccak.Leaf8.mapBatches`: maps a list of leaf indices eight at a time through a batch function, with a tail function for the remainder | `List.map` | `mapBatches_eq`, given batch and tail functions equal to the single one |
+| `FastKeccak.Chain18.addressWord`: the low four bytes of an address component in big-endian order, computed with fixed-width `UInt32` shifts; `counterLane` and the consumers' height lanes use it | the byte-by-byte encoding from `Nat` shifts | `Chain18.addressWord_eq`, `counterLane_eq` ([Proof/Chain18.lean](../Proof/Chain18.lean)) |
 | `FastKeccak.Chain.recover`: groups hash chains by their starting step, advances each group of four to a common step, then finishes the four together | each chain advanced on its own to the endpoint | `Chain.recover_eq` ([Proof/Chains.lean](../Proof/Chains.lean)), given a four-way step equal to four scalar steps. `grouped_eq` shows the result is in input order for any grouping |
 
 The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
@@ -70,8 +71,11 @@ whether or not it is used.
 ## The CPU-specific build
 
 `python3 -m hashsig_tools.native` builds `fast-native` from Lake's own link arguments, replacing
-the objects of at most three modules and leaving Lake's build untouched:
+the objects of at most four modules and leaving Lake's build untouched:
 
+- [Keccak.lean](Keccak.lean): the scalar permutation, recompiled with `-march=native` only, so the
+  compiler can use native rotates and AND-NOT (`rorx`, `andn` on x86). The SLP vectorizer is not
+  forced here, because vectorizing the lanes of a single state adds shuffles.
 - [Four.lean](Four.lean): the C Lean generated is recompiled with `-march=native`, 256-bit
   vectors and LLVM's SLP vectorizer forced on.
 - [Eight.lean](Eight.lean): recompiled the same way with 512-bit vectors. On AVX-512 hosts the

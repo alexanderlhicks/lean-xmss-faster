@@ -31,7 +31,7 @@ theorem withHeight_eq (head : Bytes) (height : Nat) (hh : head.length = 32) :
   have hout (i : Nat) (hi : 32 ≤ i) : head[i]? = none :=
     List.getElem?_eq_none (by simpa only [hh] using hi)
   simp only [withHeight, singleInit, loadBlock, readWord, appendByte head, hh]
-  simp (disch := decide) [heightLane, be4_bytes, byte_list, hout]
+  simp (disch := decide) [heightLane, Chain18.addressWord_eq, be4_bytes, byte_list, hout]
   rfl
 
 set_option maxHeartbeats 1500000 in
@@ -44,7 +44,7 @@ private theorem parentBlock_eq (head left right : Bytes) (index : Nat)
   have hp := padSingle_byte (head ++ be 4 index ++ (left ++ right)) (by omega)
   simp only [parentBlock, readNode, singleInit, loadBlock, readWord, hp, hd,
     chainDataByte _ _ _ hh, appendByte left right, hl]
-  simp [hh, hl, hr, byte_list, counterLane, UInt64.or_assoc, be4_bytes,
+  simp [hh, hl, hr, byte_list, Chain18.counterLane_eq, UInt64.or_assoc, be4_bytes,
     -UInt64.toUInt64_toUInt16, -UInt64.toUInt16_or]
   refine ⟨?_, ?_, ?_⟩
   all_goals

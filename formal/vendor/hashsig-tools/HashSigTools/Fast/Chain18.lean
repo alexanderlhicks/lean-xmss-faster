@@ -7,11 +7,17 @@ public import HashSigTools.Fast.Compression
 
 namespace FastKeccak.Chain18
 
+/-- The low four bytes of an address component in big-endian byte order,
+ready for the low half of a little-endian Keccak lane. -/
+@[inline] def addressWord (x : Nat) : UInt64 :=
+  let w := x.toUInt32
+  (w >>> 24).toUInt8.toUInt64 |||
+  ((w >>> 16).toUInt8.toUInt64 <<< 8) |||
+  ((w >>> 8).toUInt8.toUInt64 <<< 16) |||
+  (w.toUInt8.toUInt64 <<< 24)
+
 def counterLane (step : Nat) : UInt64 :=
-  ((step >>> 24).toUInt8.toUInt64 <<< 32) |||
-  ((step >>> 16).toUInt8.toUInt64 <<< 40) |||
-  ((step >>> 8).toUInt8.toUInt64 <<< 48) |||
-  (step.toUInt8.toUInt64 <<< 56)
+  addressWord step <<< 32
 
 /-- Keccak's initial block for an 18-byte input node. The template occupies lanes 0–4.
 The counter fills the rest of lane 4 and the padding starts after byte 57. -/

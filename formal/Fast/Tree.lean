@@ -12,11 +12,8 @@ open Spec FastKeccak
 def treePrefix (P : Bytes) : Bytes :=
   P ++ be 1 0 ++ be 8 0 ++ be 1 TREE ++ be 4 0
 
-def heightLane (height : Nat) : UInt64 :=
-  (height >>> 24).toUInt8.toUInt64 |||
-  ((height >>> 16).toUInt8.toUInt64 <<< 8) |||
-  ((height >>> 8).toUInt8.toUInt64 <<< 16) |||
-  (height.toUInt8.toUInt64 <<< 24)
+@[inline] def heightLane (height : Nat) : UInt64 :=
+  Chain18.addressWord height
 
 @[inline] def withHeight (header : Packed) (height : Nat) : Packed :=
   { header with a04 := heightLane height }

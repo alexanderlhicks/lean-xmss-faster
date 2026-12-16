@@ -382,14 +382,45 @@ python3 -m hashsig_tools.native
 python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
 ```
 
-The helper builds `fast`, targets the two Keccak kernels to the host CPU and
-links `.lake/build/bin/fast-native` separately. On x86-64 with AVX-512F it
+The helper builds `fast`, targets the scalar, four-way and eight-way Keccak
+kernels to the host CPU and links `.lake/build/bin/fast-native` separately.
+The scalar kernel uses the compiler's normal vectorization settings. Only
+the parallel kernels receive aggressive lane vectorization flags.
+On x86-64 with AVX-512F the helper
 enables `hashsig.eightChains` and raises the inlining threshold for the
 eight-way permutation so eight rounds can share one function body. Other
 native targets and the portable build use four-chain batches and keep
 pairs of rounds separate. The choice is fixed at build time. The native
 binaries on the test host used 256-bit and 512-bit vector rotates and
 ternary logic. Rebuild on each target machine and after source changes.
+
+### Scalar Keccak and address packing
+
+The portable and native builds share the same four-round scalar function.
+The native build lets LLVM use the host's rotate and AND-NOT instructions.
+Both builds [pack address words](vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean)
+by converting to `UInt32` before extracting the four bytes. The
+[proof](vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) covers arbitrary
+natural numbers, including inputs above `2^32 − 1`. On the test host LLVM
+emitted `bswap` for the conversion to big-endian byte order.
+
+We alternated old and new native kernels in one process on each of CPUs
+4, 14, 19 and 25 of a shared x86-64 host. Each CPU ran 80 timed pairs of
+8,192 dependent calls after two warm-ups. Outputs matched after every batch.
+The table reports median thread CPU time per call and the median of
+`1 − new / old` across the 320 pairs. The previous native build tuned only
+the parallel kernels and used natural-number shifts for addresses.
+
+| Operation | Previous (ns) | Current (ns) | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Scalar Keccak-f | 814 | 706 | 14.2% |
+| Scalar WOTS chain step | 863 | 764 | 12.1% |
+
+For full native verification we alternated the two `benchVerify-native`
+binaries for eight rounds on each of CPUs 3, 12, 21 and 29. Across two
+valid fixtures the median of the 64 per-fixture timings fell from 123.6
+to 107.2 µs. The median paired reduction was 6.2%, with per-core reductions
+of 4.8–10.6%. All runs passed `--check`. The host was shared and load varied.
 
 ### WOTS chain and leaf benchmarks
 
@@ -571,8 +602,8 @@ reads of lengths 0–18 and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
-We compared the previous verifier with the new signature reader, path
-loop and WOTS recovery on a shared AVX-512 host. We rotated the four
+Before the scalar Keccak and address changes above, we measured the new
+signature reader, path loop and WOTS recovery on a shared AVX-512 host. We rotated the four
 binaries over four rounds on each of CPUs 5, 9, 27 and 31. Each process
 timed 200 verifications after a warm-up for each valid corpus signature
 (indices 7 and 4,294,967,295). Each entry is the median of those 32
