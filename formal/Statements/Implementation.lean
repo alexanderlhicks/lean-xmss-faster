@@ -2,7 +2,7 @@ module
 
 public import Proof.Spec.Forward
 public import Proof.Spec.ForwardQueries
-public import Proof.Fast.Driver
+public import Proof.Fast.SigningBlock
 
 @[expose] public section
 

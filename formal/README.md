@@ -68,6 +68,7 @@ lake build ref fast HashSigTools.Runner.ImportPolicy
 lake env lean scripts/CheckReferenceImports.lean
 lake env lean scripts/CheckFastImports.lean
 python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+python3 scripts/check_signing_cache.py
 ```
 
 Each executable reads one JSON request per line and writes one response. Both accept the same verification and signing requests.
@@ -83,6 +84,20 @@ numeric `index`, `limit`, and `start`. It returns `found` (randomizer and digits
 below the first match, success at the first matching attempt, nonzero starts, and wraparound.
 The theorem for `signTriesWith` covers every limit, cache depth, tree height, and leaf bound.
 
+By default each signing request rebuilds its 1,024-leaf block. Start
+`.lake/build/bin/fast --cache-block` to reuse one [lower tree](Fast/SigningBlock.lean)
+across `sign` and `signBounded` requests in the same process. This retains the secret
+seed, public parameter and tree until a successful signature replaces the block or
+the session ends. Reuse requires the same seed, public parameter and aligned block
+of indices. The PRF key, root and upper siblings come from the current request.
+Invalid requests and exhausted searches leave the cache unchanged. The caller must
+still allocate each leaf index only once. The runner does not track used indices.
+
+The [cache proof](Proof/Fast/SigningBlock.lean) shows that the signature and attempt
+count agree with stateless signing for every incoming block and attempt limit.
+The [session test](scripts/check_signing_cache.py) checks key changes, failed searches
+and the transition from leaf 1,023 to 1,024.
+
 `keygen` with a hex `seed` computes the full tree over 2³² leaves. The formal bound is over
 one trillion Keccak-f calls, so the corpus exercises reduced-tree keygen with `keygenReduced`.
 That operation takes `height` and `seed` and uses the full scheme's key derivation with a smaller
@@ -93,7 +108,8 @@ the audited low-index signature.
 The [reference text](Scheme/Core/Reference.lean) depends only on Init. The reference executable
 uses that text with readable Keccak-f. The fast executable uses a proved packed permutation,
 fixed-size chains and parent hashes, and array-backed Merkle levels. The chains share the
-first four address lanes for a leaf, and the authentication path reuses its tree header.
+first four address lanes for a leaf, and the authentication path keeps the current node
+packed across levels while reusing its tree header.
 [Randomizer search](Fast/Search.lean) packs the 122-byte input once per run of low 16-bit
 counters. Each trial replaces two bytes in lane 2 and sums the weights of 18 digest bytes.
 Only a match needs the full digit list. The [proof](Proof/Fast/Search.lean) covers arbitrary
@@ -110,8 +126,10 @@ queries of keygen, sign, and verify as forward queries, for every possible oracl
 
 ### Shared tooling
 
-The shared [SHAKE256 implementation](vendor/hashsig-tools/HashSigTools/Fast/Shake.lean) reads
-bytes directly from lanes. Its [proof](vendor/hashsig-tools/HashSigTools/Proof/Shake.lean) covers
+The [packed permutation](vendor/hashsig-tools/HashSigTools/Fast/Keccak.lean) groups the
+24 rounds into six calls of four rounds each. Keccak and SHAKE consume full 136-byte
+blocks directly from the input list. The [SHAKE256 implementation](vendor/hashsig-tools/HashSigTools/Fast/Shake.lean)
+writes output bytes directly from packed lanes. Its [proof](vendor/hashsig-tools/HashSigTools/Proof/Shake.lean) covers
 all input and output lengths. The readable and packed Keccak code, refinement proofs, line protocol, import
 policy, and the Python campaign infrastructure live in
 [`lean-hashsig-tools`](https://github.com/alexanderlhicks/lean-hashsig-tools).
@@ -193,21 +211,29 @@ and any mismatches. A pull request that changes the campaign scripts runs a shor
 The benchmark uses a zero seed and the 36 message bytes 0 through 35. It needs
 PyCryptodome to prepare the pruned signing key for leaves 0–1023 using `evm/xmss.py`.
 This setup runs outside the timers. Each sample signs at a fresh index, starting at zero.
-`signBounded` uses the full attempt budget and includes the 1,024-leaf block rebuild.
+By default `signBounded` uses the full attempt budget and rebuilds the 1,024-leaf block.
 
 ```sh
 lake build fast
-PYTHONPATH=vendor/hashsig-tools/python taskset -c 3 python3 -m hashsig_tools.benchmark xmss \
+PYTHONPATH=vendor/hashsig-tools/python taskset -c 11 python3 -m hashsig_tools.benchmark xmss \
   --runs 5 --keygens 3 --leanvm .lake/libleanvm.so
 ```
 
-On one pinned CPU the median search time for 30,000 misses fell from 682 ms to
-28.8 ms. The five signatures took 71,481–478,512 attempts. Median signing time fell
-from 3,462 ms to 654 ms, compared with 40.9 ms for leanVM. All five signatures
-matched byte for byte after accounting for leanVM's four-byte index prefix.
+Add `--cache-block` to report the first signature and subsequent signatures separately.
+In three runs on CPU 11, signing at index 0 with a cold cache took a median of 731 ms
+(478,512 attempts). For indices 1–4 the median of the four signing times was
+61.7–63.5 ms with the block cached and 453–472 ms with caching disabled.
+The median across runs was 62.8 ms versus 462 ms, a 7.4× speedup for those indices.
+Each mode returned the same signatures and attempt counts. The cold and warm
+samples have different search lengths, so only compare the same indices.
 
-Lean's height-10 reduced keygen took 527 ms, down from 940 ms. The leanVM
-pruned keygen took 34.9 ms. Both generate 1,024 leaves, but the latter binds a leaf
+In a separate run on that CPU the median time for 30,000 search misses fell from
+29.1 ms to 24.7 ms. Median stateless signing at indices 0–4 fell from 660 ms to
+460 ms, compared with 39.8 ms for leanVM. All five signatures matched byte for
+byte after accounting for leanVM's four-byte index prefix.
+
+Lean's height-10 reduced keygen took 421 ms, down from 587 ms. The leanVM
+pruned keygen took 34.0 ms. Both generate 1,024 leaves, but the latter binds a leaf
 range and fills the remaining levels of a height-32 tree with surrogates. The public key
 comparison uses the Python pruned fixture and leanVM.
 
@@ -220,7 +246,7 @@ samples are indicative. The native verification benchmark below times Lean witho
 
 ```sh
 lake build benchVerify
-taskset -c 0 .lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl --check
+taskset -c 11 .lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl --check
 ```
 
 Use an idle CPU available to the process. The report gives native reference and fast medians, the
@@ -228,17 +254,19 @@ packed permutation time, and separate clocks for the digest, chain endpoints, WO
 and authentication path. The fast measurements use the same phase functions as the runner.
 
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
-WOTS compression takes ten, and Merkle parents take 32. Three runs on one pinned CPU
-gave the following ranges of medians.
+WOTS compression takes ten, and Merkle parents take 32. We alternated previous and current binaries
+for six paired runs, three pinned to CPU 11 and three to CPU 17. Each cell below
+gives the median across runs of the current binary's per-fixture medians.
 
 | Leaf index | Reference (ms) | Fast (µs) | Digest (µs) | WOTS chains (µs) | WOTS compression (µs) | Path (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 7 | 16.11–17.00 | 364–373 | 17.7–18.7 | 144–150 | 89.8–91.1 | 95–98 |
-| 4,294,967,295 | 16.40–16.81 | 368–399 | 18.6–19.0 | 143–162 | 87.4–98.7 | 99–110 |
+| 7 | 18.81 | 310 | 19.6 | 147 | 67.9 | 64.8 |
+| 4,294,967,295 | 17.60 | 291 | 18.2 | 133 | 60.4 | 62.1 |
 
-The packed permutation took 0.85–0.92 µs. Full verification took 3.57–4.17× the
-112-permutation floor. The difference was about 0.26–0.30 ms, which the benchmark now
-reports per fixture. The regression guard allows seven times the measured floor on an
+The median across these two fixtures fell from 387 µs to 301 µs. A packed
+permutation took 0.73 µs. Full verification took 3.53–3.87× the 112-permutation
+floor. The machine was shared, so the timings are indicative.
+The regression guard allows seven times the measured floor on an
 idle pinned core. Hosted CI runs the proofs, import guards, corpus replays, and directed WOTS
 regressions.
 

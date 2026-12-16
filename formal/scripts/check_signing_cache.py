@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Compare a single cached XMSS session with the ordinary runner across state changes."""
+
+import json
+from pathlib import Path
+import sys
+
+FORMAL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(FORMAL / "vendor/hashsig-tools/python"))
+from hashsig_tools.session import RunnerSession
+
+
+def main():
+    binary = FORMAL / ".lake/build/bin/fast"
+    fixture = json.loads((FORMAL / "Tests/SigningCorpus.jsonl").read_text().splitlines()[0])
+    original = fixture["request"]
+    key = original["key"]
+    # Synthetic variants exercise individual dependencies of the cached lower tree.
+    new_seed = dict(key, seed="00" * 32)
+    new_param = dict(new_seed, P="00" * 18)
+    altered_upper = dict(key, upper=[])
+    bounded = dict(original, op="signBounded", limit=2**32)
+    requests = [
+        ("cold", original),
+        ("exhaustion", dict(bounded, index=8, limit=0)),
+        ("invalid message", dict(original, message="")),
+        ("out of range", dict(bounded, index=2**32)),
+        ("warm", dict(bounded, index=8)),
+        ("changed upper levels", dict(original, index=9, key=altered_upper)),
+        ("last leaf in block", dict(bounded, index=1023)),
+        ("next block", dict(original, index=1024)),
+        ("changed seed", dict(bounded, index=1025, key=new_seed)),
+        ("changed parameter", dict(original, index=1026, key=new_param)),
+        ("return to original block", dict(bounded, index=10)),
+    ]
+    with RunnerSession(binary) as ordinary, RunnerSession(binary, "--cache-block") as cached:
+        for name, request in requests:
+            expected = fixture["expected"] if name == "cold" else ordinary.request(request)
+            actual = cached.request(request)
+            if actual != expected:
+                raise SystemExit(f"{name}: cached signature or attempt count differs")
+            signature = actual["signature"] if isinstance(actual, dict) else actual
+            failure = name in ("exhaustion", "invalid message", "out of range")
+            if (signature is None) != failure:
+                raise SystemExit(f"{name}: unexpected signing outcome")
+    print(f"Cached signing matched all {len(requests)} requests")
+
+
+if __name__ == "__main__":
+    main()

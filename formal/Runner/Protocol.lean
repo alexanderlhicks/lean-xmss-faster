@@ -7,15 +7,15 @@ open Lean Spec HashSigTools.Runner.Protocol
 
 export HashSigTools.Runner.Protocol (fromHex toHex)
 
-structure Operations where
+structure Operations (State : Type) where
   keccak : Bytes → Bytes
   shake : Bytes → Nat → Bytes
   verify : Bytes → Nat → Bytes → Bytes → Bool
   verifyTrace : Option (Bytes → Nat → Bytes → Bytes → Json) := none
   keygen : Bytes → Bytes × SecretKey
   keygenWith : Nat → Nat → Nat → Bytes → Bytes × SecretKey
-  sign : SecretKey → Nat → Bytes → Option Bytes
-  signBounded : Nat → SecretKey → Nat → Bytes → Option Bytes × Nat
+  sign : State → SecretKey → Nat → Bytes → Option Bytes × State
+  signBounded : State → Nat → SecretKey → Nat → Bytes → (Option Bytes × Nat) × State
   randomizerTries : Bytes → Bytes → Nat → Bytes → Nat → Nat → Nat → Option (Bytes × List Nat) × Nat
 
 def verificationInput (request : Json) : Except String (Bytes × Nat × Bytes × Bytes) := do
@@ -40,41 +40,43 @@ private def publicKey (result : Bytes × SecretKey) : Json :=
     ("prf", toJson (toHex sk.prf)), ("root", toJson (toHex sk.root)),
     ("upper", toJson (sk.upper.map (·.map toHex)))])]
 
-def reply (ops : Operations) (line : String) : Except String Json := do
+def reply {State : Type} (ops : Operations State) (state : State) (line : String) :
+    Except String (Json × State) := do
   let request ← Json.parse line
   match ← request.getObjValAs? String "op" with
   | "verify" =>
     let (pk, index, message, signature) ← verificationInput request
-    pure (toJson (ops.verify pk index message signature))
+    pure (toJson (ops.verify pk index message signature), state)
   | "verifyTrace" =>
     let (pk, index, message, signature) ← verificationInput request
     let some trace := ops.verifyTrace | throw "trace is available in the reference runner"
-    pure (trace pk index message signature)
+    pure (trace pk index message signature, state)
   | "keccak" =>
-    pure (toJson (toHex (ops.keccak (← bytes request "data"))))
+    pure (toJson (toHex (ops.keccak (← bytes request "data"))), state)
   | "shake" =>
     let length ← request.getObjValAs? Nat "size"
-    pure (toJson (toHex (ops.shake (← bytes request "data") length)))
+    pure (toJson (toHex (ops.shake (← bytes request "data") length)), state)
   | "keygen" =>
     let seed ← bytes request "seed"
-    pure (publicKey (ops.keygen seed))
+    pure (publicKey (ops.keygen seed), state)
   | "keygenReduced" =>
     let seed ← bytes request "seed"
     let height ← request.getObjValAs? Nat "height"
     unless height < H do throw "reduced keygen needs height below 32"
-    pure (publicKey (ops.keygenWith (2 ^ height) height (min height CACHED) seed))
+    pure (publicKey (ops.keygenWith (2 ^ height) height (min height CACHED) seed), state)
   | "sign" =>
     let key ← keyFromJson (← request.getObjVal? "key")
     let index ← request.getObjValAs? Nat "index"
     let message ← bytes request "message"
-    pure (toJson ((ops.sign key index message).map toHex))
+    let (signature, next) := ops.sign state key index message
+    pure (toJson (signature.map toHex), next)
   | "signBounded" =>
     let key ← keyFromJson (← request.getObjVal? "key")
     let index ← request.getObjValAs? Nat "index"
     let message ← bytes request "message"
     let limit ← request.getObjValAs? Nat "limit"
-    let (signature, tries) := ops.signBounded limit key index message
-    pure (Json.mkObj [("signature", toJson (signature.map toHex)), ("tries", toJson tries)])
+    let ((signature, tries), next) := ops.signBounded state limit key index message
+    pure (Json.mkObj [("signature", toJson (signature.map toHex)), ("tries", toJson tries)], next)
   | "randomizerTries" =>
     let P ← bytes request "P"
     let root ← bytes request "root"
@@ -86,10 +88,10 @@ def reply (ops : Operations) (line : String) : Except String Json := do
     let (found, tries) := ops.randomizerTries P root index message (toNat base) limit start
     let encoded := found.map fun (R, ds) ↦
       Json.mkObj [("randomizer", toJson (toHex R)), ("digits", toJson ds)]
-    pure (Json.mkObj [("found", toJson encoded), ("tries", toJson tries)])
+    pure (Json.mkObj [("found", toJson encoded), ("tries", toJson tries)], state)
   | _ => throw "unknown operation"
 
-def run (ops : Operations) : IO Unit :=
-  HashSigTools.Runner.Protocol.run (fun () line ↦ (·, ()) <$> reply ops line) ()
+def run {State : Type} (initial : State) (ops : Operations State) : IO Unit :=
+  HashSigTools.Runner.Protocol.run (reply ops) initial
 
 end leanXMSS.Runner

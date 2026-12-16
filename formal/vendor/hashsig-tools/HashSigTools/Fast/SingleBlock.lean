@@ -73,10 +73,43 @@ def xorRate (state block : Packed) : Packed :=
 def absorbPackedBlock (state : Packed) (block : List UInt8) : Packed :=
   permute (xorRate state (singleInit block.toArray))
 
-def absorbPacked : Nat → Packed → List UInt8 → Packed
-  | 0, state, data => absorbPackedBlock state (Keccak.padBlock Keccak.padFirst data)
+/-- Consume one little-endian word. A short tail follows the zero-default array reader. -/
+def popWord : List UInt8 → UInt64 × List UInt8
+  | a :: b :: c :: d :: e :: f :: g :: h :: rest =>
+    (a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
+      (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) ||| (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56), rest)
+  | tail => (readWord tail.toArray 0, [])
+
+/-- Read one rate block without copying a list prefix or building an array. -/
+def popRate (data : List UInt8) : Packed × List UInt8 :=
+  let (w0, data) := popWord data
+  let (w1, data) := popWord data
+  let (w2, data) := popWord data
+  let (w3, data) := popWord data
+  let (w4, data) := popWord data
+  let (w5, data) := popWord data
+  let (w6, data) := popWord data
+  let (w7, data) := popWord data
+  let (w8, data) := popWord data
+  let (w9, data) := popWord data
+  let (w10, data) := popWord data
+  let (w11, data) := popWord data
+  let (w12, data) := popWord data
+  let (w13, data) := popWord data
+  let (w14, data) := popWord data
+  let (w15, data) := popWord data
+  let (w16, data) := popWord data
+  (⟨w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16,
+    0, 0, 0, 0, 0, 0, 0, 0⟩, data)
+
+def absorbWithPad (first : UInt8) : Nat → Packed → List UInt8 → Packed
+  | 0, state, data =>
+    permute (xorRate state (popRate (Keccak.padBlock first data)).1)
   | n + 1, state, data =>
-    absorbPacked n (absorbPackedBlock state (data.take Keccak.rate)) (data.drop Keccak.rate)
+    let (block, rest) := popRate data
+    absorbWithPad first n (permute (xorRate state block)) rest
+
+def absorbPacked := absorbWithPad Keccak.padFirst
 
 def keccak256Packed (data : List UInt8) : Keccak.Digest256 :=
   packedDigest (absorbPacked (data.length / Keccak.rate)

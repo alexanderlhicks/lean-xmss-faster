@@ -20,9 +20,23 @@ def endpoints (P : Bytes) (e : Nat) (values : Bytes) (ds : List Nat) : List Byte
 def leaf (P : Bytes) (e : Nat) (ends : List Bytes) : Bytes :=
   writeNode (hashNode (P ++ adrs WOTS_PK e ++ ends.flatten))
 
+def climbStep (header : FastKeccak.Packed) (e : Nat) (node : Node) (entry : Bytes × Nat) : Node :=
+  let (sibling, z) := entry
+  let other := readChainValue sibling
+  let index := e / 2 ^ (z + 1)
+  if e / 2 ^ z % 2 = 0 then parentHash header (z + 1) index node other
+  else parentHash header (z + 1) index other node
+
+/-- Carry the recovered node through the entire path in three lanes. -/
 def climb (P value : Bytes) (e : Nat) (path : List Bytes) : Bytes :=
-  let header := FastKeccak.singleInit (treePrefix P).toArray
-  Id.run (Gen.climb (M := Id) (treeNodeWith header P) value e path)
+  if P.length = N ∧ value.length = N ∧ path.all (fun sibling ↦ sibling.length == N) then
+    match path.zipIdx with
+    | [] => value
+    | first :: rest =>
+      let header := FastKeccak.singleInit (treePrefix P).toArray
+      writeNode ((first :: rest).foldl (climbStep header e) (readChainValue value))
+  else
+    Id.run (Gen.climb (M := Id) (treeNode P) value e path)
 
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
   if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then
@@ -56,21 +70,30 @@ def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
 def keygen (S : Bytes) : Bytes × SecretKey :=
   keygenWith (2 ^ H) H CACHED S
 
-def pathWith (cached height : Nat) (sk : SecretKey) (e : Nat) : List Bytes :=
-  let first := e / 2 ^ cached * 2 ^ cached
-  let lower := levels sk.P sk.S first (2 ^ cached) cached
+def blockStart (cached e : Nat) := e / 2 ^ cached * 2 ^ cached
+
+def pathFrom (cached height : Nat) (sk : SecretKey) (e : Nat)
+    (lower : List (List Bytes)) : List Bytes :=
+  let first := blockStart cached e
   (List.range height).map fun z ↦
     if z < cached then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
     else (sk.upper.getD (z - cached) []).getD ((e / 2 ^ z).xor 1) []
 
+def pathWith (cached height : Nat) (sk : SecretKey) (e : Nat) : List Bytes :=
+  pathFrom cached height sk e (levels sk.P sk.S (blockStart cached e) (2 ^ cached) cached)
+
 abbrev path := pathWith CACHED H
 
-def signatureBytes (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (ds : List Nat) :
-    Bytes :=
+def signatureWithPath (sk : SecretKey) (e : Nat) (R : Bytes) (ds : List Nat)
+    (siblings : List Bytes) : Bytes :=
   let starts := Id.run (Gen.wotsSecrets (M := Id) shakeRead sk.P sk.S e)
   let header := chainHeader sk.P e
   let values := starts.zipIdx.map fun (x, i) ↦ chainWith header sk.P e i x 0 (ds.getD i 0)
-  R ++ values.flatten ++ (pathWith cached height sk e).flatten
+  R ++ values.flatten ++ siblings.flatten
+
+def signatureBytes (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (ds : List Nat) :
+    Bytes :=
+  signatureWithPath sk e R ds (pathWith cached height sk e)
 
 def sign (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes := do
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then none else do

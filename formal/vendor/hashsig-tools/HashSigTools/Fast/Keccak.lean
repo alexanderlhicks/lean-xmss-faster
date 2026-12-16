@@ -55,7 +55,7 @@ def unpack (a : Packed) : KeccakState :=
   ]
 
 /-- One round, with literal lane positions and rotations. -/
-def round (a : Packed) (rc : UInt64) : Packed :=
+@[inline] def round (a : Packed) (rc : UInt64) : Packed :=
   let ⟨
     a00, a01, a02, a03, a04,
     a05, a06, a07, a08, a09,
@@ -154,32 +154,18 @@ def round (a : Packed) (rc : UInt64) : Packed :=
     b24 ^^^ (~~~b20 &&& b21)
   ⟩
 
-/-- All 24 rounds keep the packed representation. -/
+/-- Keep intermediate lanes local for four rounds, without replicating all 24
+round bodies in the generated code. -/
+@[noinline] def fourRounds (a : Packed) (r0 r1 r2 r3 : UInt64) : Packed :=
+  round (round (round (round a r0) r1) r2) r3
+
 def permute (a : Packed) : Packed :=
-  let a := round a 0x0000000000000001
-  let a := round a 0x0000000000008082
-  let a := round a 0x800000000000808A
-  let a := round a 0x8000000080008000
-  let a := round a 0x000000000000808B
-  let a := round a 0x0000000080000001
-  let a := round a 0x8000000080008081
-  let a := round a 0x8000000000008009
-  let a := round a 0x000000000000008A
-  let a := round a 0x0000000000000088
-  let a := round a 0x0000000080008009
-  let a := round a 0x000000008000000A
-  let a := round a 0x000000008000808B
-  let a := round a 0x800000000000008B
-  let a := round a 0x8000000000008089
-  let a := round a 0x8000000000008003
-  let a := round a 0x8000000000008002
-  let a := round a 0x8000000000000080
-  let a := round a 0x000000000000800A
-  let a := round a 0x800000008000000A
-  let a := round a 0x8000000080008081
-  let a := round a 0x8000000000008080
-  let a := round a 0x0000000080000001
-  round a 0x8000000080008008
+  let a := fourRounds a 0x0000000000000001 0x0000000000008082 0x800000000000808A 0x8000000080008000
+  let a := fourRounds a 0x000000000000808B 0x0000000080000001 0x8000000080008081 0x8000000000008009
+  let a := fourRounds a 0x000000000000008A 0x0000000000000088 0x0000000080008009 0x000000008000000A
+  let a := fourRounds a 0x000000008000808B 0x800000000000008B 0x8000000000008089 0x8000000000008003
+  let a := fourRounds a 0x8000000000008002 0x8000000000000080 0x000000000000800A 0x800000008000000A
+  fourRounds a 0x8000000080008081 0x8000000000008080 0x0000000080000001 0x8000000080008008
 
 def keccakF1600 (a : KeccakState) : KeccakState :=
   unpack (permute (pack a))

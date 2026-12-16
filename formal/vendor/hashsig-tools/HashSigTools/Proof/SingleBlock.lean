@@ -150,13 +150,45 @@ theorem absorbPackedBlock_eq (state : Packed) (block : List UInt8) :
   dsimp only
   rw [← hx, pack_unpack]
 
+theorem popWord_eq (data : List UInt8) :
+    popWord data = (readWord data.toArray 0, data.drop 8) := by
+  match data with
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _]
+  | [_, _, _, _, _, _] | [_, _, _, _, _, _, _] => rfl
+  | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ =>
+    simp [popWord, readWord, byte_list]
+    <;> rfl
+
+private theorem readWord_drop (data : List UInt8) (i : Nat) :
+    readWord (data.drop i).toArray 0 = readWord data.toArray i := by
+  simp [readWord, byte_list, List.getElem?_drop]
+
+theorem popRate_eq (data : List UInt8) :
+    popRate data = (singleInit data.toArray, data.drop Keccak.rate) := by
+  simp only [popRate, popWord_eq, List.drop_drop, Nat.reduceAdd, readWord_drop, singleInit,
+    loadBlock, Keccak.rate]
+
+private theorem singleInit_take (data : List UInt8) :
+    singleInit (data.take Keccak.rate).toArray = singleInit data.toArray := by
+  simp (disch := decide) [singleInit, loadBlock, readWord, byte_list, Keccak.rate]
+
+theorem absorbWithPad_eq (first : UInt8) (n : Nat) (state : Packed) (data : List UInt8) :
+    unpack (absorbWithPad first n state data) =
+      Id.run (absorbArray keccakF1600 first n (unpack state) data) := by
+  induction n generalizing state data with
+  | zero =>
+    simp only [absorbWithPad, popRate_eq]
+    exact absorbPackedBlock_eq state _
+  | succ n ih =>
+    rw [absorbWithPad, popRate_eq]
+    have h := absorbPackedBlock_eq state (data.take Keccak.rate)
+    rw [absorbPackedBlock, singleInit_take] at h
+    simp only [ih, h, absorbArray, Bind.bind, Id.run]
+
 theorem absorbPacked_eq (n : Nat) (state : Packed) (data : List UInt8) :
     unpack (absorbPacked n state data) =
-      Id.run (absorbArray keccakF1600 Keccak.padFirst n (unpack state) data) := by
-  induction n generalizing state data with
-  | zero => exact absorbPackedBlock_eq state _
-  | succ n ih =>
-    simp only [absorbPacked, absorbArray, ih, absorbPackedBlock_eq, Bind.bind, Id.run]
+      Id.run (absorbArray keccakF1600 Keccak.padFirst n (unpack state) data) :=
+  absorbWithPad_eq _ n state data
 
 theorem keccak256Packed_eq (data : List UInt8) :
     keccak256Packed data = Id.run (keccak256Array keccakF1600 data) := by

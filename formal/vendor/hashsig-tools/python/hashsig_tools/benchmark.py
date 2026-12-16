@@ -115,12 +115,17 @@ def main():
     parser.add_argument("--leanvm", type=Path, help="optional leanVM 0.23.0 shared library")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--keygens", type=int, default=3)
+    parser.add_argument("--cache-block", action="store_true",
+                        help="XMSS only: report the first signature and subsequent block hits separately")
     args = parser.parse_args()
     xmss = args.scheme == "xmss"
     if not 1 <= args.runs <= (1024 if xmss else 256) or args.keygens < 1:
         parser.error("use positive counts and at most 1024 XMSS indices or 256 SPHINCS messages")
+    if args.cache_block and (not xmss or args.runs < 2):
+        parser.error("--cache-block requires xmss with at least two signatures")
     messages = [MESSAGE if xmss else bytes([i]) + MESSAGE[1:] for i in range(args.runs)]
-    with RunnerSession(args.runner) as runner:
+    flags = ["--cache-block"] if args.cache_block else []
+    with RunnerSession(args.runner, *flags) as runner:
         def request(op, **params):
             return runner.request(dict(op=op, **params))
 
@@ -135,8 +140,15 @@ def main():
                 base="00" * 18, limit=30000, start=0))
             if any(row != {"found": None, "tries": 30000} for row in trials):
                 raise ValueError("unexpected fixed search result")
-            signed = time_calls("Lean signBounded", args.runs, lambda i: request(
-                "signBounded", key=key, index=i, message=messages[i].hex(), limit=2**32))
+
+            def sign(i):
+                return request("signBounded", key=key, index=i, message=messages[i].hex(), limit=2**32)
+
+            if args.cache_block:
+                signed = time_calls("Lean signBounded (cold)", 1, sign)
+                signed += time_calls("Lean signBounded (warm)", args.runs - 1, lambda i: sign(i + 1))
+            else:
+                signed = time_calls("Lean signBounded", args.runs, sign)
             print("Attempts per signature", [r["tries"] for r in signed])
             signatures = [bytes.fromhex(r["signature"]) for r in signed]
         else:
