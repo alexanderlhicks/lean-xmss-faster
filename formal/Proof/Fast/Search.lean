@@ -1,6 +1,7 @@
 module
 
 public import Fast.Search
+public import HashSigTools.Proof.Four
 public import Proof.Fast.Nodes
 
 @[expose] public section
@@ -118,11 +119,39 @@ private theorem searchLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat
       rw [tail]
       exact congrArg (fun count ↦ (rest.1, count)) (Nat.add_right_comm tried 1 rest.2)
 
+attribute [local irreducible] digestWeight permute permute4
+
+private theorem eval4_eq (test : WeightTest) (low : Nat) :
+    test.eval4 low = ⟨test.eval low, test.eval (low + 1), test.eval (low + 2),
+      test.eval (low + 3)⟩ := by
+  cases test with
+  | inl block => simp only [WeightTest.eval4, permute4_eq, Four.map, WeightTest.eval]
+  | inr data => rfl
+
+theorem search4_eq (suffix : Bytes) (limit high low : Nat) (weight : WeightTest) (tried : Nat) :
+    search4 suffix limit high low weight tried = searchLoop suffix limit high low weight tried := by
+  induction limit using Nat.strongRecOn generalizing high low weight tried with
+  | ind limit ih =>
+    match limit with
+    | 0 | 1 | 2 | 3 => rfl
+    | n + 4 =>
+      rw [search4]
+      split
+      · rename_i h
+        have h0 : low ≠ 65535 := by omega
+        have h1 : low + 1 ≠ 65535 := by omega
+        have h2 : low + 2 ≠ 65535 := by omega
+        have h3 : low + 3 ≠ 65535 := by omega
+        simp only [eval4_eq, ih n (by omega), searchLoop, h0, h1, h2, h3, ↓reduceIte,
+          Nat.add_assoc, Nat.reduceAdd, foundAt]
+      · rw [searchLoop]
+        simp only [ih (n + 3) (by omega), foundAt]
+
 theorem randomizerTries_gen (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     randomizerTries P root e m base limit start =
       Gen.randomizerTries (M := Id) keccak P root e m base limit start := by
   unfold randomizerTries
-  rw [searchLoop_eq _ _ _ _ base limit start 0 _ _ rfl rfl]
+  rw [search4_eq, searchLoop_eq _ _ _ _ base limit start 0 _ _ rfl rfl]
   simp only [Nat.zero_add]
   rfl
 

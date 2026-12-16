@@ -25,7 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", nargs="+", type=Path)
     parser.add_argument("--bin", type=Path, default=Path(".lake/build/bin"))
-    parser.add_argument("--runner", action="append", choices=["ref", "fast"])
+    parser.add_argument("--runner", action="append", choices=["ref", "fast", "fast-native"])
     args = parser.parse_args()
     for corpus in args.corpus:
         rows = [json.loads(line) for line in corpus.read_text().splitlines() if line.strip()]

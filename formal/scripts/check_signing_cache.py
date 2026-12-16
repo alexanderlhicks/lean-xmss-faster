@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare a single cached XMSS session with the ordinary runner across state changes."""
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -11,7 +12,9 @@ from hashsig_tools.session import RunnerSession
 
 
 def main():
-    binary = FORMAL / ".lake/build/bin/fast"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runner", choices=["fast", "fast-native"], default="fast")
+    binary = FORMAL / ".lake/build/bin" / parser.parse_args().runner
     fixture = json.loads((FORMAL / "Tests/SigningCorpus.jsonl").read_text().splitlines()[0])
     original = fixture["request"]
     key = original["key"]

@@ -1,5 +1,6 @@
 module
 
+public import HashSigTools.Proof.Four
 public import Fast.Wots
 public import Proof.Fast.Tree
 
@@ -88,10 +89,34 @@ theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
       rfl
   · rfl
 
+private theorem chainSteps4_eq (templates : Four Packed) (nodes : Four Node) (steps : List Nat) :
+    chainSteps4 templates nodes steps =
+      templates.zipWith (fun t v ↦ steps.foldl (chainStep t) v) nodes := by
+  induction steps generalizing nodes with
+  | nil => rfl
+  | cons step steps ih =>
+    unfold chainSteps4 at *
+    rw [List.foldl_cons, ih]
+    dsimp only
+    rw [permute4_eq]
+    rfl
+
+theorem pkChains4_eq (header : Packed) (P : Bytes) (leaf : Nat) (xs : Four (Bytes × Nat)) :
+    pkChains4 header P leaf xs = xs.map (pkChain header P leaf) := by
+  unfold pkChains4
+  split
+  · rename_i h
+    obtain ⟨hp, ha, hb, hc, hd⟩ := h
+    simp only [chainSteps4_eq, Four.map, Four.zipWith, pkChain, chainWith, hp, ha, hb, hc, hd,
+      and_self, ↓reduceIte]
+    rfl
+  · rfl
+
 theorem wotsPkNode_eq (P S : Bytes) (leaf : Nat) :
     writeNode (wotsPkNode P S leaf) = Gen.wotsPk (M := Id) keccak shakeRead P S leaf := by
   unfold wotsPkNode Gen.wotsPk
-  rw [hashNode_eq]
+  dsimp only
+  rw [mapInFours_eq _ _ (pkChains4_eq _ P leaf), hashNode_eq]
   simp only [Bind.bind, Id.run]
   congr 1
   apply congrArg List.flatten
