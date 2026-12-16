@@ -17,7 +17,7 @@ on:
       - ".github/workflows/formal-campaign.yml"
       - "formal/scripts/fuzz_sign.py"
       - "formal/scripts/fuzz_verify.py"
-      - "formal/scripts/runner_session.py"
+      - "formal/vendor/hashsig-tools/python/**"
 
 permissions:
   contents: read
@@ -54,10 +54,10 @@ jobs:
           echo "SEED=${seed:-$(date -u +%Y%m%d)}" >> "$GITHUB_ENV"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "SIZE=--keys 2 --messages 2 --heights 0 3" >> "$GITHUB_ENV"
-            echo "VERIFY=--mutations 512 --regrinds 4" >> "$GITHUB_ENV"
+            echo "VERIFY=--mutations 512" >> "$GITHUB_ENV"
           else
             echo "SIZE=--keys 6 --messages 6 --heights 0 3 7 10 --reference-messages 1" >> "$GITHUB_ENV"
-            echo "VERIFY=--mutations 8192 --regrinds 32" >> "$GITHUB_ENV"
+            echo "VERIFY=--mutations 8192" >> "$GITHUB_ENV"
           fi
       - name: Key generation and signing
         run: |

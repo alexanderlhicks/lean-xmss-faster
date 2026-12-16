@@ -64,6 +64,8 @@ def run_campaign(*, description, formal, corpus, mutate, execute, batch_size, br
                  coverage_notes, expected_exit, solidity_compatible, solidity_disagreements):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--corpus", type=Path, default=formal / "Tests" / corpus)
+    parser.add_argument("--extra-corpus", type=Path, action="append", default=[],
+                        help="more verification rows to mutate, such as a signing campaign's fresh signatures")
     parser.add_argument("--bin", type=Path, default=formal / ".lake/build/bin")
     parser.add_argument("--replay", type=Path, help="re-evaluate saved verification requests")
     parser.add_argument("--seed", type=int, default=829)
@@ -79,7 +81,8 @@ def run_campaign(*, description, formal, corpus, mutate, execute, batch_size, br
     if args.mutations < 0 or args.workers < 1:
         parser.error("--mutations must be nonnegative and --workers must be positive")
 
-    rows = [json.loads(line) for line in (args.replay or args.corpus).read_text().splitlines() if line.strip()]
+    sources = [args.replay] if args.replay else [args.corpus, *args.extra_corpus]
+    rows = [json.loads(line) for path in sources for line in path.read_text().splitlines() if line.strip()]
     if args.replay:
         cases = [(row.get("mutation", "replay"), row["request"]) for row in rows
                  if row["request"]["op"] == "verify"]
