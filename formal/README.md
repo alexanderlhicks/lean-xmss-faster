@@ -222,6 +222,35 @@ Every regrind passed the digit check and was rejected at the root.
 six keys, six messages per key and 8,192 mutations. It uploads the reports
 and any mismatches. A pull request that changes the campaign scripts runs a short version.
 
+### Four-way Keccak
+
+[WOTS public-key generation](Fast/Wots.lean) processes four full-length chains at
+a time. The [kernel](vendor/hashsig-tools/HashSigTools/Fast/Four.lean) interleaves
+corresponding 64-bit words and applies the same Lean round to each state. The
+[permutation proof](vendor/hashsig-tools/HashSigTools/Proof/Four.lean) and
+[chain proof](Proof/Fast/Wots.lean) show that the results agree with the scalar
+functions in input order. Verification still uses scalar chains of varying lengths.
+
+The [randomizer search](Fast/Search.lean) only batches counters when all four trials
+and the following counter use the same high bytes. It handles carries and the last
+one to three trials with scalar code. The [proof](Proof/Fast/Search.lean) preserves
+the first successful randomizer, digits and logical attempt count, including wraparound.
+
+`lake build fast` builds the portable executable. To let LLVM use the local CPU's
+vector instructions, run the following from `formal/` with the pinned Lean toolchain.
+
+```sh
+export PYTHONPATH=vendor/hashsig-tools/python
+python3 -m hashsig_tools.native
+python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+```
+
+The helper builds `fast`, recompiles only Lean's generated four-way module for the
+host CPU, and links `.lake/build/bin/fast-native` separately. Rebuild it after source
+changes and on each target machine. There is no runtime CPU dispatch. On the tested
+x86-64 host with AVX-512, the kernel used four-wide 256-bit vector rotates and
+ternary logic. The compiler chooses the instruction sequence for each target.
+
 ### Key generation and signing benchmark
 
 The benchmark uses a zero seed and the 36 message bytes 0 through 35. It needs
@@ -231,28 +260,35 @@ By default `signBounded` uses the full attempt budget and rebuilds the 1,024-lea
 
 ```sh
 lake build fast
-PYTHONPATH=vendor/hashsig-tools/python taskset -c 11 python3 -m hashsig_tools.benchmark xmss \
+PYTHONPATH=vendor/hashsig-tools/python taskset -c 15 python3 -m hashsig_tools.benchmark xmss \
   --runs 5 --keygens 3 --leanvm .lake/libleanvm.so
 ```
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
-In three runs on CPU 11, signing at index 0 with a cold cache took a median of 731 ms
-(478,512 attempts). For indices 1–4 the median of the four signing times was
-61.7–63.5 ms with the block cached and 453–472 ms with caching disabled.
-The median across runs was 62.8 ms versus 462 ms, a 7.4× speedup for those indices.
-Each mode returned the same signatures and attempt counts. The cold and warm
-samples have different search lengths, so only compare the same indices.
+We rotated the three executables on CPU 15 over three runs. Each run timed one
+reduced key generation, three searches and five signatures per mode. The table
+gives medians across runs, using the median within each run for repeated operations.
 
-In a separate run on that CPU the median time for 30,000 search misses fell from
-29.1 ms to 24.7 ms. Median stateless signing at indices 0–4 fell from 660 ms to
-460 ms, compared with 39.8 ms for leanVM. All five signatures matched byte for
-byte after accounting for leanVM's four-byte index prefix.
+| Operation | Previous scalar | Portable `fast` | `fast-native` |
+| --- | ---: | ---: | ---: |
+| Height-10 keygen | 447 ms | 392 ms | 299 ms |
+| 30,000 search misses | 23.9 ms | 19.3 ms | 8.73 ms |
+| Stateless signing, indices 0–4 | 561 ms | 442 ms | 366 ms |
+| Cold cache, index 0 | 763 ms | 692 ms | 452 ms |
+| Warm cache, indices 1–4 | 65.6 ms | 58.7 ms | 25.0 ms |
 
-Lean's height-10 reduced keygen took 421 ms, down from 587 ms. The leanVM
-pruned keygen took 34.0 ms. Both generate 1,024 leaves, but the latter binds a leaf
-range and fills the remaining levels of a height-32 tree with surrogates. The public key
+The number of attempts was 478,512, 71,481, 290,219, 71,532 and 92,290 in index
+order across all modes. Compare timings within each row because the search lengths
+differ and warm signatures skip the block rebuild.
+
+In a separate comparison on the same core, stateless signing took 297 ms for
+`fast-native` and 38.7 ms for leanVM. All five signatures matched byte for byte
+after accounting for leanVM's four-byte index prefix. Lean's height-10 keygen took
+305 ms and leanVM's pruned keygen took 33.7 ms. Both generate 1,024 leaves,
+but the latter binds a leaf range and fills the remaining levels of a height-32 tree with surrogates. The public key
 comparison uses the Python pruned fixture and leanVM.
 
+Pass `--runner .lake/build/bin/fast-native` to measure the CPU-specific build.
 Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
 alone or pass `--runner PATH` to time an earlier binary. The Lean timings include a JSON
 round trip to a warmed process. The script calls leanVM through its C ABI. These small
@@ -270,9 +306,10 @@ packed permutation time, and separate clocks for the digest, chain endpoints, WO
 and authentication path. The fast measurements use the same phase functions as the runner.
 
 A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
-WOTS compression takes ten, and Merkle parents take 32. We alternated previous and current binaries
-for six paired runs, three pinned to CPU 11 and three to CPU 17. Each cell below
-gives the median across runs of the current binary's per-fixture medians.
+WOTS compression takes ten, and Merkle parents take 32. Before the four-way
+signing change we alternated two scalar binaries for six paired runs, three on
+CPU 11 and three on CPU 17. Each cell below gives the median across runs of the
+faster binary's per-fixture medians.
 
 | Leaf index | Reference (ms) | Fast (µs) | Digest (µs) | WOTS chains (µs) | WOTS compression (µs) | Path (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

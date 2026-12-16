@@ -1,6 +1,7 @@
 module
 
 public import Fast.Hashes
+public import HashSigTools.Fast.Four
 
 @[expose] public section
 
@@ -61,12 +62,41 @@ def searchLoop (suffix : Bytes) :
     else
       searchLoop suffix remaining high (low + 1) weight (tried + 1)
 
+def WeightTest.eval4 (test : WeightTest) (low : Nat) : Four Nat :=
+  let counters : Four Nat := ⟨low, low + 1, low + 2, low + 3⟩
+  match test with
+  | .inl block => (permute4 (counters.map (setLow block))).map digestWeight
+  | .inr _ => counters.map test.eval
+
+def foundAt (suffix : Bytes) (high low tried : Nat) : Option (Bytes × List Nat) × Nat :=
+  let R := be 16 high ++ be 2 low
+  (some (R, Gen.digitsOf (keccak (R ++ suffix))), tried + 1)
+
+/-- Consume four trials only when the entire batch and the next counter share
+the same high bytes. A carry takes at most four scalar steps. -/
+def search4 (suffix : Bytes) :
+    Nat → Nat → Nat → WeightTest → Nat → Option (Bytes × List Nat) × Nat
+  | n + 4, high, low, weight, tried =>
+    if low < 65532 then
+      let w := weight.eval4 low
+      if w.a = T then foundAt suffix high low tried
+      else if w.b = T then foundAt suffix high (low + 1) (tried + 1)
+      else if w.c = T then foundAt suffix high (low + 2) (tried + 2)
+      else if w.d = T then foundAt suffix high (low + 3) (tried + 3)
+      else search4 suffix n high (low + 4) weight (tried + 4)
+    else if weight.eval low = T then foundAt suffix high low tried
+    else if low = 65535 then
+      let next := (high + 1) % 2 ^ 128
+      search4 suffix (n + 3) next 0 (weightTest suffix next) (tried + 1)
+    else search4 suffix (n + 3) high (low + 1) weight (tried + 1)
+  | n, high, low, weight, tried => searchLoop suffix n high low weight tried
+
 /-- Count attempts on the tail-recursive search, including the first successful trial. -/
 def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     Option (Bytes × List Nat) × Nat :=
   let suffix := P ++ root ++ FRAME ++ m ++ be 4 e
   let x := (base + start) % 2 ^ (8 * N)
   let high := x / 65536
-  searchLoop suffix limit high (x % 65536) (weightTest suffix high) 0
+  search4 suffix limit high (x % 65536) (weightTest suffix high) 0
 
 end leanXMSS.Fast

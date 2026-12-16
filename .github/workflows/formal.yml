@@ -27,6 +27,12 @@ jobs:
           python3 scripts/check_audit_copy.py
           python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
           python3 scripts/check_signing_cache.py
+      - name: Replay the CPU-specific build
+        working-directory: formal
+        run: |
+          PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
+          python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+          python3 scripts/check_signing_cache.py --runner fast-native
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
