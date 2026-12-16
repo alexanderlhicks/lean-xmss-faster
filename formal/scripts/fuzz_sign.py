@@ -29,10 +29,11 @@ import random
 import sys
 
 from Crypto.Hash import keccak
-from runner_session import RunnerSession
 
 FORMAL = Path(__file__).resolve().parents[1]
 BIN = FORMAL / ".lake/build/bin"
+sys.path.insert(0, str(FORMAL / "vendor/hashsig-tools/python"))
+from hashsig_tools.session import RunnerSession  # noqa: E402
 sys.path.insert(0, str(FORMAL.parent / "evm"))
 import xmss  # noqa: E402
 

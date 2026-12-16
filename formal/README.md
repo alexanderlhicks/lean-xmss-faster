@@ -145,9 +145,10 @@ index. `--extra-corpus` adds the fresh signatures from the first stage as fixtur
 corpus includes the last legal index as a valid control, and the generator adds explicit requests
 at `2^32` and `2^32 + 1`.
 
-A regrind mutation replaces the randomizer or the message by another whose digest digits also sum to
-T. The digit check passes, the chains then run from the wrong positions, and only the final root
-comparison can reject. The reference runner's `verifyTrace` operation classifies the exit from the
+For each valid fixture, the campaign searches deterministically for two regrinds: the nearest
+randomizer (`randomizerRegrind`) and the nearest message (`messageRegrind`) whose digest digits also
+sum to T but differ from the signed ones. The digit check passes, the chains then run from the wrong
+positions, and the campaign requires the reference to reject at the final root comparison. The reference runner's `verifyTrace` operation classifies the exit from the
 input checks and the observed hash calls. The campaign checks all six reject exits and writes a
 [region-by-exit table](Tests/VerificationCoverage.md).
 
