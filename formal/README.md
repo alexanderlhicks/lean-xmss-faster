@@ -95,6 +95,8 @@ still allocate each leaf index only once. The runner does not track used indices
 
 The [cache proof](Proof/Fast/SigningBlock.lean) shows that the signature and attempt
 count agree with stateless signing for every incoming block and attempt limit.
+`Implementation.signCached_eq_reviewed`, pinned in `StatementsCheck.lean`, states the same
+against the reviewed bounded signing.
 The [session test](scripts/check_signing_cache.py) checks key changes, failed searches
 and the transition from leaf 1,023 to 1,024.
 
