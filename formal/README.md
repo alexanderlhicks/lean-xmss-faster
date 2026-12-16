@@ -306,10 +306,13 @@ possible and individual leaves for the last one to three. SHAKE inputs
 of 136 bytes or more use the general sponge. The
 [driver proof](Proof/Fast/Driver.lean) applies this equality to tree construction.
 
-For a 1,024-leaf signing block, the [leaf source](Fast/LeafSource.lean)
-packs a short SHAKE input once. Each leaf replaces bytes 28–31 with its
-global index in big-endian order. The [input proof](Proof/Fast/LeafSource.lean)
-covers every index, including the last block of the height-32 tree.
+The [leaf source](Fast/LeafSource.lean) prepares three templates per
+signing block or key-generation range. They hold the padded SHAKE input,
+the chain header and the compression header. Each template has its own
+address type. Inserting the global index at bytes 28–31 selects a leaf.
+The [input proof](Proof/Fast/LeafSource.lean) checks that the result
+matches constructing each address individually, including the last
+block of the height-32 tree. Short tails retain the general leaf code.
 
 The [shared tree builder](vendor/hashsig-tools/HashSigTools/Fast/Tree8.lean)
 consumes two batches of eight leaves immediately to produce eight parents.
@@ -374,21 +377,21 @@ taskset -c 24 .lake/build/bin/benchVerify --leaves
 taskset -c 24 .lake/build/bin/benchVerify-native --leaves
 ```
 
-The [benchmark](Runner/Bench.lean) times individual leaves, the previous
-four-leaf path and the current eight-leaf path. It alternates the order
-of the two batched paths and compares every leaf outside the timers.
-Extra checks cover counts 0–16 at the end of the index range, SHAKE
-inputs of 135, 136 and 137 bytes and a 17-byte public parameter. Times
-are median microseconds for 32 leaves over 100 rounds after one warm-up.
+The [benchmark](Runner/Bench.lean) checks all leaves against individual
+generation, including short tails, 135–137 byte SHAKE inputs, an unusual
+public seed length and carries across each byte of the leaf index. The
+two eight-leaf implementations run in alternating order. The prepared
+version packs the PRF, chain and compression addresses once per range.
+Times are median microseconds for 32 leaves over 100 rounds after a warm-up.
 
-| Build | CPU | Individual | Four leaves at a time | Eight leaves at a time |
-| --- | ---: | ---: | ---: | ---: |
-| Portable | 23 | 4,908 | 4,910 | 4,633 |
-| Native | 23 | 2,291 | 1,741 | 1,381 |
-| Portable | 24 | 5,066 | 5,085 | 4,849 |
-| Native | 24 | 2,339 | 1,794 | 1,446 |
-| Portable | 29 | 5,557 | 5,586 | 5,337 |
-| Native | 29 | 2,516 | 1,923 | 1,543 |
+| CPU | Build | Individual | Four | Eight | Prepared eight |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10 | Native | 2,348 | 1,854 | 1,644 | 1,142 |
+| 14 | Native | 2,469 | 1,966 | 2,088 | 1,220 |
+| 31 | Native | 2,355 | 1,846 | 1,628 | 1,121 |
+| 10 | Portable | 5,812 | 5,732 | 5,437 | 4,976 |
+| 14 | Portable | 6,438 | 6,244 | 5,874 | 5,267 |
+| 31 | Portable | 6,715 | 6,641 | 6,145 | 5,475 |
 
 ### Merkle parent benchmark
 
@@ -428,20 +431,23 @@ uses the final block in the height-32 tree. Additional tests exercise
 
 Median milliseconds over 16 timed blocks on a shared AVX-512 host follow.
 The order reverses on alternate calls. These figures exclude the randomizer
-search. The short runs were sensitive to load, especially on CPU 27.
+search. The control builds full levels with separate headers per leaf.
+The two fused modes share the three templates. Load varied between runs.
 
-| CPU | Build | Previous | Retained | Single path |
+| CPU | Build | Control | Retained | Single path |
 | --- | --- | ---: | ---: | ---: |
-| 11 | Native | 84.39 | 74.92 | 62.22 |
-| 27 | Native | 72.23 | 77.76 | 57.82 |
-| 30 | Native | 84.13 | 57.94 | 57.05 |
-| 11 | Portable | 191.22 | 179.67 | 176.64 |
-| 27 | Portable | 181.65 | 169.62 | 168.92 |
-| 30 | Portable | 180.48 | 166.34 | 165.31 |
+| 10 | Native | 62.13 | 53.39 | 44.72 |
+| 14 | Native | 67.10 | 58.32 | 47.96 |
+| 31 | Native | 72.59 | 64.15 | 46.67 |
+| 10 | Portable | 173.49 | 169.44 | 162.06 |
+| 14 | Portable | 195.81 | 161.42 | 164.24 |
+| 31 | Portable | 176.08 | 156.39 | 165.08 |
 
-For the native warm-up, Lean counted 854,547 heartbeats for the previous
-builder, 486,546 for the retained tree and 484,829 for a single path.
-This measures allocation events, with no weighting for object size.
+For the native warm-up, Lean counted 859,667 heartbeats for the control,
+412,879 for the retained tree and 411,162 for a single path. The earlier
+fused runner, which reused only the PRF input, counted 486,546 and 484,829
+respectively. Heartbeats count allocation events without weighting them
+by object size.
 
 ### Key generation and signing benchmark
 
@@ -458,38 +464,41 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 25 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-We alternated the previous and current runners on CPUs 11, 27 and 30 of
-a shared AVX-512 host. Both versions already used eight-leaf batches and
-the same randomizer search. After a warm-up, each runner generated 24
-reduced keys and signed at indices 0–23 on each CPU. The keys, signatures
-and attempt counts matched. Times are pooled wall-clock medians in
-milliseconds. The final column gives the median of the 72 time reductions
-for matching inputs and CPUs.
+We alternated the previous and current runners on CPUs 10, 14 and 31 of
+a shared AVX-512 host. Both versions used fused signing blocks and reused
+the packed SHAKE input. The current runner also reuses the chain and
+compression headers. After a warm-up, each runner generated 24 reduced
+keys and signed at indices 0–23 on each CPU. The keys, signatures and
+attempt counts matched. Times are pooled wall-clock medians in milliseconds.
+The final column gives the median of the 72 time reductions for matching
+inputs and CPUs. Load varied between runs. On CPU 31 the native signing
+median rose from 68.61 to 75.17 ms even though the median paired time
+fell by 2.83%.
 
-| Operation | Build | Previous | Fused | Median paired reduction |
+| Operation | Build | Previous | Current | Median paired reduction |
 | --- | --- | ---: | ---: | ---: |
-| Height-10 key generation | Native | 60.77 | 51.31 | 16.81% |
-| Stateless signing | Native | 87.18 | 77.25 | 11.75% |
-| Height-10 key generation | Portable | 183.57 | 169.73 | 6.92% |
-| Stateless signing | Portable | 269.42 | 256.64 | 4.26% |
+| Height-10 key generation | Native | 47.97 | 41.69 | 13.80% |
+| Stateless signing | Native | 73.39 | 68.21 | 8.75% |
+| Height-10 key generation | Portable | 163.49 | 155.36 | 1.94% |
+| Stateless signing | Portable | 235.59 | 229.65 | 2.85% |
 
 In separate comparisons with leanVM 0.23.0, both Lean signing modes matched
 the pruned fixture public key and all 12 signatures after accounting for
 leanVM's four-byte index prefix. Times are medians in milliseconds for
 nine key generations and 12 stateless signatures per CPU. Signing times depend on the index and shared machine load.
 
-| Operation | Lean native CPU 24 | leanVM CPU 24 | Lean native CPU 7 | leanVM CPU 7 |
+| Operation | Lean native CPU 7 | leanVM CPU 7 | Lean native CPU 25 | leanVM CPU 25 |
 | --- | ---: | ---: | ---: | ---: |
-| Key generation, 1,024 leaves | 55.6 | 32.0 | 50.3 | 37.7 |
-| Stateless signing | 67.1 | 43.6 | 71.5 | 47.0 |
+| Key generation, 1,024 leaves | 43.1 | 33.6 | 34.4 | 41.6 |
+| Stateless signing | 57.9 | 44.8 | 64.3 | 48.9 |
 
 Lean generates a height-10 tree. The leanVM pruned generator binds a range
 and fills the remaining levels of a height-32 tree with surrogates. Signing
 uses the Python pruned fixture for Lean and the corresponding leanVM key.
 
-With `--cache-block`, Lean took 111.3 ms on CPU 24 and 110.5 ms on CPU 7
+With `--cache-block`, Lean took 98.3 ms on CPU 7 and 104.4 ms on CPU 25
 for index 0, which required 478,512 attempts. Subsequent signatures at
-indices 1–11 reused the block and took medians of 19.3 and 19.5 ms,
+indices 1–11 reused the block and took medians of 17.2 and 16.6 ms,
 respectively. The stateless comparison above includes the block rebuild.
 
 Omit `--runner` to measure the portable build.

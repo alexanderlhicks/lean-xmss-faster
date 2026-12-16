@@ -156,7 +156,7 @@ theorem packedLevels_eq (P S : Bytes) (first count height : Nat) :
   split
   · rename_i h
     rw [BlockTree.full_eq, h.1, h.2]
-  · rfl
+  · rw [LeafBatch.generateTree_eq]
 
 theorem levels_eq (P S : Bytes) (first count height : Nat) :
     (levels P S first count height).toBytes =

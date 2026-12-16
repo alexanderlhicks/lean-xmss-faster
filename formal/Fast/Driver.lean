@@ -64,7 +64,7 @@ def TreeLevels.upper (tree : TreeLevels) (cached : Nat) : List (List Bytes) :=
 def packedLevels (P S : Bytes) (first count height : Nat) : List (Array Node) :=
   if count = 2 ^ CACHED ∧ height = CACHED then BlockTree.full P S first
   else merkleNodes (FastKeccak.singleInit (treePrefix P).toArray) first height
-    (LeafBatch.generate P S first count).toArray
+    (LeafBatch.generateTree P S first count).toArray
 
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
 def levels (P S : Bytes) (first count height : Nat) : TreeLevels :=

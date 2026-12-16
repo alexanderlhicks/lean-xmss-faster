@@ -67,14 +67,9 @@ Each group of eight starts one lane later in the next block. -/
 
 /-- The first four compression blocks consume the five header lanes and
 63 endpoint lanes. The next block begins at lane 9 of group d. -/
-@[inline] def prependFour {n : Nat} (header : List UInt8) (a b c d : Packed)
+@[inline] def prependPacked {n : Nat} (header : Packed) (a b c d : Packed)
     (rest : Blocks n) : Blocks (n + 4) :=
-  let (p0, r) := popWord header
-  let (p1, r) := popWord r
-  let (p2, r) := popWord r
-  let (p3, r) := popWord r
-  let (p4, _) := popWord r
-  (⟨p0, p1, p2, p3, p4, a.a00, a.a01, a.a02, a.a03,
+  (⟨header.a00, header.a01, header.a02, header.a03, header.a04, a.a00, a.a01, a.a02, a.a03,
     a.a04, a.a05, a.a06, a.a07, a.a08, a.a09, a.a10, a.a11, 0, 0, 0, 0, 0, 0, 0, 0⟩,
    ⟨a.a12, a.a13, a.a14, a.a15, a.a16, a.a17, b.a00, b.a01, b.a02,
     b.a03, b.a04, b.a05, b.a06, b.a07, b.a08, b.a09, b.a10, 0, 0, 0, 0, 0, 0, 0, 0⟩,
@@ -83,6 +78,19 @@ Each group of eight starts one lane later in the next block. -/
    ⟨c.a10, c.a11, c.a12, c.a13, c.a14, c.a15, c.a16, c.a17, d.a00,
     d.a01, d.a02, d.a03, d.a04, d.a05, d.a06, d.a07, d.a08, 0, 0, 0, 0, 0, 0, 0, 0⟩,
    rest)
+
+/-- Read exactly the five header lanes used by WOTS compression. -/
+def readHeader (bytes : List UInt8) : Packed :=
+  let (p0, r) := popWord bytes
+  let (p1, r) := popWord r
+  let (p2, r) := popWord r
+  let (p3, r) := popWord r
+  let (p4, _) := popWord r
+  ⟨p0, p1, p2, p3, p4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+
+@[inline] def prependFour {n : Nat} (header : List UInt8) (a b c d : Packed)
+    (rest : Blocks n) : Blocks (n + 4) :=
+  prependPacked (n := n) (readHeader header) a b c d rest
 
 /-- Advance all eight sponges together, including the padded last block. -/
 def absorb8 : (n : Nat) → Eight Packed → Eight (Blocks n) → Eight Packed

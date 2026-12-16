@@ -81,6 +81,7 @@ private def benchLeaves : IO Unit := do
   let four := fun p s first count ↦ FastKeccak.mapInFours (Fast.wotsPkNode p s)
     (Fast.LeafBatch.run p s) (List.range' first count)
   let eight := Fast.LeafBatch.generate
+  let prepared := Fast.LeafBatch.generateTree
   let check := fun (a b : List Fast.Node) (first : Nat) ↦ do
     unless a.map Fast.writeNode == b.map Fast.writeNode do
       throw (IO.userError s!"WOTS leaf mismatch starting at {first}")
@@ -88,26 +89,33 @@ private def benchLeaves : IO Unit := do
     let expected := one p seed first count
     check expected (four p seed first count) first
     check expected (eight p seed first count) first
+    check expected (prepared p seed first count) first
   for count in [:17] do
     checkPaths P S (2 ^ H - count) count
   for size in [95, 96, 97] do
     checkPaths P (List.replicate size 1) 1022 13
   checkPaths (P.drop 1) S 0 8
+  for boundary in [256, 65536, 16777216] do
+    checkPaths P S (boundary - 4) 9
   let count := 32
   let mut single := #[]
   let mut fourTimes := #[]
   let mut eightTimes := #[]
+  let mut preparedTimes := #[]
   for i in [:101] do
     let first := i * count
     let (a, t) ← time fun _ ↦ one P S first count
-    let ((b, u), (c, v)) ← timePair i (fun _ ↦ four P S first count) (fun _ ↦ eight P S first count)
+    let (b, u) ← time fun _ ↦ four P S first count
+    let ((c, v), (d, w)) ← timePair i (fun _ ↦ eight P S first count) (fun _ ↦ prepared P S first count)
     check a b first
     check a c first
+    check a d first
     if i > 0 then
       single := single.push t
       fourTimes := fourTimes.push u
       eightTimes := eightTimes.push v
-  IO.println s!"{count} WOTS leaves: individual {median single} µs, four {median fourTimes} µs, eight {median eightTimes} µs"
+      preparedTimes := preparedTimes.push w
+  IO.println s!"{count} WOTS leaves: individual {median single} µs, four {median fourTimes} µs, eight {median eightTimes} µs, prepared {median preparedTimes} µs"
 
 /-- Scalar control for a single signing block. Use the same packed inputs as
 the fast builder and recompute the global parent addresses independently. -/

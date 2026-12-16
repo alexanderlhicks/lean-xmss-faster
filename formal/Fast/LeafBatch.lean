@@ -65,8 +65,8 @@ def run (P S : Bytes) (leaves : Four Nat) : Four Node :=
 
 /-- Five header lanes and nine groups of 18 endpoint lanes occupy nine
 full blocks and 14 lanes of the padded final block. -/
-def compressionBlocks (header : Bytes) (a b c d e f g h i : Packed) : Blocks 9 :=
-  prependFour (n := 5) header a b c d
+def compressionBlocksWith (header : Packed) (a b c d e f g h i : Packed) : Blocks 9 :=
+  prependPacked (n := 5) header a b c d
    (⟨d.a09, d.a10, d.a11, d.a12, d.a13, d.a14, d.a15, d.a16, d.a17,
     e.a00, e.a01, e.a02, e.a03, e.a04, e.a05, e.a06, e.a07, 0, 0, 0, 0, 0, 0, 0, 0⟩,
    ⟨e.a08, e.a09, e.a10, e.a11, e.a12, e.a13, e.a14, e.a15, e.a16,
@@ -80,11 +80,14 @@ def compressionBlocks (header : Bytes) (a b c d e f g h i : Packed) : Blocks 9 :
    ⟨i.a04, i.a05, i.a06, i.a07, i.a08, i.a09, i.a10, i.a11, i.a12,
     i.a13, i.a14, i.a15, i.a16, i.a17, 1, 0, 0x8000000000000000, 0, 0, 0, 0, 0, 0, 0, 0⟩)
 
+def compressionBlocks (header : Bytes) (a b c d e f g h i : Packed) : Blocks 9 :=
+  compressionBlocksWith (readHeader header) a b c d e f g h i
+
 /-- Group i starts at lane i of block i. It takes 17 - i words from that
 block and i + 1 from the next. Only the first 162 lanes are consumed. -/
-def leafBlocks (P : Bytes) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
+def leafBlocksWith (chain pk : Nat → Packed) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
   let (a, b, c, d, e, f, g, h, i, j) := states
-  let t := withHeight (chainHeader P leaf)
+  let t := withHeight (chain leaf)
   let (x0, x1, x2, x3) := first32 t (W - 1) a b c d e
   let x4 := endpoints8 t (W - 1) 32
     (ShakeChains.unpackFour e.a04 e.a05 e.a06 e.a07 e.a08 e.a09 e.a10 e.a11 e.a12)
@@ -101,7 +104,10 @@ def leafBlocks (P : Bytes) (leaf : Nat) (states : Blocks 9) : Blocks 9 :=
   let x8 := endpoints8 t (W - 1) 64
     (ShakeChains.unpackFour i.a08 i.a09 i.a10 i.a11 i.a12 i.a13 i.a14 i.a15 i.a16)
     (ShakeChains.unpackFour j.a00 j.a01 j.a02 j.a03 j.a04 j.a05 j.a06 j.a07 j.a08)
-  compressionBlocks (P ++ adrs WOTS_PK leaf) x0 x1 x2 x3 x4 x5 x6 x7 x8
+  compressionBlocksWith (pk leaf) x0 x1 x2 x3 x4 x5 x6 x7 x8
+
+def leafBlocks (P : Bytes) : Nat → Blocks 9 → Blocks 9 :=
+  leafBlocksWith (chainHeader P) (fun i ↦ readHeader (P ++ adrs WOTS_PK i))
 
 /-- All eight inputs must fit the first SHAKE block. Longer seeds retain
 the general sponge path, and unusual public parameters use individual leaves. -/
