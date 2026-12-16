@@ -27,9 +27,9 @@ them. It also states what the compiled executable trusts beyond them.
 | Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
 | --- | --- | --- | --- | --- |
 | `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
-| `keygen` | `Fast.keygen`, with array-backed Merkle levels whose parents are hashed four at a time, and WOTS leaves generated eight at a time (`Fast.LeafBatch.generate`, falling back to four and then one for the tail): eight-way SHAKE256 and compression across leaves through the shared `FastKeccak.Leaf8` stages, which pass packed blocks directly, chains within each leaf advanced eight or four at a time (`FastKeccak.Chain8.endpointWords`), with endpoints fed straight into the compressor's lanes | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygen` | `Fast.keygen`. Each full 1,024-leaf block is built by `Fast.BlockTree.full`: pairs of eight-leaf batches are hashed straight into eight parents and every row is kept (shared `FastKeccak.Tree8.build`), with the WOTS SHAKE input packed once per block and only the leaf index updated (`LeafBatch.treeSource`, `Leaf8.withLeaf`); the last eight nodes and other trees use array-backed Merkle levels hashed four at a time. WOTS leaves generated eight at a time (`Fast.LeafBatch.generate`, falling back to four and then one for the tail): eight-way SHAKE256 and compression across leaves through the shared `FastKeccak.Leaf8` stages, which pass packed blocks directly, chains within each leaf advanced eight or four at a time (`FastKeccak.Chain8.endpointWords`), with endpoints fed straight into the compressor's lanes | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
 | `keygenReduced` | `Fast.keygenWith` | `Ref.keygenWith` | `Fast.keygenWith_eq` | `Implementation.keygenWith_eq` |
-| `sign` | `Fast.sign`, which keeps the lower block's levels packed and encodes only the selected siblings | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
+| `sign` | `Fast.sign`, which for a full lower block keeps only the selected sibling of each level (`Fast.BlockTree.opening`, the same `Tree8.build` without retained rows) and otherwise keeps the block's levels packed, encoding only the selected siblings | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` at the scheme's cache depth, height and leaf bound | `Fast.signCached_eq` | `signCached_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the input packed once, a digit-weight table and eight candidates per `Eight.permute8` batch | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
@@ -90,6 +90,7 @@ trusts the following:
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree on a corpus request, or a cached session differs from stateless signing. `Tests/RetainedLevels.jsonl` has `fast` and `fast-native` reproduce a height-11 key's retained upper levels, computed by `evm/xmss.py` |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
+| `benchVerify --block`, `benchVerify-native --block` | `Formal` | the shared-input WOTS leaf source differs from `LeafBatch.run8` for seeds of 32, 95, 96 or 97 bytes, or `BlockTree.full` or `BlockTree.opening` differs from the four-way block builder at 17 block offsets and selected leaves |
 | `benchVerify --leaves`, `benchVerify-native --leaves` | `Formal` | four- or eight-leaf WOTS generation differs from leaf-by-leaf `wotsPkNode`, on tails of 0–16 leaves, seeds around the rate boundary and a short public seed |
 | `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign` | fast Lean, the reference runner, `evm/xmss.py`, leanVM or the Solidity verifier disagree |
 
@@ -100,8 +101,10 @@ for the four-way and eight-way Keccak kernels with `-march=native` and LLVM's SL
 on. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
 `hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
 one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
-switch `false`. They cover both values because the switch is `opaque` and `Chain8.batch8_eq` is
-proved by cases on it. The script prints which schedule it chose, and the
+switch `false`. They cover both values because the switch is `opaque`. Its readers are `Chain8.batch8`
+and the shared `Tree8.hash`, and `Chain8.batch8_eq` and `Tree8.hash_eq` are proved by cases on it.
+`Tree8` is not re-elaborated: its compiled code reads the value from the C global that `Chain8`'s
+object defines. The script prints which schedule it chose, and the
 [shared README](../vendor/hashsig-tools/HashSigTools/Fast/README.md#the-cpu-specific-build) gives
 the details. The vector instructions are LLVM's. CI replays the corpora and the cache session through it.
 `scripts/fuzz_sign.py --fast-runner fast-native` and `scripts/fuzz_verify.py --fast-runner

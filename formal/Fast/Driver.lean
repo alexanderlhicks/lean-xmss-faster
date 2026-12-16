@@ -1,8 +1,7 @@
 module
 
 public import Fast.Search
-public import Fast.Tree
-public import Fast.LeafBatch
+public import Fast.BlockTree
 
 @[expose] public section
 
@@ -62,12 +61,16 @@ def TreeLevels.upper (tree : TreeLevels) (cached : Nat) : List (List Bytes) :=
   | .inl nodes => (nodes.drop cached).map fun level ↦ level.toList.map writeNode
   | .inr nodes => nodes.drop cached
 
+def packedLevels (P S : Bytes) (first count height : Nat) : List (Array Node) :=
+  if count = 2 ^ CACHED ∧ height = CACHED then BlockTree.full P S first
+  else merkleNodes (FastKeccak.singleInit (treePrefix P).toArray) first height
+    (LeafBatch.generate P S first count).toArray
+
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
 def levels (P S : Bytes) (first count height : Nat) : TreeLevels :=
-  let leaves := LeafBatch.generate P S first count
-  if P.length = N then
-    .inl (merkleNodes (FastKeccak.singleInit (treePrefix P).toArray) first height leaves.toArray)
+  if P.length = N then .inl (packedLevels P S first count height)
   else
+    let leaves := LeafBatch.generate P S first count
     .inr (Id.run (Gen.merkle (treeNode P) first height (leaves.map writeNode)))
 
 def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
@@ -91,7 +94,14 @@ def pathFrom (cached height : Nat) (sk : SecretKey) (e : Nat)
     else (sk.upper.getD (z - cached) []).getD ((e / 2 ^ z).xor 1) []
 
 def pathWith (cached height : Nat) (sk : SecretKey) (e : Nat) : List Bytes :=
-  pathFrom cached height sk e (levels sk.P sk.S (blockStart cached e) (2 ^ cached) cached)
+  let first := blockStart cached e
+  if sk.P.length = N ∧ cached = CACHED then
+    let pick := fun z ↦ (e / 2 ^ z).xor 1 - first / 2 ^ z
+    let lower := BlockTree.opening sk.P sk.S first pick
+    (List.range height).map fun z ↦
+      if z < cached then lower.getD z []
+      else (sk.upper.getD (z - cached) []).getD ((e / 2 ^ z).xor 1) []
+  else pathFrom cached height sk e (levels sk.P sk.S first (2 ^ cached) cached)
 
 abbrev path := pathWith CACHED H
 

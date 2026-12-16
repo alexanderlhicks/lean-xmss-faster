@@ -34,7 +34,7 @@ theorem signCached_eq (previous : Option SigningBlock) (limit : Nat) (sk : Secre
     generalize randomizerTries sk.P sk.root e m _ limit 0 = result
     rcases result with ⟨_ | ⟨R, ds⟩, tries⟩
     · rfl
-    · simp only [SigningBlock.select_lower, Option.map_some, signatureBytes, pathWith]
+    · simp only [SigningBlock.select_lower, Option.map_some, signatureBytes, pathWith_full]
 
 theorem signCached_full (previous : Option SigningBlock) (sk : SecretKey) (e : Nat) (m : Bytes) :
     (signCached previous ATTEMPTS sk e m).1.1 = sign sk e m := by

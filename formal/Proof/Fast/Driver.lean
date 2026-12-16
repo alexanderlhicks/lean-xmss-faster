@@ -2,7 +2,7 @@ module
 
 public import Fast.Driver
 public import Proof.Fast.Search
-public import Proof.Fast.Tree
+public import Proof.Fast.BlockTree
 public import Proof.Fast.Wots
 public import Proof.Fast.LeafBatch
 public import Proof.Fast.Keccak
@@ -148,6 +148,16 @@ theorem TreeLevels.upper_eq (tree : TreeLevels) (cached : Nat) :
   | inl nodes => simp only [upper, toBytes, writeLevels, List.map_drop]
   | inr _ => rfl
 
+theorem packedLevels_eq (P S : Bytes) (first count height : Nat) :
+    packedLevels P S first count height =
+      merkleNodes (singleInit (treePrefix P).toArray) first height
+        (LeafBatch.generate P S first count).toArray := by
+  unfold packedLevels
+  split
+  · rename_i h
+    rw [BlockTree.full_eq, h.1, h.2]
+  · rfl
+
 theorem levels_eq (P S : Bytes) (first count height : Nat) :
     (levels P S first count height).toBytes =
       Gen.merkle (M := Id) (Gen.treeNode keccak P) first height
@@ -158,7 +168,7 @@ theorem levels_eq (P S : Bytes) (first count height : Nat) :
     rw [List.map_map]
     exact List.map_congr_left fun j _ ↦ wotsPkNode_eq P S (first + j)
   unfold levels
-  rw [LeafBatch.generate_eq]
+  simp only [packedLevels_eq, LeafBatch.generate_eq]
   split
   · rename_i h
     change writeLevels _ = _
@@ -178,9 +188,29 @@ theorem keygenWith_eq (count height cached : Nat) (S : Bytes) :
 theorem keygen_eq (S : Bytes) : keygen S = Ref.keygen Keccak.keccakF1600 S :=
   keygenWith_eq _ _ _ S
 
+theorem pathWith_full (cached height : Nat) (sk : SecretKey) (e : Nat) :
+    pathWith cached height sk e =
+      pathFrom cached height sk e (levels sk.P sk.S (blockStart cached e) (2 ^ cached) cached) := by
+  unfold pathWith
+  dsimp only
+  split
+  · rename_i h
+    obtain ⟨hp, rfl⟩ := h
+    simp only [BlockTree.opening_eq, pathFrom, levels, hp, packedLevels, ↓reduceIte,
+      and_self, TreeLevels.read]
+    apply List.map_congr_left
+    intro z _
+    split
+    · rename_i hz
+      simp only [BlockTree.path, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_range hz, Option.map_some, Option.getD_some, Nat.add_zero]
+    · rfl
+  · rfl
+
 theorem pathWith_eq (cached height : Nat) (sk : SecretKey) (e : Nat) :
     pathWith cached height sk e = Gen.pathWith (M := Id) keccak shakeRead cached height sk e := by
-  unfold pathWith pathFrom blockStart Gen.pathWith
+  rw [pathWith_full]
+  unfold pathFrom blockStart Gen.pathWith
   dsimp only [Bind.bind, Pure.pure]
   simp only [TreeLevels.read_eq, levels_eq, mapM_id]
 

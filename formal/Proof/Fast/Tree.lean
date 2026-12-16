@@ -92,7 +92,7 @@ private theorem getD_writeNode (low : Array Node) (i : Nat) (hi : i < low.size) 
   rw [← Array.getElem_eq_getD _ (h := hi)]
   simp [List.getD_eq_getElem?_getD, List.getElem?_map, Array.getElem?_toList, getElem?_pos low i hi]
 
-private theorem parentLevel_eq (header : Packed) (height base : Nat) (low : Array Node) :
+theorem parentLevel_eq (header : Packed) (height base : Nat) (low : Array Node) :
     parentLevel (withHeight header height) base low = (List.range (low.size / 2)).map fun i ↦
       parentHash header height (base + i) (low.getD (2 * i) ⟨0, 0, 0⟩)
         (low.getD (2 * i + 1) ⟨0, 0, 0⟩) := by
