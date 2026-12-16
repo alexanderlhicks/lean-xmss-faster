@@ -1,9 +1,11 @@
 module
 
 public import Fast.Driver
+public import Proof.Fast.Search
 public import Proof.Fast.Tree
 public import Proof.Fast.Wots
 public import Proof.Fast.Keccak
+public import HashSigTools.Proof.Shake
 
 @[expose] public section
 
@@ -16,8 +18,8 @@ theorem keccak_eq : keccak = Ref.keccak Keccak.keccakF1600 := by
   simp only [keccak, digestBytes_eq, keccak256Short_eq, keccak256Array_eq, keccakF1600_eq, Ref.keccak]
 
 theorem shake_eq : shake = Ref.shake Keccak.keccakF1600 := by
-  unfold shake
-  rw [keccakF1600_eq]
+  funext data size
+  simp only [shake, shake256_eq, keccakF1600_eq, Ref.shake]
 
 theorem shakeRead_eq : shakeRead = fun data read ↦ Ref.shake Keccak.keccakF1600 data read.bytes := by
   funext data read
@@ -26,10 +28,10 @@ theorem shakeRead_eq : shakeRead = fun data read ↦ Ref.shake Keccak.keccakF160
 section
 
 attribute [local irreducible] keccak shakeRead Gen.digits Gen.randomizer Gen.wotsSecrets
-  chain treeNode wotsPkNode
+  chainWith treeNodeWith wotsPkNode
 
 private theorem treeNode_function_eq (P : Bytes) :
-    (treeNode P : Nat → Nat → Bytes → Bytes) = Gen.treeNode (M := Id) keccak P :=
+    (treeNodeWith (singleInit (treePrefix P).toArray) P : Nat → Nat → Bytes → Bytes) = Gen.treeNode (M := Id) keccak P :=
   funext fun z ↦ funext fun i ↦ funext fun v ↦ treeNode_eq P z i v
 
 private theorem mapM_id {α β : Type} (xs : List α) (f : α → Id β) :
@@ -38,7 +40,7 @@ private theorem mapM_id {α β : Type} (xs : List α) (f : α → Id β) :
 
 private theorem chains_eq (P : Bytes) (e : Nat) (values : List Bytes) (ds : List Nat)
     (start stop : List Nat → Nat → Nat) :
-    (values.zipIdx.map fun (v, i) ↦ chain P e i v (start ds i) (stop ds i)) =
+    (values.zipIdx.map fun (v, i) ↦ chainWith (chainHeader P e) P e i v (start ds i) (stop ds i)) =
       (values.zipIdx.mapM (m := Id) fun (v, i) ↦ Gen.chain (M := Id) keccak P e i v (start ds i) (stop ds i)) := by
   rw [mapM_id]
   apply List.map_congr_left
@@ -79,7 +81,7 @@ theorem levels_eq (P S : Bytes) (first count height : Nat) :
     change writeLevels _ = _
     rw [merkleNodes_eq _ _ (fun z i l r ↦ treeParent_eq P z i l r h),
       List.toList_toArray, leaves_eq]
-  · change Gen.merkle (M := Id) (treeNode P) first height _ = _
+  · change Gen.merkle (M := Id) (treeNodeWith (singleInit (treePrefix P).toArray) P) first height _ = _
     rw [leaves_eq, treeNode_function_eq]
 
 theorem keygenWith_eq (count height cached : Nat) (S : Bytes) :
@@ -119,41 +121,18 @@ theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
   dsimp only [Id.run, Bind.bind, Pure.pure]
   split
   · rfl
-  · generalize Gen.randomizer (M := Id) keccak sk.P sk.root e m
+  · rw [randomizerTries_fst]
+    generalize Gen.randomizer (M := Id) keccak sk.P sk.root e m
       (toNat ((keccak (Gen.prfInput sk e m)).take N)) ATTEMPTS 0 = answer
     rcases answer with _ | ⟨R, ds⟩
     · rfl
     · simp only [Option.bind, Functor.map, signatureBytes_eq]
 
-private theorem randomizerLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat) :
-    ∀ limit start tried,
-      randomizerTries.loop P root e m base limit start tried =
-        let result := Gen.randomizerTries (M := Id) keccak P root e m base limit start
-        (result.1, tried + result.2)
-  | 0, _, _ => by
-    rw [randomizerTries.loop, Gen.randomizerTries]
-    rfl
-  | limit + 1, start, tried => by
-    let R := be N ((base + start) % 2 ^ (8 * N))
-    let ds := Gen.digits (M := Id) keccak P root e m R
-    let rest := Gen.randomizerTries (M := Id) keccak P root e m base limit (start + 1)
-    rw [randomizerTries.loop, Gen.randomizerTries]
-    change (if ds.sum = T then (some (R, ds), tried + 1)
-        else randomizerTries.loop P root e m base limit (start + 1) (tried + 1)) =
-      (let result := if ds.sum = T then (some (R, ds), 1) else (rest.1, rest.2 + 1)
-       (result.1, tried + result.2))
-    by_cases h : ds.sum = T
-    · simp [h]
-    · simp only [h, ↓reduceIte]
-      rw [randomizerLoop_eq P root e m base limit (start + 1) (tried + 1)]
-      exact congrArg (fun count ↦ (rest.1, count)) (Nat.add_right_comm tried 1 rest.2)
-
 theorem randomizerTries_eq (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     randomizerTries P root e m base limit start =
       Ref.randomizerTries Keccak.keccakF1600 P root e m base limit start := by
-  unfold randomizerTries Ref.randomizerTries
-  rw [← keccak_eq, randomizerLoop_eq]
-  simp only [Id.run, Nat.zero_add]
+  unfold Ref.randomizerTries
+  rw [← keccak_eq, randomizerTries_gen]
   rfl
 
 theorem signTriesWith_eq (limit cached height bound : Nat) (sk : SecretKey) (e : Nat)

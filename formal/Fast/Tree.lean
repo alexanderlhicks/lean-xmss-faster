@@ -53,10 +53,13 @@ def nodeAt (levels : List (Array Node)) (z i : Nat) : Bytes :=
 def treeParent (P : Bytes) : Nat → Nat → Node → Node → Node :=
   parentHash (singleInit (treePrefix P).toArray)
 
-def treeNode (P : Bytes) (height index : Nat) (children : Bytes) : Bytes :=
+def treeNodeWith (header : Packed) (P : Bytes) (height index : Nat) (children : Bytes) : Bytes :=
   if P.length = N ∧ children.length = 2 * N then
-    writeNode (treeParent P height index (readNode (children.take N)) (readNode (children.drop N)))
+    writeNode (parentHash header height index (readNode (children.take N)) (readNode (children.drop N)))
   else
     Gen.treeNode (M := Id) keccak P height index children
+
+def treeNode (P : Bytes) : Nat → Nat → Bytes → Bytes :=
+  treeNodeWith (singleInit (treePrefix P).toArray) P
 
 end leanXMSS.Fast

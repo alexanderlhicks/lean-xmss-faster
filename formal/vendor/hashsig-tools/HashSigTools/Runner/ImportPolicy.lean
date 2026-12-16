@@ -1,6 +1,6 @@
 import Lean
 
-namespace leanXMSS.Runner.ImportPolicy
+namespace HashSigTools.Runner.ImportPolicy
 
 open Lean
 
@@ -42,21 +42,24 @@ private def generatedCtorIdx (env : Environment) (decl impl : Name) : Bool := Id
     unless afterLambdas args[n + 1 + index]! info.numFields == some (.lit (.natVal index)) do return false
   return true
 
+private def checker := `HashSigTools.Runner.ImportPolicy
+
 def check (runner : Name) (reference : Bool) : Elab.Command.CommandElabM Unit := do
   let env ← getEnv
   let toolchain : List Name := [`Init, `Lean, `Std]
-  let common : List Name := [`Scheme.Core, `Runner.Protocol, runner]
-  let allowed := toolchain ++ common ++ (if reference then [] else [`Fast])
+  let core : List Name := [`Scheme.Core, `HashSigTools.Reference]
+  let common := core ++ [`Runner.Protocol, `HashSigTools.Runner.Protocol, runner]
+  let allowed := toolchain ++ common ++ (if reference then [] else [`Fast, `HashSigTools.Fast])
   for h : i in [:env.header.moduleNames.size] do
     let name := env.header.moduleNames[i]
-    unless name == `Runner.ImportPolicy || allowed.any (·.isPrefixOf name) do
+    unless name == checker || allowed.any (·.isPrefixOf name) do
       throwError "{runner} imports {name}"
     let data := env.header.moduleData[i]!
-    unless name == `Runner.ImportPolicy do
+    unless name == checker do
       for dependency in data.imports do
-        if dependency.module == `Runner.ImportPolicy then
+        if dependency.module == checker then
           throwError "runtime module {name} imports the runner import checker"
-        if (`Scheme.Core).isPrefixOf name && ![`Init, `Scheme.Core].any (·.isPrefixOf dependency.module) then
+        if core.any (·.isPrefixOf name) && !(`Init :: core).any (·.isPrefixOf dependency.module) then
           throwError "reference core module {name} imports {dependency.module}"
     unless toolchain.any (·.isPrefixOf name) do
       for decl in data.constNames do
@@ -68,4 +71,4 @@ def check (runner : Name) (reference : Bool) : Elab.Command.CommandElabM Unit :=
         if reference && Compiler.hasCSimpAttribute env decl then
           throwError "{runner} imports compiler substitution {decl} from {name}"
 
-end leanXMSS.Runner.ImportPolicy
+end HashSigTools.Runner.ImportPolicy

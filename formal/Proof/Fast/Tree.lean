@@ -25,7 +25,7 @@ private theorem treePrefix_words (P value : Bytes) (z i : Nat) :
       P ++ adrs TREE 0 z i ++ value := by
   simp [treePrefix, adrs, List.append_assoc]
 
-private theorem withHeight_eq (head : Bytes) (height : Nat) (hh : head.length = 32) :
+theorem withHeight_eq (head : Bytes) (height : Nat) (hh : head.length = 32) :
     withHeight (singleInit head.toArray) height = singleInit (head ++ be 4 height).toArray := by
   have hout (i : Nat) (hi : 32 ≤ i) : head[i]? = none :=
     List.getElem?_eq_none (by simpa only [hh] using hi)
@@ -128,7 +128,7 @@ theorem merkleNodes_eq (node : Nat → Nat → Node → Node → Node)
 
 theorem treeNode_eq (P : Bytes) (height index : Nat) (children : Bytes) :
     treeNode P height index children = Gen.treeNode (M := Id) keccak P height index children := by
-  unfold treeNode
+  unfold treeNode treeNodeWith
   split
   · rename_i h
     have hl : (children.take N).length = N := by simp [h.2, N]

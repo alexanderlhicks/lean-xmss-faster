@@ -1,5 +1,6 @@
 module
 
+public import Fast.Search
 public import Fast.Tree
 public import Fast.Wots
 
@@ -13,13 +14,15 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   Id.run (Gen.digits (M := Id) keccak P root e m R)
 
 def endpoints (P : Bytes) (e : Nat) (values : Bytes) (ds : List Nat) : List Bytes :=
-  (chunks values N).zipIdx.map fun (value, i) ↦ chain P e i value (ds.getD i 0) (W - 1)
+  let header := chainHeader P e
+  (chunks values N).zipIdx.map fun (value, i) ↦ chainWith header P e i value (ds.getD i 0) (W - 1)
 
 def leaf (P : Bytes) (e : Nat) (ends : List Bytes) : Bytes :=
   writeNode (hashNode (P ++ adrs WOTS_PK e ++ ends.flatten))
 
 def climb (P value : Bytes) (e : Nat) (path : List Bytes) : Bytes :=
-  Id.run (Gen.climb (M := Id) (treeNode P) value e path)
+  let header := FastKeccak.singleInit (treePrefix P).toArray
+  Id.run (Gen.climb (M := Id) (treeNodeWith header P) value e path)
 
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
   if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then
@@ -65,27 +68,15 @@ abbrev path := pathWith CACHED H
 def signatureBytes (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (ds : List Nat) :
     Bytes :=
   let starts := Id.run (Gen.wotsSecrets (M := Id) shakeRead sk.P sk.S e)
-  let values := starts.zipIdx.map fun (x, i) ↦ chain sk.P e i x 0 (ds.getD i 0)
+  let header := chainHeader sk.P e
+  let values := starts.zipIdx.map fun (x, i) ↦ chainWith header sk.P e i x 0 (ds.getD i 0)
   R ++ values.flatten ++ (pathWith cached height sk e).flatten
 
 def sign (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes := do
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then none else do
     let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
-    let (R, ds) ← Id.run (Gen.randomizer (M := Id) keccak sk.P sk.root e m base ATTEMPTS 0)
+    let (R, ds) ← (randomizerTries sk.P sk.root e m base ATTEMPTS 0).1
     some (signatureBytes CACHED H sk e R ds)
-
-/-- Count attempts as the loop runs so a large budget needs constant search stack space. -/
-def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
-    Option (Bytes × List Nat) × Nat :=
-  loop limit start 0
-where
-  loop : (remaining counter tried : Nat) → Option (Bytes × List Nat) × Nat
-  | 0, _, tried => (none, tried)
-  | remaining + 1, counter, tried =>
-    let R := be N ((base + counter) % 2 ^ (8 * N))
-    let ds := digits P root e m R
-    if ds.sum = T then (some (R, ds), tried + 1)
-    else loop remaining (counter + 1) (tried + 1)
 
 def signTriesWith (limit cached height bound : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) :
     Option Bytes × Nat :=

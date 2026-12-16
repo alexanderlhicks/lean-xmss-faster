@@ -1,4 +1,4 @@
 import Runner.Fast
-import Runner.ImportPolicy
+import HashSigTools.Runner.ImportPolicy
 
-run_cmd leanXMSS.Runner.ImportPolicy.check `Runner.Fast false
+run_cmd HashSigTools.Runner.ImportPolicy.check `Runner.Fast false

@@ -1,20 +1,4 @@
 module
 
-public import Fast.Keccak
-
-@[expose] public section
-
-open leanXMSS
-namespace FastKeccak
-
-set_option maxHeartbeats 4000000
-set_option maxRecDepth 8192
-
-theorem unpack_pack (a : KeccakState) : unpack (pack a) = a := by
-  apply Vector.ext
-  intro i hi
-  have hc : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 := by omega
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-
-
-end FastKeccak
+public import HashSigTools.Proof.Pack
+public import Scheme.Core.Keccak

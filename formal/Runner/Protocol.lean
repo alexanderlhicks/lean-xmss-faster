@@ -1,10 +1,11 @@
-import Lean.Data.Json.Parser
-import Lean.Data.Json.FromToJson.Basic
+import HashSigTools.Runner.Protocol
 import Scheme.Core.Concrete
 
 namespace leanXMSS.Runner
 
-open Lean Spec
+open Lean Spec HashSigTools.Runner.Protocol
+
+export HashSigTools.Runner.Protocol (fromHex toHex)
 
 structure Operations where
   keccak : Bytes → Bytes
@@ -16,30 +17,6 @@ structure Operations where
   sign : SecretKey → Nat → Bytes → Option Bytes
   signBounded : Nat → SecretKey → Nat → Bytes → Option Bytes × Nat
   randomizerTries : Bytes → Bytes → Nat → Bytes → Nat → Nat → Nat → Option (Bytes × List Nat) × Nat
-
-private def hexDigit (c : Char) : Except String Nat :=
-  if '0' ≤ c && c ≤ '9' then pure (c.toNat - '0'.toNat)
-  else if 'a' ≤ c && c ≤ 'f' then pure (c.toNat - 'a'.toNat + 10)
-  else if 'A' ≤ c && c ≤ 'F' then pure (c.toNat - 'A'.toNat + 10)
-  else throw s!"invalid hexadecimal character {c}"
-
-def fromHex (input : String) : Except String Bytes :=
-  go input.toList []
-where
-  go : List Char → Bytes → Except String Bytes
-  | [], bytes => pure bytes.reverse
-  | high :: low :: rest, bytes => do
-    let high ← hexDigit high
-    let low ← hexDigit low
-    go rest ((16 * high + low).toUInt8 :: bytes)
-  | _, _ => throw "odd hexadecimal string length"
-
-def toHex (bytes : Bytes) : String :=
-  let digit := fun n : Nat ↦ Char.ofNat (if n < 10 then 48 + n else 87 + n)
-  String.ofList (bytes.flatMap fun x ↦ [digit (x.toNat / 16), digit (x.toNat % 16)])
-
-private def bytes (request : Json) (name : String) : Except String Bytes := do
-  fromHex (← request.getObjValAs? String name)
 
 def verificationInput (request : Json) : Except String (Bytes × Nat × Bytes × Bytes) := do
   let pk ← bytes request "pk"
@@ -112,17 +89,7 @@ def reply (ops : Operations) (line : String) : Except String Json := do
     pure (Json.mkObj [("found", toJson encoded), ("tries", toJson tries)])
   | _ => throw "unknown operation"
 
-/-- Read one request per line and flush one response per request. -/
-def run (ops : Operations) : IO Unit := do
-  let input ← IO.getStdin
-  let output ← IO.getStdout
-  repeat
-    let line ← input.getLine
-    if line.isEmpty then break
-    let response := match reply ops line with
-      | .ok result => Json.mkObj [("ok", result)]
-      | .error msg => Json.mkObj [("error", toJson msg)]
-    output.putStrLn response.compress
-    output.flush
+def run (ops : Operations) : IO Unit :=
+  HashSigTools.Runner.Protocol.run (fun () line ↦ (·, ()) <$> reply ops line) ()
 
 end leanXMSS.Runner

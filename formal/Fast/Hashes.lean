@@ -1,6 +1,7 @@
 module
 
 public import Fast.SingleBlock
+public import HashSigTools.Fast.Shake
 public import Scheme.Core.Concrete
 
 @[expose] public section
@@ -17,7 +18,7 @@ def keccak (data : Spec.Bytes) : Spec.Bytes :=
   digestBytes (FastKeccak.keccak256Short data)
 
 def shake (data : Spec.Bytes) (length : Nat) : Spec.Bytes :=
-  Spec.Ref.shake FastKeccak.keccakF1600 data length
+  (FastKeccak.shake256 data length).toList
 
 def shakeRead (data : Spec.Bytes) (read : HashSig.XofRead) : Spec.Bytes :=
   shake data read.bytes
