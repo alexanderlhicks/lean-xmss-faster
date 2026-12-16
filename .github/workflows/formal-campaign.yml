@@ -64,6 +64,12 @@ jobs:
           python3 scripts/fuzz_sign.py --seed "$SEED" $SIZE --workers 2 --leanvm .lake/libleanvm.so \
             --emit-valid .lake/campaign/fresh-valid.jsonl --report .lake/campaign/signing.md \
             --mismatches .lake/campaign/sign-mismatches.jsonl
+      - name: Key generation and signing with the CPU-specific build
+        run: |
+          PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native
+          python3 scripts/fuzz_sign.py --seed "$SEED" $SIZE --workers 2 --leanvm .lake/libleanvm.so \
+            --fast-runner fast-native --report .lake/campaign/signing-native.md \
+            --mismatches .lake/campaign/sign-native-mismatches.jsonl
       - name: Verification mutations, including the fresh signatures
         run: |
           python3 scripts/fuzz_verify.py --seed "$SEED" $VERIFY --workers 2 \
