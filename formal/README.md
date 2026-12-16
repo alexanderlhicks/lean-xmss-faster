@@ -279,18 +279,26 @@ the lane boundaries, absorption and final padding. The [scheme proof](Proof/Fast
 relates the result to the addressed hash. Both verification and key generation
 avoid building an intermediate 1,296-byte list.
 
-[Leaf generation](Fast/LeafBatch.lean) batches four independent leaves when
-generating keys or rebuilding a signing block. Each leaf has its own address
-and SHAKE256 state. The first ten permutations per leaf produce the chain
-inputs. Within each leaf the AVX-512 build runs nine batches of eight
-chains. Other builds run 18 batches of four. Each group of four endpoints
-goes directly into nine compression lanes, avoiding a list of 72 endpoints.
-The final ten permutations again run across leaves.
+[Leaf generation](Fast/LeafBatch.lean) processes eight independent leaves
+when generating keys or rebuilding a signing block. Each leaf has its own
+address and SHAKE256 state. Both portable and native builds run the ten
+SHAKE permutations and ten compression permutations across eight leaves.
+Within a leaf the AVX-512 build runs nine batches of eight WOTS chains.
+Other builds run 18 batches of four.
 
-The [batch proof](Proof/Fast/LeafBatch.lean) shows that the ordered output
-equals a call to `wotsPkNode` at each index, for arbitrary starting indices,
-counts and seeds. The final one to three leaves use the single-leaf function.
-SHAKE inputs of 136 bytes or more use independent sponge calls. The
+The type `Blocks 9` holds the first block and nine more. The 72 chain
+starts occupy 162 of the 170 rate lanes in ten SHAKE states. Group
+`i` of eight starts reads 18 lanes beginning at lane `i` of state `i`,
+crossing into the next state. The endpoints go straight into the ten
+compression blocks, including the header and padding. This avoids
+constructing lists of individual 64-bit words at both boundaries.
+
+The [batch proof](Proof/Fast/LeafBatch.lean) checks the lane selections,
+chain addresses and padding against the list implementation. It shows
+that the result equals `wotsPkNode` at each index in order for arbitrary
+starting indices, counts and seeds. A tail uses a four-leaf batch when
+possible and individual leaves for the last one to three. SHAKE inputs
+of 136 bytes or more use the general sponge. The
 [driver proof](Proof/Fast/Driver.lean) applies this equality to tree construction.
 
 [Merkle construction](Fast/Tree.lean) hashes four pairs of children at a time.
@@ -319,6 +327,12 @@ one to seven trials with scalar code. The sum of the 72 base-four digits fits in
 a `UInt16` because its maximum is 216. The [proof](Proof/Fast/Search.lean) preserves
 the first successful randomizer, digits and logical attempt count, including wraparound.
 
+When the search changed from four to eight trials per batch, a separate
+native test of 100,000 unsuccessful candidates fell from 22.1 ms to
+11.8 ms on CPU 15. These are medians of 12 requests per runner, alternating
+order after one warm-up. The public parameter, root, starting randomizer
+and index were zero. The message contained the 36 bytes 0 through 35.
+
 `lake build fast` builds the portable executable. To let LLVM use the local CPU's
 vector instructions, run the following from `formal/` with the pinned Lean toolchain.
 
@@ -341,21 +355,25 @@ ternary logic. Rebuild on each target machine and after source changes.
 
 ```sh
 PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
-taskset -c 4 .lake/build/bin/benchVerify --leaves
-taskset -c 4 .lake/build/bin/benchVerify-native --leaves
+taskset -c 24 .lake/build/bin/benchVerify --leaves
+taskset -c 24 .lake/build/bin/benchVerify-native --leaves
 ```
 
-The [benchmark](Runner/Bench.lean) alternates which implementation runs
-first and compares every leaf outside the timers. The individual path uses
-four chains per batch. The batched path can use eight chains and also
-batches SHAKE and compression across leaves. Extra cases check counts 0–7 at the
-end of the index range and SHAKE inputs of 135, 136 and 137 bytes. Times
+The [benchmark](Runner/Bench.lean) times individual leaves, the previous
+four-leaf path and the current eight-leaf path. It alternates the order
+of the two batched paths and compares every leaf outside the timers.
+Extra checks cover counts 0–16 at the end of the index range, SHAKE
+inputs of 135, 136 and 137 bytes and a 17-byte public parameter. Times
 are median microseconds for 32 leaves over 100 rounds after one warm-up.
 
-| Build | CPU 4 individual | CPU 4 batched | CPU 20 individual | CPU 20 batched |
+| Build | CPU | Individual | Four leaves at a time | Eight leaves at a time |
 | --- | ---: | ---: | ---: | ---: |
-| Native | 2,249 | 1,743 | 2,269 | 1,763 |
-| Portable | 5,099 | 5,110 | 5,204 | 5,092 |
+| Portable | 23 | 4,908 | 4,910 | 4,633 |
+| Native | 23 | 2,291 | 1,741 | 1,381 |
+| Portable | 24 | 5,066 | 5,085 | 4,849 |
+| Native | 24 | 2,339 | 1,794 | 1,446 |
+| Portable | 29 | 5,557 | 5,586 | 5,337 |
+| Native | 29 | 2,516 | 1,923 | 1,543 |
 
 ### Merkle parent benchmark
 
@@ -393,43 +411,35 @@ PYTHONPATH=vendor/hashsig-tools/python taskset -c 25 python3 -m hashsig_tools.be
 
 Add `--cache-block` to report the first signature and subsequent signatures separately.
 
-We alternated the previous four-way runner and the current runner on CPUs
-15, 20 and 24 of a shared AVX-512 host. Both already batched SHAKE and
-compression across leaves. The current native build runs eight WOTS chains
-at once. Both current builds test eight randomizers at a time and accumulate
-digit weights in a `UInt16`. After a warm-up, each runner generated 24
-reduced keys and signed at indices 0–23 on each CPU. The keys, signatures
-and attempt counts matched. Times are pooled wall-clock medians in
-milliseconds across the 72 samples per build.
+We alternated the previous four-leaf runner and the current eight-leaf
+runner on CPUs 23, 24 and 29 of a shared AVX-512 host. Both versions use
+the same WOTS chain widths and eight-way randomizer search. After a warm-up,
+each runner generated 24 reduced keys and signed at indices 0–23 on each
+CPU. The keys, signatures and attempt counts matched. Times are pooled
+wall-clock medians in milliseconds across the 72 samples per build.
 
 | Operation | Previous native | Current native | Previous portable | Current portable |
 | --- | ---: | ---: | ---: | ---: |
-| Height-10 key generation | 62.8 | 58.8 | 165.7 | 171.9 |
-| Stateless signing | 88.8 | 76.4 | 245.8 | 243.5 |
-
-A separate native search for 100,000 unsuccessful candidates took 22.1 ms
-before and 11.8 ms after on CPU 15. These are medians of 12 requests per
-runner, alternating order after one warm-up. The public parameter, root,
-starting randomizer and index were zero. The message was the same as above.
+| Height-10 key generation | 57.9 | 49.4 | 166.9 | 160.4 |
+| Stateless signing | 72.3 | 65.0 | 236.5 | 218.2 |
 
 In separate comparisons with leanVM 0.23.0, both Lean signing modes matched
 the pruned fixture public key and all 12 signatures after accounting for
 leanVM's four-byte index prefix. Times are medians in milliseconds for
-three key generations on CPU 14, nine on CPU 25 and 12 stateless signatures
-per CPU. Signing times depend on the index and shared machine load.
+nine key generations and 12 stateless signatures per CPU. Signing times depend on the index and shared machine load.
 
 | Operation | Lean native CPU 14 | leanVM CPU 14 | Lean native CPU 25 | leanVM CPU 25 |
 | --- | ---: | ---: | ---: | ---: |
-| Key generation, 1,024 leaves | 60.0 | 34.4 | 57.1 | 30.1 |
-| Stateless signing | 72.4 | 44.2 | 72.0 | 40.5 |
+| Key generation, 1,024 leaves | 49.0 | 31.8 | 50.2 | 31.6 |
+| Stateless signing | 69.1 | 44.4 | 74.9 | 46.0 |
 
 Lean generates a height-10 tree. The leanVM pruned generator binds a range
 and fills the remaining levels of a height-32 tree with surrogates. Signing
 uses the Python pruned fixture for Lean and the corresponding leanVM key.
 
-With `--cache-block`, Lean took 114.4 ms on CPU 14 and 175.6 ms on CPU 25
+With `--cache-block`, Lean took 174.3 ms on CPU 14 and 114.4 ms on CPU 25
 for index 0, which required 478,512 attempts. Subsequent signatures at
-indices 1–11 reused the block and took medians of 11.9 and 21.1 ms,
+indices 1–11 reused the block and took medians of 18.5 and 13.9 ms,
 respectively. The stateless comparison above includes the block rebuild.
 
 Omit `--runner` to measure the portable build.
