@@ -10,29 +10,31 @@ namespace leanXMSS.Fast
 
 open Spec
 
+/-- Unpack one digest byte in the most-significant-digit-first order of WOTS+C. -/
+@[inline] def prependDigits (b : UInt8) (tail : List Nat) : List Nat :=
+  b.toNat / 64 % 4 :: b.toNat / 16 % 4 :: b.toNat / 4 % 4 :: b.toNat % 4 :: tail
+
+def wordDigits (w : UInt64) (tail : List Nat) : List Nat :=
+  prependDigits w.toUInt8 <| prependDigits (w >>> 8).toUInt8 <|
+  prependDigits (w >>> 16).toUInt8 <| prependDigits (w >>> 24).toUInt8 <|
+  prependDigits (w >>> 32).toUInt8 <| prependDigits (w >>> 40).toUInt8 <|
+  prependDigits (w >>> 48).toUInt8 <| prependDigits (w >>> 56).toUInt8 tail
+
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
-  Id.run (Gen.digits (M := Id) keccak P root e m R)
+  let d := FastKeccak.keccak256Short (Gen.digestInput P root e m R)
+  wordDigits d[0] <| wordDigits d[1] <|
+    prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 
-def leafFromBytes (P : Bytes) (e : Nat) (ends : Bytes) : Bytes :=
-  writeNode (hashNode (P ++ adrs WOTS_PK e ++ ends))
-
-def climbStep (header : FastKeccak.Packed) (e : Nat) (node : Node) (entry : Bytes × Nat) : Node :=
-  let (sibling, z) := entry
-  let other := readChainValue sibling
+def climbStep (header : FastKeccak.Packed) (e : Nat) (node : Node) (entry : Node × Nat) : Node :=
+  let (other, z) := entry
   let index := e / 2 ^ (z + 1)
   if e / 2 ^ z % 2 = 0 then parentHash header (z + 1) index node other
   else parentHash header (z + 1) index other node
 
-/-- Carry the recovered node through the entire path in three lanes. -/
-def climb (P value : Bytes) (e : Nat) (path : List Bytes) : Bytes :=
-  if P.length = N ∧ value.length = N ∧ path.all (fun sibling ↦ sibling.length == N) then
-    match path.zipIdx with
-    | [] => value
-    | first :: rest =>
-      let header := FastKeccak.singleInit (treePrefix P).toArray
-      writeNode ((first :: rest).foldl (climbStep header e) (readChainValue value))
-  else
-    Id.run (Gen.climb (M := Id) (treeNode P) value e path)
+/-- After the signature length check, read all H siblings directly from the path suffix. -/
+def climb (P : Bytes) (value : Node) (e : Nat) (path : Bytes) : Bytes :=
+  let header := FastKeccak.singleInit (treePrefix P).toArray
+  writeNode ((readNodes H path).zipIdx.foldl (climbStep header e) value)
 
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
   if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then
@@ -42,9 +44,9 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
     let P := pk.drop N
     let ds := digits P root e m (sig.take N)
     if ds.sum ≠ T then pure false else do
-      let ends := endpointBytes P e ((sig.drop N).take (V * N)) ds
-      let siblings := chunks (sig.drop (N + V * N)) N
-      pure (climb P (leafFromBytes P e ends) e siblings == root)
+      let ends := endpoints P e (sig.drop N) ds
+      let siblings := sig.drop (N + V * N)
+      pure (climb P (compress P e ends) e siblings == root)
 
 /-- Tree levels, with the index of the first leaf carried through to the parent addresses. -/
 def levels (P S : Bytes) (first count height : Nat) : List (List Bytes) :=

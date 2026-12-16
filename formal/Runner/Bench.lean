@@ -45,10 +45,10 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     let root := pk.take N
     let P := pk.drop N
     let (ds, d) ← time fun _ ↦ Fast.digits P root e m (sig.take N)
-    let (ends, c) ← time fun _ ↦ Fast.endpointBytes P e ((sig.drop N).take (V * N)) ds
-    let (leaf, w) ← time fun _ ↦ Fast.leafFromBytes P e ends
+    let (ends, c) ← time fun _ ↦ Fast.endpoints P e (sig.drop N) ds
+    let (leaf, w) ← time fun _ ↦ Fast.compress P e ends
     let (top, a) ← time fun _ ↦
-      Fast.climb P leaf e (chunks (sig.drop (N + V * N)) N)
+      Fast.climb P leaf e (sig.drop (N + V * N))
     unless top == root && ds.sum == T do throw (IO.userError "phase result disagreed")
     if i > 0 then
       total := total.push wall

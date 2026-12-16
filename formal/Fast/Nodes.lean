@@ -1,6 +1,7 @@
 module
 
 public import Fast.Hashes
+public import HashSigTools.Fast.Compression
 
 @[expose] public section
 
@@ -15,10 +16,7 @@ def counterLane (step : Nat) : UInt64 :=
   (step.toUInt8.toUInt64 <<< 56)
 
 /-- An 18-byte node in little-endian lanes. -/
-structure Node where
-  lo : UInt64
-  mid : UInt64
-  hi : UInt16
+abbrev Node := Node18
 
 def readNode (value : Bytes) : Node :=
   let bytes := value.toArray

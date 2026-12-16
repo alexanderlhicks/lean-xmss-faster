@@ -65,7 +65,7 @@ from a definition.
 - [Tests/ReferenceRunnerCalls.lean](../Tests/ReferenceRunnerCalls.lean): the `ref` runner's
   `main` reaches `Keccak.round`. Its import graph contains no packed permutation.
 - [Tests/FastRunnerCalls.lean](../Tests/FastRunnerCalls.lean): the `fast` runner's `main`
-  reaches `FastKeccak.permute` and the four-way `round4`, and never `Keccak.round`.
+  reaches `FastKeccak.permute` and the four-way `wideRounds`, and never `Keccak.round`.
 
 The differential campaigns therefore compare two separately compiled programs.
 

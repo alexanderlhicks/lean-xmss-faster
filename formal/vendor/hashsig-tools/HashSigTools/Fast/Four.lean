@@ -179,13 +179,27 @@ structure Wide where
     w.a15_3, w.a16_3, w.a17_3, w.a18_3, w.a19_3,
     w.a20_3, w.a21_3, w.a22_3, w.a23_3, w.a24_3⟩
 
-@[noinline] def round4 (a : Wide) (rc : UInt64) : Wide :=
+@[inline] def round4 (a : Wide) (rc : UInt64) : Wide :=
   interleave (round (get0 a) rc) (round (get1 a) rc) (round (get2 a) rc) (round (get3 a) rc)
 
+@[noinline] def pairRounds (a : Wide) (r0 r1 : UInt64) : Wide :=
+  round4 (round4 a r0) r1
+
+/-- Group two pairs of rounds. Keeping each inlined body to two rounds
+reduces spills on targets with fewer vector registers.
+The fixed schedule avoids walking the boxed round constants at runtime. -/
+@[noinline] def wideRounds (a : Wide) (r0 r1 r2 r3 : UInt64) : Wide :=
+  pairRounds (pairRounds a r0 r1) r2 r3
 
 /-- Transpose only on entry and exit. All 24 rounds keep the same layout. -/
-def permute4 (x : Four Packed) : Four Packed :=
-  let w := HashSigTools.Keccak.keccakRC.foldl round4 (interleave x.a x.b x.c x.d)
+@[inline] def permute4 (x : Four Packed) : Four Packed :=
+  let w := interleave x.a x.b x.c x.d
+  let w := wideRounds w 0x0000000000000001 0x0000000000008082 0x800000000000808A 0x8000000080008000
+  let w := wideRounds w 0x000000000000808B 0x0000000080000001 0x8000000080008081 0x8000000000008009
+  let w := wideRounds w 0x000000000000008A 0x0000000000000088 0x0000000080008009 0x000000008000000A
+  let w := wideRounds w 0x000000008000808B 0x800000000000008B 0x8000000000008089 0x8000000000008003
+  let w := wideRounds w 0x8000000000008002 0x8000000000000080 0x000000000000800A 0x800000008000000A
+  let w := wideRounds w 0x8000000080008081 0x8000000000008080 0x0000000080000001 0x8000000080008008
   ⟨get0 w, get1 w, get2 w, get3 w⟩
 
 /-- Process full batches in order. Never invent inputs to fill the final batch. -/

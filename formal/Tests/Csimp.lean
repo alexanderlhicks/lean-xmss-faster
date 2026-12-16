@@ -22,7 +22,7 @@ def probeRandomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit star
 def probeVerify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Ref.F1600.verify pk e m sig
 
 run_cmd CompiledCalls.check ``probeRefVerify [``FastKeccak.permute] [``Keccak.round]
-run_cmd CompiledCalls.check ``probeKeygenWith [``Fast.keygenWith, ``FastKeccak.round4] [``Keccak.round]
+run_cmd CompiledCalls.check ``probeKeygenWith [``Fast.keygenWith, ``FastKeccak.wideRounds] [``Keccak.round]
 run_cmd CompiledCalls.check ``probeSign [``Fast.sign, ``FastKeccak.permute] [``Keccak.round]
 run_cmd CompiledCalls.check ``probeSignTries [``Fast.signTriesWith, ``FastKeccak.permute] [``Keccak.round]
 run_cmd CompiledCalls.check ``probeRandomizerTries [``Fast.randomizerTries] [``Keccak.round]
