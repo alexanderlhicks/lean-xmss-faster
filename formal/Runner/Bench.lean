@@ -61,11 +61,52 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
   return some (fast ≤ regressionMultiplier * baseline)
 
+/-- Scalar control for a single signing block. Use the same packed inputs as
+the fast builder and recompute the global parent addresses independently. -/
+private def scalarTree (header : FastKeccak.Packed) (first : Nat) (leaves : Array Fast.Node) :
+    List (Array Fast.Node) := Id.run do
+  let mut levels := [leaves]
+  for z in [1:CACHED + 1] do
+    let low := levels.getLastD #[]
+    let high := (List.range (low.size / 2)).map fun i ↦
+      Fast.parentHash header z (first / 2 ^ z + i)
+        (low.getD (2 * i) ⟨0, 0, 0⟩) (low.getD (2 * i + 1) ⟨0, 0, 0⟩)
+    levels := levels ++ [high.toArray]
+  return levels
+
+/-- Isolate the 1,023 parent hashes from WOTS generation and randomizer search. -/
+private def benchParents : IO Unit := do
+  let header := FastKeccak.singleInit (Fast.treePrefix (List.replicate N 0)).toArray
+  let count := 2 ^ CACHED
+  let leaves : Array Fast.Node := ((List.range count).map fun i ↦
+    ⟨i.toUInt64, (3 * i).toUInt64, (7 * i).toUInt16⟩).toArray
+  let mut scalar := #[]
+  let mut batched := #[]
+  for i in [:101] do
+    let first := (if i == 100 then 2 ^ H - count else i * count)
+    let one := fun _ : Unit ↦ scalarTree header first leaves
+    let four := fun _ : Unit ↦ Fast.merkleNodes header first CACHED leaves
+    let ((a, t), (b, u)) ← if i % 2 == 0 then do
+      let x ← time one
+      let y ← time four
+      pure (x, y)
+    else do
+      let y ← time four
+      let x ← time one
+      pure (x, y)
+    let encode := fun (xs : List (Array Fast.Node)) ↦ xs.map fun level ↦ level.map Fast.writeNode
+    unless encode a == encode b do throw (IO.userError s!"parent mismatch in block starting at {first}")
+    if i > 0 then
+      scalar := scalar.push t
+      batched := batched.push u
+  IO.println s!"{count - 1} parents: scalar {median scalar} µs, batched {median batched} µs"
+
 def main (args : List String) : IO Unit := do
+  if args == ["--parents"] then return ← benchParents
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --parents or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

@@ -13,7 +13,7 @@ structure SigningBlock where
   P : Bytes
   S : Bytes
   first : Nat
-  lower : List (List Bytes)
+  lower : TreeLevels
   valid : lower = levels P S first (2 ^ CACHED) CACHED
 
 def SigningBlock.build (sk : SecretKey) (first : Nat) : SigningBlock :=

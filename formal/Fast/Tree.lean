@@ -36,22 +36,25 @@ def parentBlock (template : Packed) (index : Nat) (left right : Node) : Packed :
 def parentHash (header : Packed) (height index : Nat) (left right : Node) : Node :=
   digestNode (permute (parentBlock (withHeight header height) index left right))
 
+/-- The child positions are local to the array. Each parent address includes
+the block's offset at this height. Incomplete batches use scalar Keccak. -/
+def parentLevel (template : Packed) (base : Nat) (low : Array Node) : List Node :=
+  let input := fun i ↦ parentBlock template (base + i)
+    (low.getD (2 * i) ⟨0, 0, 0⟩) (low.getD (2 * i + 1) ⟨0, 0, 0⟩)
+  mapInFours (fun i ↦ digestNode (permute (input i)))
+    (fun is ↦ (permute4 (is.map input)).map digestNode) (List.range (low.size / 2))
+
 /-- The levels from leaves to root. Each level gives constant-time access to its packed nodes. -/
-def merkleNodes (node : Nat → Nat → Node → Node → Node) (first : Nat) :
-    Nat → Array Node → List (Array Node)
+def merkleNodes (header : Packed) (first : Nat) : Nat → Array Node → List (Array Node)
   | 0, leaves => [leaves]
   | height + 1, leaves =>
-    let levels := merkleNodes node first height leaves
-    let low := levels.getLastD #[]
-    let high := (List.range (low.size / 2)).map fun i ↦
-      node (height + 1) (first / 2 ^ (height + 1) + i) (low.getD (2 * i) ⟨0, 0, 0⟩) (low.getD (2 * i + 1) ⟨0, 0, 0⟩)
+    let levels := merkleNodes header first height leaves
+    let high := parentLevel (withHeight header (height + 1)) (first / 2 ^ (height + 1))
+      (levels.getLastD #[])
     levels ++ [high.toArray]
 
 def nodeAt (levels : List (Array Node)) (z i : Nat) : Bytes :=
   (((levels.getD z #[])[i]?).map writeNode).getD []
-
-def treeParent (P : Bytes) : Nat → Nat → Node → Node → Node :=
-  parentHash (singleInit (treePrefix P).toArray)
 
 def treeNodeWith (header : Packed) (P : Bytes) (height index : Nat) (children : Bytes) : Bytes :=
   if P.length = N ∧ children.length = 2 * N then
