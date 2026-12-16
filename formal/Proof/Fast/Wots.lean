@@ -1,7 +1,7 @@
 module
 
 public import Fast.Wots
-public import Proof.Fast.Nodes
+public import Proof.Fast.Tree
 
 @[expose] public section
 
@@ -9,28 +9,20 @@ namespace leanXMSS.Fast
 
 open Spec FastKeccak
 
-theorem chainTemplate_eq (P : Bytes) (leaf chainIndex : Nat) :
-    chainTemplate P leaf chainIndex = singleInit (chainPrefix P leaf chainIndex).toArray := by
-  unfold chainTemplate singleInit
-  dsimp only
-  congr 1
-  funext offset
-  split
-  · rfl
-  · rename_i h
-    have hz (k : Nat) : byte (chainPrefix P leaf chainIndex).toArray (offset + k) = 0 :=
-      byte_outside _ _ (by rw [List.size_toArray] at h; omega)
-    simp [readWord, hz]
-    exact (hz 0).symm
+theorem chainTemplate_eq (P : Bytes) (leaf chainIndex : Nat) (hP : P.length = N) :
+    withHeight (chainHeader P leaf) chainIndex =
+      singleInit (chainPrefix P leaf chainIndex).toArray := by
+  apply withHeight_eq
+  simp [chainHead, hP, be_length, N]
 
 private theorem chainPrefix_length (P : Bytes) (leaf chainIndex : Nat) (h : P.length = N) :
     (chainPrefix P leaf chainIndex).length = 36 := by
-  simp [chainPrefix, h, be_length, N]
+  simp [chainPrefix, chainHead, h, be_length, N]
 
 private theorem chainPrefix_append (P value : Bytes) (leaf chainIndex step : Nat) :
     chainPrefix P leaf chainIndex ++ be 4 step ++ value =
       P ++ adrs CHAIN leaf chainIndex step ++ value := by
-  simp [chainPrefix, adrs, List.append_assoc]
+  simp [chainPrefix, chainHead, adrs, List.append_assoc]
 
 private theorem chainStep_eq (P value : Bytes) (leaf chainIndex step : Nat)
     (hP : P.length = N) (hv : value.length = N) :
@@ -63,14 +55,14 @@ theorem chainNodes_eq (P : Bytes) (leaf chainIndex : Nat) (node : Node)
     writeNode (chainNodes P leaf chainIndex node (List.range' start (stop - start))) =
       Gen.chain (M := Id) keccak P leaf chainIndex (writeNode node) start stop :=
   by
-    rw [chainNodes, chainTemplate_eq]
+    rw [chainNodes, chainNodesWith, chainTemplate_eq P leaf chainIndex hP]
     exact foldChain_eq P leaf chainIndex hP _ node
 
 /-- The fast chain implements the reference for arbitrary parameters and byte strings. -/
 theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
     chain P leaf chainIndex value start stop =
       Gen.chain (M := Id) keccak P leaf chainIndex value start stop := by
-  unfold chain
+  unfold chain chainWith
   split
   · rename_i h
     unfold Gen.chain
@@ -78,8 +70,8 @@ theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
     cases steps with
     | nil => rfl
     | cons step steps =>
-      dsimp only [chainNodes, List.foldl_cons]
-      rw [chainTemplate_eq]
+      dsimp only [chainNodesWith, List.foldl_cons]
+      rw [chainTemplate_eq P leaf chainIndex h.1]
       rw [List.foldlM_cons, foldChain_eq _ _ _ h.1,
         chainStep_eq _ _ _ _ _ h.1 h.2]
       rfl

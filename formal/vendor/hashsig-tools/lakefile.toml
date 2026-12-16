@@ -1,0 +1,8 @@
+name = "hashsigTools"
+version = "0.1.0"
+defaultTargets = ["HashSigTools"]
+
+[[lean_lib]]
+name = "HashSigTools"
+globs = ["HashSigTools.+"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }

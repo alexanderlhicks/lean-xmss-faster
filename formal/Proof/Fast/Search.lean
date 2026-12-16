@@ -1,0 +1,142 @@
+module
+
+public import Fast.Search
+public import Proof.Fast.Nodes
+
+@[expose] public section
+
+namespace leanXMSS.Fast
+
+open Spec FastKeccak
+
+private theorem byteWeight_eq (b : UInt8) :
+    byteWeight b = b.toNat / 64 % 4 + b.toNat / 16 % 4 + b.toNat / 4 % 4 + b.toNat / 1 % 4 := by
+  simp [byteWeight, weights]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+theorem digestWeight_eq (s : Packed) :
+    digestWeight s = (Gen.digitsOf (digestBytes (packedDigest s))).sum := by
+  simp only [digestWeight, wordWeight, byteWeight_eq, Nat.add_assoc]
+  rfl
+
+private theorem be_split (x : Nat) :
+    be N x = be 16 (x / 65536) ++ be 2 (x % 65536) := by
+  have hlo : be 2 (x % 65536) = be 2 x := by
+    change [(x % 65536 / 256).toUInt8, (x % 65536 / 1).toUInt8] =
+      [(x / 256).toUInt8, (x / 1).toUInt8]
+    simp only [Nat.div_one]
+    congr 1
+    · apply UInt8.toNat_inj.mp
+      change x % 65536 / 256 % 256 = x / 256 % 256
+      omega
+    · congr 1
+      apply UInt8.toNat_inj.mp
+      change x % 65536 % 256 = x % 256
+      omega
+  rw [hlo]
+  unfold be
+  rw [show N = 2 + 16 by rfl, List.range_add, List.reverse_append, List.map_append,
+    ← List.map_reverse, List.map_map]
+  simp only [Function.comp_def, Nat.pow_add, Nat.div_div_eq_div_mul, Nat.reducePow]
+
+private theorem setLow_eq (headBytes suffix : Bytes) (low : Nat)
+    (hh : headBytes.length = 16) (hs : 18 + suffix.length < 128) :
+    setLow (sparseInit (headBytes ++ [0, 0] ++ suffix)) low =
+      sparseInit (headBytes ++ be 2 low ++ suffix) := by
+  have hl : be 2 low = [(low / 256).toUInt8, low.toUInt8] := by
+    change [(low / 256).toUInt8, (low / 1).toUInt8] = _
+    rw [Nat.div_one]
+  rw [hl]
+  simp only [setLow, sparseInit, loadBlock, List.push_toArray, List.size_toArray,
+    List.length_append, List.length_cons, List.length_nil, hh, readWord, byte_list,
+    List.getElem?_append]
+  simp [hh, UInt64.or_assoc, show 16 < 18 + suffix.length + 1 by omega,
+    show 16 < 18 + suffix.length by omega, show 17 < 18 + suffix.length by omega]
+
+theorem weightTest_eq (suffix : Bytes) (high low : Nat) :
+    (weightTest suffix high).eval low =
+      (Gen.digitsOf (keccak (be 16 high ++ be 2 low ++ suffix))).sum := by
+  unfold weightTest
+  dsimp only
+  split
+  · rename_i h
+    simp only [WeightTest.eval]
+    rw [setLow_eq _ _ _ (be_length _ _) h, digestWeight_eq]
+    have hd : (be 16 high ++ be 2 low ++ suffix).length < 128 := by
+      simpa only [List.length_append, be_length] using h
+    simp only [keccak, keccak256Short, hd, ↓reduceIte]
+  · rfl
+
+attribute [local irreducible] keccak Gen.digitsOf
+
+private theorem searchLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat)
+    (limit start tried high low : Nat)
+    (hh : high = (base + start) % 2 ^ (8 * N) / 65536)
+    (hl : low = (base + start) % 2 ^ (8 * N) % 65536) :
+    let suffix := P ++ root ++ FRAME ++ m ++ be 4 e
+    searchLoop suffix limit high low (weightTest suffix high) tried =
+      let result := Gen.randomizerTries (M := Id) keccak P root e m base limit start
+      (result.1, tried + result.2) := by
+  induction limit generalizing start tried high low with
+  | zero => rfl
+  | succ limit ih =>
+    let suffix := P ++ root ++ FRAME ++ m ++ be 4 e
+    let x := (base + start) % 2 ^ (8 * N)
+    let R := be N x
+    let ds := Gen.digitsOf (keccak (R ++ suffix))
+    let rest := Gen.randomizerTries (M := Id) keccak P root e m base limit (start + 1)
+    have hR : be 16 high ++ be 2 low = R := by rw [hh, hl, ← be_split]
+    have hds : Gen.digits (M := Id) keccak P root e m R = ds := by
+      simp only [Gen.digits, Gen.digestInput, Bind.bind, Pure.pure, ds, suffix, List.append_assoc]
+    dsimp only
+    rw [searchLoop, weightTest_eq, hR, Gen.randomizerTries]
+    change (if ds.sum = T then (some (R, ds), tried + 1) else _) =
+      (let result := if (Gen.digits (M := Id) keccak P root e m R).sum = T then
+        (some (R, Gen.digits (M := Id) keccak P root e m R), 1) else (rest.1, rest.2 + 1)
+       (result.1, tried + result.2))
+    rw [hds]
+    by_cases h : ds.sum = T
+    · simp [h]
+    · have hnext : (base + (start + 1)) % 2 ^ (8 * N) = (x + 1) % 2 ^ (8 * N) := by
+        unfold x
+        rw [Nat.mod_add_mod, Nat.add_assoc]
+      have hx : x < 2 ^ (8 * N) := Nat.mod_lt _ (by decide)
+      change high = x / 65536 at hh
+      change low = x % 65536 at hl
+      have tail : (if low = 65535 then
+          searchLoop suffix limit ((high + 1) % 2 ^ 128) 0
+            (weightTest suffix ((high + 1) % 2 ^ 128)) (tried + 1)
+        else searchLoop suffix limit high (low + 1) (weightTest suffix high) (tried + 1)) =
+          (rest.1, tried + 1 + rest.2) := by
+        split
+        · apply ih (start + 1) (tried + 1)
+          all_goals rw [hnext]; simp only [N, Nat.reduceMul, Nat.reducePow] at hx ⊢; omega
+        · apply ih (start + 1) (tried + 1)
+          all_goals rw [hnext]; simp only [N, Nat.reduceMul, Nat.reducePow] at hx ⊢; omega
+      simp only [h, ↓reduceIte]
+      rw [tail]
+      exact congrArg (fun count ↦ (rest.1, count)) (Nat.add_right_comm tried 1 rest.2)
+
+theorem randomizerTries_gen (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    randomizerTries P root e m base limit start =
+      Gen.randomizerTries (M := Id) keccak P root e m base limit start := by
+  unfold randomizerTries
+  rw [searchLoop_eq _ _ _ _ base limit start 0 _ _ rfl rfl]
+  simp only [Nat.zero_add]
+  rfl
+
+theorem randomizerTries_fst (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    (randomizerTries P root e m base limit start).1 =
+      Gen.randomizer (M := Id) keccak P root e m base limit start := by
+  rw [randomizerTries_gen]
+  induction limit generalizing start with
+  | zero => rfl
+  | succ limit ih =>
+    rw [Gen.randomizerTries, Gen.randomizer]
+    dsimp only [Bind.bind, Pure.pure, Functor.map]
+    split
+    · rfl
+    · exact ih _
+
+end leanXMSS.Fast

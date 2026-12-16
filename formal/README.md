@@ -64,7 +64,7 @@ known answer that rebuilds 1,024 one-time keys runs in the native corpus replay.
 ## Native runners
 
 ```sh
-lake build ref fast Runner.ImportPolicy
+lake build ref fast HashSigTools.Runner.ImportPolicy
 lake env lean scripts/CheckReferenceImports.lean
 lake env lean scripts/CheckFastImports.lean
 python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
@@ -92,7 +92,13 @@ the audited low-index signature.
 
 The [reference text](Scheme/Core/Reference.lean) depends only on Init. The reference executable
 uses that text with readable Keccak-f. The fast executable uses a proved packed permutation,
-fixed-size chains and parent hashes, and array-backed Merkle levels. The import checks walk both
+fixed-size chains and parent hashes, and array-backed Merkle levels. The chains share the
+first four address lanes for a leaf, and the authentication path reuses its tree header.
+[Randomizer search](Fast/Search.lean) packs the 122-byte input once per run of low 16-bit
+counters. Each trial replaces two bytes in lane 2 and sums the weights of 18 digest bytes.
+Only a match needs the full digit list. The [proof](Proof/Fast/Search.lean) covers arbitrary
+starting counters, budgets, carries and wraparound modulo `2^144`, including the general
+sponge fallback for longer inputs. The import checks walk both
 transitive closures and reject project-level compiler overrides, with a narrow exception
 for Lean's generated constructor index in the reference core.
 
@@ -101,6 +107,18 @@ to the oracle spec specialized to Keccak-f. The forward handler returns an error
 coin query. The theorems show that the scheme operations always return the corresponding successful
 result, for arbitrary byte inputs and leaf indices. Three structural theorems classify all
 queries of keygen, sign, and verify as forward queries, for every possible oracle answer.
+
+### Shared tooling
+
+The shared [SHAKE256 implementation](vendor/hashsig-tools/HashSigTools/Fast/Shake.lean) reads
+bytes directly from lanes. Its [proof](vendor/hashsig-tools/HashSigTools/Proof/Shake.lean) covers
+all input and output lengths. The readable and packed Keccak code, refinement proofs, line protocol, import
+policy, and the Python campaign infrastructure live in
+[`lean-hashsig-tools`](https://github.com/alexanderlhicks/lean-hashsig-tools).
+[`UPSTREAM_REVISION`](vendor/hashsig-tools/UPSTREAM_REVISION) records the source commit for
+this checkout's Lake path dependency. Update both consumers from that repository. The
+vendored package lets CI build from its own checkout credentials. The import guard also
+checks the shared modules and keeps the packed modules out of the reference executable.
 
 ### Differential campaign
 
@@ -155,7 +173,7 @@ cc -shared -Wl,--whole-archive .lake/lean-pq-zig-0.23.0/native/x86_64-linux-gnu/
 python3 scripts/fuzz_sign.py --seed 20261215 --keys 8 --messages 6 --heights 0 3 7 10 \
   --reference-messages 1 --workers 4 --leanvm .lake/libleanvm.so \
   --emit-valid .lake/campaign/fresh-valid.jsonl --report Tests/SigningCampaign.md
-python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --regrinds 64 --workers 4 \
+python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --workers 4 \
   --extra-corpus .lake/campaign/fresh-valid.jsonl --leanvm .lake/libleanvm.so --solidity \
   --coverage-table Tests/VerificationCoverage.md
 ```
@@ -163,25 +181,39 @@ python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --regrinds 64 --work
 Each stage appends disagreements to a mismatch file under `.lake`. Pass `fuzz_verify.py --replay` with
 that file and a separate `--mismatches` output to reproduce them.
 
-Seed 20261215 of the signing stage found no disagreements:
-
-- eight pruned public keys from Python and leanVM;
-- four reduced-tree keys;
-- 53 signing requests, compared across 28 fast-Lean, 52 leanVM and 4 reference-runner outputs;
-- 48 fresh signatures, accepted by all four verifiers.
-
-See the [signing table](Tests/SigningCampaign.md). Seed 829 of the verification stage ran 16,384
-mutations, 128 regrinds and 50 valid controls, and found no disagreements:
-
-- 16,564 comparisons for fast Lean and for Python;
-- 15,197 for leanVM;
-- 12,465 through the Solidity ABI.
-
-Every regrind passed the digit check and was rejected at the root.
+RESULTS-PLACEHOLDER
 
 `.github/workflows/formal-campaign.yml` runs both stages every night, with the date as the seed and
-six keys, six messages per key, 8,192 mutations and 32 regrinds of each kind. It uploads the reports
+six keys, six messages per key and 8,192 mutations. It uploads the reports
 and any mismatches. A pull request that changes the campaign scripts runs a short version.
+
+### Key generation and signing benchmark
+
+The benchmark uses a zero seed and the 36 message bytes 0 through 35. It needs
+PyCryptodome to prepare the pruned signing key for leaves 0–1023 using `evm/xmss.py`.
+This setup runs outside the timers. Each sample signs at a fresh index, starting at zero.
+`signBounded` uses the full attempt budget and includes the 1,024-leaf block rebuild.
+
+```sh
+lake build fast
+PYTHONPATH=vendor/hashsig-tools/python taskset -c 3 python3 -m hashsig_tools.benchmark xmss \
+  --runs 5 --keygens 3 --leanvm .lake/libleanvm.so
+```
+
+On one pinned CPU the median search time for 30,000 misses fell from 682 ms to
+28.8 ms. The five signatures took 71,481–478,512 attempts. Median signing time fell
+from 3,462 ms to 654 ms, compared with 40.9 ms for leanVM. All five signatures
+matched byte for byte after accounting for leanVM's four-byte index prefix.
+
+Lean's height-10 reduced keygen took 527 ms, down from 940 ms. The leanVM
+pruned keygen took 34.9 ms. Both generate 1,024 leaves, but the latter binds a leaf
+range and fills the remaining levels of a height-32 tree with surrogates. The public key
+comparison uses the Python pruned fixture and leanVM.
+
+Use an available core and the leanVM 0.23.0 library built above. Omit `--leanvm` for Lean
+alone or pass `--runner PATH` to time an earlier binary. The Lean timings include a JSON
+round trip to a warmed process. The script calls leanVM through its C ABI. These small
+samples are indicative. The native verification benchmark below times Lean without JSON.
 
 ### Verification benchmark
 
@@ -200,12 +232,14 @@ gave the following ranges of medians.
 
 | Leaf index | Reference (ms) | Fast (µs) | Digest (µs) | WOTS chains (µs) | WOTS compression (µs) | Path (µs) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 7 | 16.41–17.15 | 495–533 | 18.1–18.9 | 227–256 | 92.9–102.0 | 127–140 |
-| 4,294,967,295 | 16.41–17.45 | 487–556 | 17.9–24.6 | 225–261 | 90.3–103.6 | 129–155 |
+| 7 | 16.11–17.00 | 364–373 | 17.7–18.7 | 144–150 | 89.8–91.1 | 95–98 |
+| 4,294,967,295 | 16.40–16.81 | 368–399 | 18.6–19.0 | 143–162 | 87.4–98.7 | 99–110 |
 
-The packed permutation took 0.84–0.95 µs. Full verification took 4.79–5.38× the
-112-permutation floor. The regression guard allows seven times the measured floor on an
-idle pinned core. Hosted CI runs the proofs, import guards, and corpus replays.
+The packed permutation took 0.85–0.92 µs. Full verification took 3.57–4.17× the
+112-permutation floor. The difference was about 0.26–0.30 ms, which the benchmark now
+reports per fixture. The regression guard allows seven times the measured floor on an
+idle pinned core. Hosted CI runs the proofs, import guards, corpus replays, and directed WOTS
+regressions.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

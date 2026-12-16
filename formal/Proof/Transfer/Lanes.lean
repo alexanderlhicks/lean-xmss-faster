@@ -796,12 +796,12 @@ theorem fwd_rel (x : Transfer.KState) :
   rw [StateT.run_map]
   exact h
 
-theorem toBytes_eq_toRpm (d : Digest256) : d.toBytes = Digest256.toRpm d := by
+theorem toBytes_eq_toRpm (d : Digest256) : Digest256.toBytes d = Digest256.toRpm d := by
   apply Vector.toList_inj.mp
   rw [toList_digestToRpm]
   simp [Digest256.toBytes, digestBytes, lanesBytes]
 
-theorem toBytes_ofRpm (d : Transfer.DigestBytes) : (Digest256.ofRpm d).toBytes = d := by
+theorem toBytes_ofRpm (d : Transfer.DigestBytes) : Digest256.toBytes (Digest256.ofRpm d) = d := by
   rw [toBytes_eq_toRpm, digestToRpm_ofRpm]
 
 end leanXMSS.Lanes

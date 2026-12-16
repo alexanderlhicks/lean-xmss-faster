@@ -57,7 +57,7 @@ private def bench (line : String) (floor : Float) : IO (Option Bool) := do
       compress := compress.push w
       climb := climb.push a
   let fast := median total
-  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / floor}× floor)"
+  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / floor}× floor, {(fast - floor) / 1000} ms above floor)"
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
   return some (fast ≤ regressionMultiplier * floor)
 
