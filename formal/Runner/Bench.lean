@@ -45,10 +45,9 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     let root := pk.take N
     let P := pk.drop N
     let (ds, d) ← time fun _ ↦ Fast.digits P root e m (sig.take N)
-    let (ends, c) ← time fun _ ↦ Fast.endpoints P e (sig.drop N) ds
+    let ((ends, path), c) ← time fun _ ↦ Fast.endpointsAndPath P e (sig.drop N) ds
     let (leaf, w) ← time fun _ ↦ Fast.compress P e ends
-    let (top, a) ← time fun _ ↦
-      Fast.climb P leaf e (sig.drop (N + V * N))
+    let (top, a) ← time fun _ ↦ Fast.climb P leaf e path
     unless top == root && ds.sum == T do throw (IO.userError "phase result disagreed")
     if i > 0 then
       total := total.push wall
@@ -239,7 +238,41 @@ private def benchBlock : IO Unit := do
       pathTimes := pathTimes.push v
   IO.println s!"WOTS block (µs): previous {median oldTimes}, retained {median fullTimes}, single {median pathTimes}"
 
+/-- Check each residue modulo eight for all three unfinished chain groups.
+Use a nonconstant signature so an ordering error changes the output. -/
+private def checkRecovery : IO Unit := do
+  let P := (List.range N).map Nat.toUInt8
+  let data := (List.range ((V + H) * N)).map fun i ↦ (i * 73 + i / N).toUInt8
+  let check := fun e ds ↦ do
+    let expected := Fast.endpoints P e data ds
+    let (ends, path) := Fast.endpointsAndPath P e data ds
+    unless ends.map Fast.writeNode == expected.map Fast.writeNode && path == data.drop (V * N) do
+      throw (IO.userError s!"WOTS recovery mismatch at {e}")
+  for digit in [:3] do
+    for count in [:17] do
+      let ds := (List.range V).map fun i ↦ if i % 4 == 1 && i / 4 < count then digit else 3
+      check (2 ^ H - 1) ds
+  for e in [0, 1, 255, 256, 65535, 65536, 2 ^ 31, 2 ^ H - 1] do
+    check e ((List.range V).map fun i ↦ (i + e) % 4)
+  check 0 []
+  check 0 [0, 1, 2, 3, 4]
+  for size in [:N + 1] do
+    let bytes := data.take size
+    let (node, tail) := Fast.popNode bytes
+    unless Fast.writeNode node == Fast.writeNode (Fast.readChainValue bytes) && tail == bytes.drop N do
+      throw (IO.userError s!"node reader mismatch at length {size}")
+  let path := data.drop (V * N)
+  let siblings := (Fast.readNodes H path).zipIdx
+  let header := FastKeccak.singleInit (Fast.treePrefix P).toArray
+  let leaf := Fast.readChainValue data
+  for e in [0, 0x55555555, 0xaaaaaaaa, 2 ^ H - 1] ++ (List.range H).map (2 ^ ·) do
+    let expected := siblings.foldl (Fast.climbStep header e) leaf
+    unless Fast.climb P leaf e path == Fast.writeNode expected do
+      throw (IO.userError s!"authentication path mismatch at {e}")
+  IO.println "WOTS recovery, signature reader and authentication path checks passed"
+
 def main (args : List String) : IO Unit := do
+  if args == ["--recovery"] then return ← checkRecovery
   if args == ["--chains"] then return ← benchChains
   if args == ["--leaves"] then return ← benchLeaves
   if args == ["--block"] then return ← benchBlock
@@ -247,7 +280,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

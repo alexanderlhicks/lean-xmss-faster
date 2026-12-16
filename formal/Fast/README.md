@@ -33,7 +33,7 @@ them. It also states what the compiled executable trusts beyond them.
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` at the scheme's cache depth, height and leaf bound | `Fast.signCached_eq` | `signCached_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the input packed once, a digit-weight table and eight candidates per `Eight.permute8` batch | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
-| `verify` | `Fast.verify`, with WOTS chains recovered by `FastKeccak.Chain.recover` and the path node kept in packed lanes | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
+| `verify` | `Fast.verify`, which reads the signature in one pass (`Fast.endpointsAndPath`, `popNode`), groups the unfinished WOTS chains by digit and advances each group eight or four at a time before restoring signature order (`Fast.Recover.endpoints`), and climbs the authentication path straight from the signature bytes with the path node kept in packed lanes (`Fast.climbLoop`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
 
 Each equality holds for every argument. That includes keys, messages and signatures of the
 wrong length, indices at or beyond 2^32, every tree height and cache depth, and every search
@@ -90,6 +90,7 @@ trusts the following:
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree on a corpus request, or a cached session differs from stateless signing. `Tests/RetainedLevels.jsonl` has `fast` and `fast-native` reproduce a height-11 key's retained upper levels, computed by `evm/xmss.py` |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
+| `benchVerify --recovery`, `benchVerify-native --recovery` | `Formal` | `endpointsAndPath` differs from `Fast.endpoints` and the path suffix for 0–16 unfinished chains of each digit, digit patterns at eight leaf indices, or short digit lists; `popNode` differs from `readChainValue` on inputs of 0–18 bytes; or `climb` differs from the indexed fold at 4 + H leaf indices |
 | `benchVerify --chains`, `benchVerify-native --chains` | `Formal` | the three-step `Chains3.endpoints` differs from the general `Leaf8.endpoints8` on 1–9 chained groups of eight, cycling through all 72 chain addresses, or on any of 101 timed runs of 288 groups |
 | `benchVerify --block`, `benchVerify-native --block` | `Formal` | the shared-input WOTS leaf source differs from `LeafBatch.run8` for seeds of 32, 95, 96 or 97 bytes, or `BlockTree.full` or `BlockTree.opening` differs from the four-way block builder at 17 block offsets and selected leaves |
 | `benchVerify --leaves`, `benchVerify-native --leaves` | `Formal` | four- or eight-leaf WOTS generation, or the per-block templates (`generateTree`), differs from leaf-by-leaf `wotsPkNode`, on tails of 0–16 leaves, seeds around the rate boundary, a short public seed and leaf indices across byte boundaries |
@@ -103,8 +104,9 @@ on. Key generation, the randomizer search and verification use these kernels. On
 `hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
 one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
 switch `false`. They cover both values because the switch is `opaque`. Its readers are `Chain8.batch8`,
-the shared `Tree8.hash` and `Fast.Chains3.endpoints`, and `Chain8.batch8_eq`, `Tree8.hash_eq` and
-`Chains3.endpoints_eq` are proved by cases on it. `Tree8` and `Chains3` are not re-elaborated: their compiled code reads the value from the C global that `Chain8`'s
+the shared `Tree8.hash`, `Fast.Chains3.endpoints` and `Fast.Recover.run`, and `Chain8.batch8_eq`,
+`Tree8.hash_eq`, `Chains3.endpoints_eq` and `Recover.run_eq` are proved by cases on it. `Tree8`,
+`Chains3` and `Recover` are not re-elaborated: their compiled code reads the value from the C global that `Chain8`'s
 object defines. The script prints which schedule it chose, and the
 [shared README](../vendor/hashsig-tools/HashSigTools/Fast/README.md#the-cpu-specific-build) gives
 the details. The vector instructions are LLVM's. CI replays the corpora and the cache session through it.
