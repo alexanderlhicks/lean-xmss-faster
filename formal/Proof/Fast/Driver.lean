@@ -4,6 +4,7 @@ public import Fast.Driver
 public import Proof.Fast.Tree
 public import Proof.Fast.Wots
 public import Proof.Fast.Keccak
+public import Proof.Fast.Search
 
 @[expose] public section
 
@@ -119,7 +120,10 @@ theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
   dsimp only [Id.run, Bind.bind, Pure.pure]
   split
   · rfl
-  · generalize Gen.randomizer (M := Id) keccak sk.P sk.root e m
+  · rw [randomizerTries_loop, loop_fst]
+    change (Gen.randomizer (M := Id) keccak sk.P sk.root e m
+      (toNat ((keccak (Gen.prfInput sk e m)).take N)) ATTEMPTS 0).bind _ = _
+    generalize Gen.randomizer (M := Id) keccak sk.P sk.root e m
       (toNat ((keccak (Gen.prfInput sk e m)).take N)) ATTEMPTS 0 = answer
     rcases answer with _ | ⟨R, ds⟩
     · rfl
@@ -151,7 +155,8 @@ private theorem randomizerLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base :
 theorem randomizerTries_eq (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     randomizerTries P root e m base limit start =
       Ref.randomizerTries Keccak.keccakF1600 P root e m base limit start := by
-  unfold randomizerTries Ref.randomizerTries
+  rw [randomizerTries_loop]
+  unfold Ref.randomizerTries
   rw [← keccak_eq, randomizerLoop_eq]
   simp only [Id.run, Nat.zero_add]
   rfl

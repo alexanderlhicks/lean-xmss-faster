@@ -92,7 +92,10 @@ the audited low-index signature.
 
 The [reference text](Scheme/Core/Reference.lean) depends only on Init. The reference executable
 uses that text with readable Keccak-f. The fast executable uses a proved packed permutation,
-fixed-size chains and parent hashes, and array-backed Merkle levels. The import checks walk both
+fixed-size chains and parent hashes, and array-backed Merkle levels. The signer's randomizer search packs the
+122-byte digest input once and, for each try, writes the randomizer into three lanes, permutes, and
+sums the digits from the digest lanes (`Fast/Search.lean`, proved equal to the reference's `digits` in
+`Proof/Fast/Search.lean`). A try costs about 2 µs instead of 27 µs. The import checks walk both
 transitive closures and reject project-level compiler overrides, with a narrow exception
 for Lean's generated constructor index in the reference core.
 

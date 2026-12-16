@@ -2,6 +2,7 @@ module
 
 public import Fast.Tree
 public import Fast.Wots
+public import Fast.Search
 
 @[expose] public section
 
@@ -68,16 +69,15 @@ def signatureBytes (cached height : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) 
   let values := starts.zipIdx.map fun (x, i) ↦ chain sk.P e i x 0 (ds.getD i 0)
   R ++ values.flatten ++ (pathWith cached height sk e).flatten
 
-def sign (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes := do
-  if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then none else do
-    let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
-    let (R, ds) ← Id.run (Gen.randomizer (M := Id) keccak sk.P sk.root e m base ATTEMPTS 0)
-    some (signatureBytes CACHED H sk e R ds)
-
-/-- Count attempts as the loop runs so a large budget needs constant search stack space. -/
+/-- Count attempts as the loop runs so a large budget needs constant search stack space. With 18-byte
+`P` and `root` and a 36-byte message, every try runs on the packed single block (`Fast/Search.lean`);
+otherwise the loop hashes the reference's digest input. -/
 def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
     Option (Bytes × List Nat) × Nat :=
-  loop limit start 0
+  if P.length = N ∧ root.length = N ∧ m.length = MSG_LEN then
+    let (found, tries) := searchLoop (searchTemplate P root e m) base limit start 0
+    (found.map fun R ↦ (R, digits P root e m R), tries)
+  else loop limit start 0
 where
   loop : (remaining counter tried : Nat) → Option (Bytes × List Nat) × Nat
   | 0, _, tried => (none, tried)
@@ -86,6 +86,12 @@ where
     let ds := digits P root e m R
     if ds.sum = T then (some (R, ds), tried + 1)
     else loop remaining (counter + 1) (tried + 1)
+
+def sign (sk : SecretKey) (e : Nat) (m : Bytes) : Option Bytes := do
+  if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then none else do
+    let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
+    let (R, ds) ← (randomizerTries sk.P sk.root e m base ATTEMPTS 0).1
+    some (signatureBytes CACHED H sk e R ds)
 
 def signTriesWith (limit cached height bound : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) :
     Option Bytes × Nat :=
