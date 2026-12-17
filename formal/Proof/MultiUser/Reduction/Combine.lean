@@ -25,6 +25,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.HashSig.OverPermutation leanXMSS.MultiUser leanXMSS.MultiUser.Sim
   leanXMSS.MultiUser.Hidden leanXMSS.MultiUser.Cover RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
 

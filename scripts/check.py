@@ -72,7 +72,8 @@ ctx_pad = len(xmss.CONTEXT) - len(ctx_text)
 check(xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
 ctx_expr = f'"{ctx_text}".toUTF8.toList' + (f" ++ List.replicate {ctx_pad} 0" if ctx_pad else "")
 figures = {
-    "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
+    "BITS": S.BITS, "BITS_PRUNED": S.BITS_PRUNED, "H": S.H, "H1": S.H + 1,
+    "KEYGEN": S.KEYGEN_FORMULA, "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
     + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"

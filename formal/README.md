@@ -15,19 +15,28 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 ### Security and correctness
 
+A key may be pruned to the leaf indices below `2^b`, for `b ≤ 32` (`Spec.scheme b`; `b = 32` is the whole tree): it
+generates the `2^b` one-time keys of those leaf indices and the tree above them, and at each level `z` from `b` up
+replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE256(P ‖ A(8, 0, z, 1) ‖ S)` read to 20
+bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
+The verifier is the same for every `b`.
+
 - `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 159 bits, for one user. The adversary chooses the leaf index of each signing request; a forgery for a
-  user to which it requested one leaf index twice does not win. See below for nuances on the bit-security notion.
+  model, at 159 bits, for one user of the whole tree. The adversary chooses the leaf index of each signing request; a
+  forgery for a user to which it requested one leaf index twice does not win. See below for nuances on the
+  bit-security notion.
+- `unforgeabilityPruned` (`Statements/Security.lean`): the same at 158 bits, for one user of a key pruned at any `b`.
 - `multiUserUnforgeabilitySignMode` (`Statements/Security.lean`): strong unforgeability for the multi-user setting,
-  at 158 bits for up to `2^40` users (see below).
-- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
-  signature, except with negligible probability.
+  at 158 bits for up to `2^40` users, for keys pruned at any `b` (see below).
+- `correctness` (`Statements/Correctness.lean`): for every `b`, a seed, a leaf index below `2^b` and a message, the
+  signer returns a valid signature, except with negligible probability.
 
 ### Performance
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation and of verification.
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`266 · 2^b + 2 · (32 − b)` calls of
+  `π`) and of verification (126).
 - `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
-  chooses, except with negligible probability.
+  chooses, except with negligible probability, for every `b`.
 
 ### Modeling
 
@@ -44,7 +53,9 @@ multi-user theorems are explained in its
 - the signing oracle also takes a leaf index, and the adversary wins only for a user for which it never requested
   one leaf index twice; a key has `2^32` leaf indices, so the cap `maxSignings = 2^32` does not restrict it further;
 - a verification makes 126 calls of `π`, so in the mode `{q_H}` the one-user bound becomes `(q + 126) / 2^159`;
-- there is one parameter set, and the multi-user theorem gives 158 bits for up to `2^40` users.
+- there is one parameter set and a pruning `b ≤ 32` of its keys; the multi-user theorem gives 158 bits for up to
+  `2^40` users at every `b`, and the one-user bound at a pruned `b` comes from it at one user (158 bits; 159 for the
+  whole tree).
 
 ## Check
 

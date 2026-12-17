@@ -31,6 +31,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.MultiUser leanXMSS.MultiUser.Sim leanXMSS.MultiUser.Hidden
   leanXMSS.MultiUser.Cover leanXMSS.Security RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
 
@@ -533,6 +535,62 @@ theorem failCost_param_ne {known : ∀ c, Option (Val (N := N) c)} {u : Fin N} {
   unfold guessCost
   rw [hkn]; rfl
 
+/-- The claims of a surrogate's input: the parameter, then the seed, of each user. -/
+theorem sum_nodeCost_surrogate {pk : Fin N → PublicKey} {known : ∀ c, Option (Val (N := N) c)}
+    (hparams : ∀ u, known (paramC u) = some (pk u).parameter) {T₀ : Table N} {u₀ : Fin N}
+    {i₀ : Ix} (hsur₀ : i₀.isSurrogate = true) {x : D}
+    (hx : x = .inr (surrogateInput (param T₀ u₀) i₀.level (seed T₀ u₀))) :
+    ∑ b : Node N, (builder N).nodeCost known x b ≤ (N : ℝ≥0∞) / 2 ^ 256 := by
+  have hzero : ∀ b : Node N, (∀ u, b ≠ ixNode u i₀) → (builder N).nodeCost known x b = 0 := by
+    intro b hb
+    unfold Builder.nodeCost
+    cases h : (builder N).claimsAt b x with
+    | none => rfl
+    | some cl =>
+      exfalso
+      obtain ⟨T', hT', _⟩ := (builder N).claimsAt_eq_some h
+      change build T' b = x at hT'
+      rw [hx] at hT'
+      rcases b with ⟨u, ⟨⟩ | i | ⟨e, m⟩⟩
+      · rw [build_keys] at hT'
+        exact keysInput_ne_surrogateInput _ _ _ _ (Sum.inr.inj hT')
+      · rcases build_ix T' u i with ⟨e, rfl, hb', -⟩ | ⟨hsur, hb', -⟩ | ⟨dom, -, hb', -⟩ <;>
+          rw [hb'] at hT'
+        · exact secretsInput_ne_surrogateInput _ _ _ _ _ _ (Sum.inr.inj hT')
+        · obtain ⟨-, hz, -⟩ :=
+            surrogateInput_inj (Ix.level_lt hsur) (Ix.level_lt hsur₀) (Sum.inr.inj hT')
+          exact hb u (by rw [Ix.eq_of_level hsur hsur₀ hz])
+        · cases hT'
+      · rw [build_rand] at hT'; cases hT'
+  have hle : ∀ u : Fin N, (builder N).nodeCost known x (ixNode u i₀) ≤ 1 / 2 ^ 256 := by
+    intro u
+    unfold Builder.nodeCost
+    cases h : (builder N).claimsAt (ixNode u i₀) x with
+    | none => exact zero_le
+    | some cl =>
+      obtain ⟨T', _, rfl⟩ := (builder N).claimsAt_eq_some h
+      dsimp only [Option.map_some, Option.getD_some]
+      change failCost known (((builder N).ins T' (ixNode u i₀)).map fun c => ⟨c, T' c⟩) ≤ _
+      rw [show (builder N).ins T' (ixNode u i₀) = insOf (ixNode u i₀) from rfl,
+        insOf_surrogate u hsur₀]
+      change failCost known [⟨paramC u, param T' u⟩, ⟨seedC u, T' (seedC u)⟩] ≤ _
+      by_cases hP : (pk u).parameter = param T' u
+      · unfold failCost
+        rw [ite_eq_left (by rw [hparams u, hP]; rfl)]
+        refine failCost_le known _ _ fun e he => ?_
+        simp only [List.mem_singleton] at he
+        subst he; rw [card_val_seedC, Nat.cast_pow, Nat.cast_ofNat]
+      · rw [failCost_param_ne (hparams u) hP]; exact zero_le
+  calc ∑ b : Node N, (builder N).nodeCost known x b
+      = ∑ u : Fin N, (builder N).nodeCost known x (ixNode u i₀) := by
+        rw [← Finset.sum_subset (Finset.subset_univ
+          (Finset.univ.image fun u : Fin N => ixNode u i₀))]
+        · rw [Finset.sum_image (fun u₁ _ u₂ _ h => by cases h; rfl)]
+        · intro b _ hb
+          exact hzero b fun u heq => hb (Finset.mem_image.mpr ⟨u, Finset.mem_univ u, heq.symm⟩)
+    _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle u
+    _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
+
 theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option (Val (N := N) c)}
     (hparams : ∀ u, known (paramC u) = some (pk u).parameter) (x : D) :
     findCost known ((builder N).graph.claims x) ≤
@@ -574,7 +632,15 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
               | secrets e =>
                 rw [build_secrets] at hT'
                 exact keysInput_ne_secretsInput _ _ _ _ (Sum.inr.inj hT'.symm)
-              | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
+              | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom
+              | leaf ℓe =>
+                have hsur := Ix.isSurrogate_of_domain_none hdom (by simp)
+                rw [build_surrogate T' u hsur] at hT'
+                exact keysInput_ne_surrogateInput _ _ _ _ (Sum.inr.inj hT').symm
+              | node ℓl ℓj =>
+                have hsur := Ix.isSurrogate_of_domain_none hdom (by simp)
+                rw [build_surrogate T' u hsur] at hT'
+                exact keysInput_ne_surrogateInput _ _ _ _ (Sum.inr.inj hT').symm
             | some dom =>
               rw [build_tweak T' u hdom] at hT'; cases hT'
           · rw [build_rand] at hT'; cases hT'
@@ -625,7 +691,15 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
                     rw [build_secrets] at hT'
                     obtain ⟨_, he, _⟩ := secretsInput_inj (Sum.inr.inj hT')
                     exact hb u (by rw [he])
-                  | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
+                  | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom
+                  | leaf ℓe =>
+                    have hsur := Ix.isSurrogate_of_domain_none hdom (by simp)
+                    rw [build_surrogate T' u hsur] at hT'
+                    exact secretsInput_ne_surrogateInput _ _ _ _ _ _ (Sum.inr.inj hT').symm
+                  | node ℓl ℓj =>
+                    have hsur := Ix.isSurrogate_of_domain_none hdom (by simp)
+                    rw [build_surrogate T' u hsur] at hT'
+                    exact secretsInput_ne_surrogateInput _ _ _ _ _ _ (Sum.inr.inj hT').symm
                 | some dom =>
                   rw [build_tweak T' u hdom] at hT'; cases hT'
               · rw [build_rand] at hT'; cases hT'
@@ -657,7 +731,15 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
             _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle_s u
             _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
             _ ≤ _ := le_add_self
-        | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom₀
+        | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom₀
+        | leaf ℓe =>
+          have hsur₀ := Ix.isSurrogate_of_domain_none hdom₀ (by simp)
+          exact (sum_nodeCost_surrogate hparams hsur₀ (hT₀.symm.trans
+            (build_surrogate T₀ u₀ hsur₀))).trans le_add_self
+        | node ℓl ℓj =>
+          have hsur₀ := Ix.isSurrogate_of_domain_none hdom₀ (by simp)
+          exact (sum_nodeCost_surrogate hparams hsur₀ (hT₀.symm.trans
+            (build_surrogate T₀ u₀ hsur₀))).trans le_add_self
       | some dom₀ =>
         have hx : x = .inl (thInput (param T₀ u₀) (hashDomainFields dom₀) (i₀.payload (lab T₀ u₀))) :=
           hT₀.symm.trans (build_tweak T₀ u₀ hdom₀)
@@ -678,7 +760,15 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
               | none =>
                 cases i with
                 | secrets e => rw [build_secrets] at hT'; cases hT'
-                | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom'
+                | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom'
+                | leaf ℓe =>
+                  have hsur := Ix.isSurrogate_of_domain_none hdom' (by simp)
+                  rw [build_surrogate T' u hsur] at hT'
+                  cases hT'
+                | node ℓl ℓj =>
+                  have hsur := Ix.isSurrogate_of_domain_none hdom' (by simp)
+                  rw [build_surrogate T' u hsur] at hT'
+                  cases hT'
               | some dom' =>
                 rw [build_tweak T' u hdom'] at hT'
                 obtain ⟨_, hf, _⟩ := thInput_inj (Sum.inl.inj hT')
@@ -702,10 +792,7 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
             rw [hx, build_tweak T' u hdom₀] at hT'
             obtain ⟨hP, _, _⟩ := thInput_inj (Sum.inl.inj hT')
             have hins : (builder N).ins T' (ixNode u i₀) =
-                paramC u :: i₀.reads.map fun p => partC (ixNode u p.1) p.2 := by
-              cases i₀ with
-              | secrets _ => simp [Ix.domain] at hdom₀
-              | chain _ _ _ | leaf _ | node _ _ => rfl
+                paramC u :: i₀.reads.map fun p => partC (ixNode u p.1) p.2 := insOf_tweak u hdom₀
             rw [hins, List.map_cons]
             change failCost known (⟨paramC u, param T' u⟩ :: _) ≤ _
             by_cases hPu : (pk u).parameter = param T₀ u₀
@@ -749,7 +836,15 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
             | none =>
               cases i with
               | secrets e => rw [build_secrets] at hT'; cases hT'
-              | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom'
+              | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom'
+              | leaf ℓe =>
+                have hsur := Ix.isSurrogate_of_domain_none hdom' (by simp)
+                rw [build_surrogate T' u hsur] at hT'
+                cases hT'
+              | node ℓl ℓj =>
+                have hsur := Ix.isSurrogate_of_domain_none hdom' (by simp)
+                rw [build_surrogate T' u hsur] at hT'
+                cases hT'
             | some dom' =>
               rw [build_tweak T' u hdom'] at hT'
               exact randomizer_ne_tweakable_honest _ _ _ _ _ dom' _
@@ -1269,7 +1364,26 @@ theorem LInv.signStep_and_flagCost {pk : Fin N → PublicKey} (qH : ℕ)
     obtain ⟨⟨found, z''⟩, hr, heq⟩ := hr
     obtain ⟨heq1, rfl⟩ := Prod.mk.inj heq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq1
+    have hans_app : ∀ (optSig : Option Signature) u' e' m',
+        (GameState.mk (g.signed ++ [((u, rq), optSig)])
+          (if g.leafUsed u rq.leafIndex then u :: g.reused else g.reused)
+          (g.opened ++ (found.map fun s => (u, rq.leafIndex, s.2)).toList)
+          g.hashes g.over).answer (u', ⟨e', m'⟩) = none →
+        (u', (⟨e', m'⟩ : SigningRequest)) ≠ (u, rq) ∧ g.answer (u', ⟨e', m'⟩) = none := by
+      intro optSig u' e' m' ha
+      unfold GameState.answer at ha ⊢
+      rw [Option.map_eq_none_iff, List.find?_eq_none] at ha
+      refine ⟨fun heq => ?_, Option.map_eq_none_iff.mpr (List.find?_eq_none.mpr fun entry hm =>
+        ha entry (List.mem_append_left _ hm))⟩
+      have hbad := ha ((u, rq), optSig) (List.mem_append_right _ (List.mem_singleton_self _))
+      simp [heq] at hbad
     unfold signVia at hr
+    split at hr
+    · simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hr
+      refine ⟨⟨h.fresh, h.params, h.noSeed, h.noPrf, fun u' e' m' ha => ?_⟩, rfl⟩
+      obtain ⟨-, ha'⟩ := hans_app none u' e' m' ha
+      exact h.noRand u' e' m' ha'
     rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hr
     obtain ⟨⟨base, z1⟩, hbase, hr⟩ := hr
     rw [simulateQ_gameLazy_askBase] at hbase
@@ -1301,19 +1415,6 @@ theorem LInv.signStep_and_flagCost {pk : Fin N → PublicKey} (qH : ℕ)
     obtain ⟨hfr2, hpa2, hse2, hpr2, hra2, hfl2, hco2⟩ :=
       lazy_otsScan_step u rq.leafIndex rq.message base randomizerAttemptLimit 0 z1
         hfr1 hpa1 hse1 hpr1 _ hscan
-    have hans_app : ∀ (optSig : Option Signature) u' e' m',
-        (GameState.mk (g.signed ++ [((u, rq), optSig)])
-          (if g.leafUsed u rq.leafIndex then u :: g.reused else g.reused)
-          (g.opened ++ (found.map fun s => (u, rq.leafIndex, s.2)).toList)
-          g.hashes g.over).answer (u', ⟨e', m'⟩) = none →
-        (u', (⟨e', m'⟩ : SigningRequest)) ≠ (u, rq) ∧ g.answer (u', ⟨e', m'⟩) = none := by
-      intro optSig u' e' m' ha
-      unfold GameState.answer at ha ⊢
-      rw [Option.map_eq_none_iff, List.find?_eq_none] at ha
-      refine ⟨fun heq => ?_, Option.map_eq_none_iff.mpr (List.find?_eq_none.mpr fun entry hm =>
-        ha entry (List.mem_append_left _ hm))⟩
-      have hbad := ha ((u, rq), optSig) (List.mem_append_right _ (List.mem_singleton_self _))
-      simp [heq] at hbad
     cases scanRes with
     | none =>
       simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hr
