@@ -22,6 +22,28 @@ theorem popNodes_eq (n : Nat) (data : Bytes) :
   | succ n ih =>
     simp only [popNodes, popNode_eq, ih, readNodes, List.drop_drop, Nat.succ_mul, Nat.add_comm]
 
+namespace Signature
+
+theorem readPairs_eq (buf : ByteArray) (n j : Nat) (ds : List Nat) (i : Nat)
+    (h : i + n * 36 ≤ buf.size) (k : i + n * 36 ≤ USize.size) :
+    readPairs buf n j ds i h k = Recover.read (pop buf) (n * 2) j ds i := by
+  induction n generalizing j ds i with
+  | zero => rfl
+  | succ n ih =>
+    have first : i + 18 ≤ buf.size ∧ i + 18 ≤ USize.size := by omega
+    have second : i + 18 + 18 ≤ buf.size ∧ i + 18 + 18 ≤ USize.size := by omega
+    simp only [readPairs, ih, Nat.succ_mul, Recover.read, pop, node, N,
+      dite_eq_left first, dite_eq_left second]
+
+theorem readWots_eq (buf : ByteArray) (i : Nat) (ds : List Nat) :
+    readWots buf i ds = Recover.read (pop buf) V 0 ds i := by
+  unfold readWots
+  split
+  · rw [readPairs_eq, show V / 2 * 2 = V by decide]
+  · rfl
+
+end Signature
+
 /-- Reading directly into chain groups preserves the unread cursor as
 well as the order and address of every recovered node. -/
 private theorem read_merge_eq {α : Type} (pop : α → Node × α) (header : Packed)
@@ -42,6 +64,7 @@ private theorem read_merge_eq {α : Type} (pop : α → Node × α) (header : Pa
       simp only [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
     dsimp only
     rw [Recover.read, popNodes]
+    simp only [Recover.Partition.prepend]
     cases pop data with
     | mk v rest =>
       specialize ih (i + 1) rest

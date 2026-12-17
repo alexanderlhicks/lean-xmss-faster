@@ -237,9 +237,17 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
       rw [checkPrepared_eq, VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
         compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
+theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
+    (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
+    verifyBufferPrepared pk e m sig reject finish =
+      verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
+  unfold verifyBufferPrepared verifyBufferUsing verifyPartsUsing
+  simp only [VerifyCompression.recoveredBuffer_eq]
+
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
-  unfold verifyBuffer verifyBufferUsing verify
+  rw [verifyBuffer, verifyBufferPrepared_eq]
+  unfold verifyBufferUsing verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl

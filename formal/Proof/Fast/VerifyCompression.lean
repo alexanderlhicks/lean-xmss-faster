@@ -105,6 +105,11 @@ private theorem popNodes_length {α : Type} (pop : α → Node × α) (n : Nat) 
   | zero => rfl
   | succ n ih => simp only [popNodes, List.length_cons, ih]
 
+theorem recoveredBuffer_eq (sig : ByteArray) (P : Bytes) (index offset : Nat) (ds : List Nat) :
+    recoveredBuffer sig P index offset ds = recovered (Signature.pop sig) P index offset ds := by
+  unfold recoveredBuffer recovered
+  rw [Signature.readWots_eq]
+
 theorem recovered_eq {α : Type} (pop : α → Node × α)
     (P : Bytes) (index : Nat) (data : α) (ds : List Nat) :
     recovered pop P index data ds =
@@ -113,7 +118,7 @@ theorem recovered_eq {α : Type} (pop : α → Node × α)
   have hn : (endpointsAndPathWith pop P index data ds).1.length = V := by
     simp only [endpointsAndPathWith, readEndpoints_eq, recoverNodes_eq, List.length_map,
       List.length_zipIdx, popNodes_length]
-  unfold recovered
+  unfold recovered fromGroups
   dsimp only
   split
   · rename_i hp

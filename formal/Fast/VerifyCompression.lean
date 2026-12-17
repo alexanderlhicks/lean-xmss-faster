@@ -77,15 +77,22 @@ def blocks (header : Packed) (s : Cursor) : Input :=
 def Cursor.ends (s : Cursor) : List Node :=
   Recover.merge s.ds s.zero s.one s.two s.done
 
-@[specialize] def recovered {α : Type} (pop : α → Node × α)
-    (P : Bytes) (index : Nat) (data : α) (ds : List Nat) : Input × α :=
-  let g := Recover.read pop V 0 ds data
+@[inline] def fromGroups {α : Type} (P : Bytes) (index : Nat) (ds : List Nat)
+    (g : Recover.Partition α) : Input × α :=
   let header := verifyHeader P CHAIN index
   let s : Cursor := ⟨ds, Recover.run header 0 g.zero, Recover.run header 1 g.one,
     Recover.run header 2 g.two, g.done⟩
   let input := if P.length = N then blocks (verifyHeader P WOTS_PK index) s
     else .inr (compress P index s.ends)
   (input, g.path)
+
+@[specialize] def recovered {α : Type} (pop : α → Node × α)
+    (P : Bytes) (index : Nat) (data : α) (ds : List Nat) : Input × α :=
+  fromGroups P index ds (Recover.read pop V 0 ds data)
+
+def recoveredBuffer (sig : ByteArray) (P : Bytes) (index offset : Nat) (ds : List Nat) :
+    Input × Nat :=
+  fromGroups P index ds (Signature.readWots sig offset ds)
 
 def absorb : (n : Nat) → Packed → Blocks n → Packed
   | 0, state, b => permute (xorRate state b)

@@ -139,10 +139,14 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
 
 abbrev verifyBufferWith {β : Type} := verifyBufferUsing (β := β) endpointsAndPathWith
 
+@[inline] def verifyBufferPrepared {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
+    (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) : β :=
+  verifyBufferUsing (fun _ ↦ VerifyCompression.recoveredBuffer sig) pk e m sig reject finish
+
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyBufferUsing VerifyCompression.recovered pk e m sig false (checkBuffer sig e)
+  verifyBufferPrepared pk e m sig false (checkBuffer sig e)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
