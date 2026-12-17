@@ -75,6 +75,7 @@ theorem digits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
   unfold digits
   rw [digestDigits_eq]
   unfold Gen.digits keccak
+  simp only [Gen.digestInput, List.append_assoc]
   rfl
 
 private theorem climbStep_eq (P : Bytes) (value sibling : Node) (e z : Nat)

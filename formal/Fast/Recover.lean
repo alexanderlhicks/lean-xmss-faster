@@ -18,7 +18,7 @@ structure Groups (α : Type) where
   two : List α
 
 /-- Digit 3 is already at the endpoint. Only the other three digits need work. -/
-def collect : Nat → List Nat → List Node → Groups Input
+def collect : Nat → List Nat → (@& List Node) → Groups Input
   | _, _, [] => ⟨[], [], []⟩
   | i, ds, v :: vs =>
     let g := collect (i + 1) ds.tail vs
@@ -30,23 +30,26 @@ def collect : Nat → List Nat → List Node → Groups Input
 
 /-- Consume the three result lists in digit order, reusing finished
 signature nodes directly. Missing digits default to zero in both passes. -/
-def restore : List Nat → List Node → Groups Node → List Node
-  | _, [], _ => []
-  | ds, v :: vs, g =>
+def restoreWith : List Nat → List Node → List Node → List Node → List Node → List Node
+  | _, [], _, _, _ => []
+  | ds, v :: vs, zero, one, two =>
     match ds.headD 0 with
     | 0 =>
-      match g.zero with
-      | y :: ys => y :: restore ds.tail vs { g with zero := ys }
+      match zero with
+      | y :: ys => y :: restoreWith ds.tail vs ys one two
       | [] => []
     | 1 =>
-      match g.one with
-      | y :: ys => y :: restore ds.tail vs { g with one := ys }
+      match one with
+      | y :: ys => y :: restoreWith ds.tail vs zero ys two
       | [] => []
     | 2 =>
-      match g.two with
-      | y :: ys => y :: restore ds.tail vs { g with two := ys }
+      match two with
+      | y :: ys => y :: restoreWith ds.tail vs zero one ys
       | [] => []
-    | _ => v :: restore ds.tail vs g
+    | _ => v :: restoreWith ds.tail vs zero one two
+
+@[inline] def restore (ds : List Nat) (values : List Node) (g : Groups Node) : List Node :=
+  restoreWith ds values g.zero g.one g.two
 
 def single (header : Packed) (start : Nat) (x : Input) : Node :=
   chainNodesWith header x.2 x.1 (List.range' start (3 - start))

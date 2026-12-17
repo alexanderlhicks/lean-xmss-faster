@@ -298,7 +298,8 @@ iteration. The [path proof](Proof/Fast/VerifyPath.lean) relates the loop
 to the indexed fold for every starting level, path length and index.
 
 [WOTS recovery](Fast/Recover.lean) walks the digits and nodes together.
-It collects only unfinished chains, in three groups by starting digit.
+It borrows the node list while collecting unfinished chains into three
+groups by starting digit.
 Digit 3 already supplies the endpoint. The AVX-512 build uses batches of
 eight for groups of five or more. Other builds use batches of four. For
 two to four remaining chains both builds use four lanes. An incomplete
@@ -306,7 +307,9 @@ batch repeats its last input to fill unused lanes and discards the extra
 outputs. A lone chain runs on the scalar path.
 
 Each value keeps its original chain address. A second walk through the
-digits restores the results in signature order. The
+digits restores the results in signature order. The loop passes the
+three lists directly, so consuming an endpoint only advances one list.
+The
 [recovery proof](Proof/Fast/Recover.lean) shows agreement with the
 [general chain algorithm](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
 for arbitrary digits and inputs, including incomplete batches. The
@@ -647,6 +650,34 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### WOTS recovery and digest input
+
+The [verifier](Fast/Driver.lean) appends each part of the digest input
+to the remaining suffix. This avoids copying the growing prefix after
+each append. Together with the [recovery changes](Fast/Recover.lean),
+this reduced native median digest time from 6.04 to 5.41 µs and the
+WOTS chain phase from 25.83 to 24.55 µs. Native WOTS compression and
+authentication path times changed by less than 1%.
+
+We used the 24 signatures and measurement procedure described below.
+The table reports µs per signature. Each percentage is the median change
+for matching inputs, rounds and CPUs. Portable results varied by CPU,
+with little change overall.
+
+| Individual verification | Previous | Updated | Paired time change |
+| --- | ---: | ---: | ---: |
+| Native list | 85.03 | 83.02 | −2.7% |
+| Native buffer | 64.45 | 62.12 | −3.2% |
+| Portable list | 110.69 | 111.04 | +0.7% |
+| Portable buffer | 92.52 | 91.76 | −0.8% |
+
+Individual leanVM 0.23.0 verification took 43.46 µs through its C ABI.
+In a separate comparison of the two native Lean builds, we alternated
+their order over six rounds on each of CPUs 5, 9, 27 and 31. For lists of
+24 requests, `Fast.verifyMany` went from 46.87 to 44.92 µs per signature,
+a median paired reduction of 3.0%. This measures throughput on ready
+batches, excluding any time spent collecting inputs.
 
 #### Packed verification and batch throughput
 
