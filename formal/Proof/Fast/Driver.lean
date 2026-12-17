@@ -3,6 +3,7 @@ module
 public import Fast.Driver
 public import Proof.Fast.Search
 public import Proof.Fast.VerifyPath
+public import Proof.Fast.VerifyCompression
 public import Proof.Fast.BlockTree
 public import Proof.Fast.Wots
 public import Proof.Fast.LeafBatch
@@ -127,7 +128,7 @@ theorem hasBytes_iff (n : Nat) (xs : Bytes) : hasBytes n xs = true ↔ xs.length
 
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     verify pk e m sig = Ref.verify Keccak.keccakF1600 pk e m sig := by
-  unfold verify verifyParts Ref.verify Gen.verify
+  unfold verify verifyParts verifyPartsWith checkRoot Ref.verify Gen.verify
   simp only [ne_eq, hasBytes_iff]
   rw [← keccak_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
@@ -145,17 +146,18 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
     split
     · rfl
-    · rw [endpointsAndPath_eq, climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
+    · rw [VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
+        compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
-  unfold verifyBuffer verify
+  unfold verifyBuffer verifyBufferWith verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
-  · simp only [verifyParts, ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero,
-      Nat.sub_zero, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq, climbWith,
-      Signature.climbLoop_eq, List.drop_drop, Id.run, Pure.pure]
+  · simp only [verifyParts, verifyPartsWith, checkRoot, ByteArray.data_extract, Array.toList_extract,
+      List.extract, List.drop_zero, Nat.sub_zero, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq, climbWith,
+      Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

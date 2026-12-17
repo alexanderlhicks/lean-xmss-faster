@@ -1,5 +1,5 @@
 import Runner.Protocol
-import Fast.Driver
+import Fast.BatchVerify
 
 open Lean leanXMSS leanXMSS.Spec leanXMSS.Runner
 
@@ -50,7 +50,8 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     let P := pk.drop N
     let (ds, d) ← time fun _ ↦ Fast.digits P root e m (sig.take N)
     let ((ends, path), c) ← time fun _ ↦ Fast.endpointsAndPath P e (sig.drop N) ds
-    let (leaf, w) ← time fun _ ↦ Fast.compress P e ends
+    let (leaf, w) ← time fun _ ↦
+      Fast.VerifyCompression.digest (Fast.VerifyCompression.prepare P e ends)
     let (top, a) ← time fun _ ↦ Fast.climb P leaf e path
     unless top == root && ds.sum == T do throw (IO.userError "phase result disagreed")
     if i > 0 then
@@ -290,7 +291,55 @@ private def checkRecovery : IO Unit := do
       throw (IO.userError s!"authentication path mismatch at {e}")
   IO.println "WOTS recovery, signature reader and authentication path checks passed"
 
+private def checkBatch (xs : List Fast.Verification) (expected : List Bool) : IO Unit := do
+  unless Fast.verifyMany xs == expected && xs.map Fast.Verification.verify == expected do
+    throw (IO.userError s!"batch verification disagreed for {xs.length} inputs")
+
+private def benchBatch (file : String) : IO Unit := do
+  let mut rows := #[]
+  for line in (← IO.FS.readFile file).splitOn "\n" do
+    if line.isEmpty then continue
+    let row ← IO.ofExcept (Json.parse line)
+    let request ← IO.ofExcept (row.getObjVal? "request")
+    if (← IO.ofExcept (request.getObjValAs? String "op")) != "verify" then continue
+    let (pk, e, m, sig) ← IO.ofExcept (verificationInput request)
+    let expected ← IO.ofExcept (row.getObjValAs? Bool "expected")
+    rows := rows.push ((⟨pk, e, m, sig.toByteArray⟩ : Fast.Verification), expected)
+  let inputs := rows.toList
+  checkBatch (inputs.map Prod.fst) (inputs.map Prod.snd)
+  let valid := (inputs.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  -- Repeat small corpora to exercise full groups and every possible tail.
+  let pool := (List.replicate 17 valid).flatten
+  for n in [:18] do checkBatch (pool.take n) (List.replicate n true)
+  let group := pool.take 8
+  for i in [:8] do
+    let some x := group[i]? | throw (IO.userError "missing batch lane")
+    let sig := x.signature
+    let last := sig.size - 1
+    let bad := sig.set! last (sig[last]! ^^^ 1)
+    let expected := (List.replicate 8 true).set i false
+    -- A bad sibling reaches the final hash. A bad index is rejected before recovery.
+    checkBatch (group.set i { x with signature := bad }) expected
+    checkBatch (group.set i { x with index := 2 ^ H }) expected
+  let rejected : Fast.Verification := ⟨[], 0, [], ByteArray.empty⟩
+  checkBatch (List.replicate 100001 rejected ++ group)
+    (List.replicate 100001 false ++ List.replicate 8 true)
+  let xs := if valid.length < 8 then group else valid
+  let expected := List.replicate xs.length true
+  let mut single := #[]
+  let mut batch := #[]
+  for i in [:201] do
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ xs.map Fast.Verification.verify) (fun _ ↦ Fast.verifyMany xs)
+    unless a == expected && b == expected do throw (IO.userError "batch result changed")
+    if i > 0 then
+      single := single.push t
+      batch := batch.push u
+  let count := xs.length.toFloat
+  IO.println s!"{xs.length} signatures, µs/signature: buffered {median single / count}, batch {median batch / count}"
+
 def main (args : List String) : IO Unit := do
+  if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--recovery"] then return ← checkRecovery
   if args == ["--chains"] then return ← benchChains
   if args == ["--leaves"] then return ← benchLeaves
@@ -299,7 +348,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

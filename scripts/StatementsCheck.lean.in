@@ -37,6 +37,11 @@ example (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     runReviewed (Spec.verify pk e m sig.data.toList) = .ok (Fast.verifyBuffer pk e m sig) :=
   Implementation.verifyBuffer_eq_reviewed pk e m sig
 
+example (xs : List Fast.Verification) :
+    (xs.map fun x ↦ runReviewed (Spec.verify x.pk x.index x.message x.signature.data.toList)) =
+      (Fast.verifyMany xs).map (fun b ↦ .ok b) :=
+  Implementation.verifyMany_eq_reviewed xs
+
 example (count height cached : Nat) (seed : Bytes) :
     runReviewed (Gen.keygenWith keccak256 oracleShake count height cached seed) =
       .ok (Fast.keygenWith count height cached seed) :=
