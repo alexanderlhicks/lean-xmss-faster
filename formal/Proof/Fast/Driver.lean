@@ -200,6 +200,13 @@ theorem checkPrepared_eq {α : Type} (pop : α → Node × α) (e : Nat)
       (climbWith pop P (VerifyCompression.digest input) e siblings == root) :=
   matchesRoot_eq _ _
 
+theorem checkBuffer_eq (sig : ByteArray) (e : Nat) (root P : Bytes)
+    (input : VerifyCompression.Input) (siblings : Nat) :
+    checkBuffer sig e root P input siblings =
+      checkPrepared (Signature.pop sig) e root P input siblings := by
+  unfold checkBuffer checkPrepared
+  simp only [climbBuffer_eq]
+
 theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) :
     checkRoot pop e root P ends siblings =
@@ -245,7 +252,7 @@ theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     | none => rfl
     | some ds =>
       dsimp only
-      simp only [checkPrepared_eq, VerifyCompression.recovered_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
+      simp only [checkBuffer_eq, checkPrepared_eq, VerifyCompression.recovered_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
         climbWith, climbPath_eq, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors

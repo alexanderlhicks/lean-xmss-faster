@@ -33,7 +33,7 @@ def prepare (x : Verification) : Option Path :=
 
 def finish (x : Path) : Bool :=
   let v := VerifyCompression.digest x.leaf
-  matchesRoot (climbPath (Signature.pop x.signature) x.header H 0 x.index v x.offset) x.expected
+  matchesRoot (climbBuffer x.signature x.header H 0 x.index v x.offset) x.expected
 
 /-- Each lane has its own public seed, address, child order and sibling. -/
 def block (z : Nat) (x : Path) (v : Node) : Packed :=

@@ -75,6 +75,6 @@ open Spec
   (input, g.path)
 
 def verify (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyBufferUsing recovered pk e m sig false (checkPrepared (Signature.pop sig) e)
+  verifyBufferUsing recovered pk e m sig false (checkBuffer sig e)
 
 end leanXMSS.Fast.MixedRecover

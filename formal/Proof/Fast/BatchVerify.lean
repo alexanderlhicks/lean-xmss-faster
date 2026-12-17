@@ -43,7 +43,7 @@ theorem loop_eq (xs : Eight Path) (n z : Nat) (vs : Eight Node) :
 
 theorem finish8_eq (xs : Eight Path) : finish8 xs = xs.map finish := by
   rw [finish8, loop_eq, VerifyCompression.digest8_eq]
-  simp only [Eight.zipWith, Four.zipWith, Eight.map, Four.map, finish, scalar, climbPath_eq,
+  simp only [Eight.zipWith, Four.zipWith, Eight.map, Four.map, finish, scalar, climbBuffer_eq, climbPath_eq,
     Nat.pow_zero, Nat.div_one, Nat.zero_mul, Nat.add_zero]
 
 theorem batch_eq (xs : Eight (Option Path)) : batch xs = xs.map (·.any finish) := by

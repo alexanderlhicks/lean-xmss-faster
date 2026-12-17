@@ -269,7 +269,14 @@ decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
 relates the array API to the reviewed specification on arbitrary inputs.
 
-[Fast.climbPath](Fast/VerifyPath.lean) keeps the Keccak state between
+[Fast.climbBuffer](Fast/VerifyPath.lean) checks the range of all siblings
+once before a scalar climb. If the range fits in the buffer and the
+machine address space, Lean can inline each read into the next parent
+block. Otherwise it falls back to the per-node reader, which zero-pads
+short reads. [`climbBuffer_eq`](Proof/Fast/VerifyPath.lean) proves agreement
+with `climbPath` for every buffer, offset and path length.
+
+Both loops keep the Keccak state between
 successive parent hashes. Only the first 18 output bytes feed the next
 parent. Rebuilding the entire padded input from the header, address and
 children lets the compiler reuse the 200-byte buffer when it has a single
@@ -758,7 +765,8 @@ unused lanes of partial batches.
 The following commands check eight-way recovery at starting digits
 0 through 4 on both builds, all partial batch sizes, signature node
 reads of lengths 0–18 at offsets 0–17, exact and oversized input lengths,
-and paths that exercise each of the 32 index bits.
+truncated sibling ranges, offsets up to `USize.size` and paths that
+exercise each of the 32 index bits.
 
 ```sh
 .lake/build/bin/benchVerify --recovery
@@ -922,6 +930,41 @@ of `--cached` showed only a 0.4% paired reduction over 12 runs and varied
 widely with host load. The isolated recovery improvement was more
 consistent than the end-to-end change. The older measurements below
 predate direct WOTS grouping.
+
+#### Checking the sibling range once
+
+`--siblings` compares the per-node reader with `climbBuffer` on identical
+signatures. Both use the same parent block and three-lane output. The
+benchmark checks the roots against the public keys outside the timed
+region, then compares complete buffered verification without a cache.
+The cached verifier uses the same range check separately for the lower
+and upper paths. The eight-way path kernel is unchanged.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --siblings /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --siblings /tmp/xmss24.jsonl
+```
+
+For 24 signatures the path benchmark dropped from 842 to 74 Lean
+heartbeats on both builds. Complete verification saved the same 768
+allocation events, one per sibling. All 32 parent hashes still run.
+
+Each run alternated the readers over 200 timed pairs after warm-up on
+one of CPUs 4, 16, 22 and 25 on a shared AVX-512 host. Times are medians
+in microseconds per signature. Savings are the median percentage saved
+within each run. The larger fixture uses `--count 120`.
+
+| Operation | Signatures | Per node µs | Whole range µs | Paired savings | Whole range faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native path | 24 | 20.06 | 19.50 | 2.30% | 16/16 |
+| Native verification | 24 | 49.79 | 49.22 | 1.07% | 15/16 |
+| Portable path | 24 | 21.94 | 21.56 | 2.23% | 16/16 |
+| Portable verification | 24 | 83.41 | 82.84 | 0.70% | 14/16 |
+| Native path | 120 | 19.83 | 19.47 | 1.68% | 4/4 |
+| Native verification | 120 | 51.31 | 50.84 | 1.21% | 4/4 |
+| Portable path | 120 | 22.09 | 21.64 | 1.78% | 4/4 |
+| Portable verification | 120 | 84.32 | 83.73 | 0.61% | 4/4 |
 
 #### Three-lane output for authentication paths
 
