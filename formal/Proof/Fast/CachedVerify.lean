@@ -108,7 +108,7 @@ theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = x.verify := by
   unfold Verification.verify
   rw [verifyCached_headers_eq, verifyBuffer_headers_eq]
-  unfold verifyPacked verifyWithKey verifyAfterDigest
+  unfold verifyPacked verifyWithKey verifyAfterDigest verifyRequest
   split
   · rfl
   · dsimp only
@@ -121,7 +121,7 @@ theorem verifyCached_eq (x : Verification) (cache : PathCache) :
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
   rw [verifyCached_headers_eq]
-  unfold verifyPacked verifyWithKey verifyAfterDigest
+  unfold verifyPacked verifyWithKey verifyAfterDigest verifyRequest
   split
   · exact fun _ ↦ rfl
   · dsimp only
