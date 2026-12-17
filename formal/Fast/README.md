@@ -138,7 +138,7 @@ trusts the following:
 for the four-way and eight-way Keccak kernels with `-march=native` and LLVM's SLP vectorizer forced
 on, and the scalar permutation (`HashSigTools.Fast.Keccak`) with `-march=native` alone, so it can use
 native rotate and AND-NOT instructions. On AVX-512 hosts the scalar module also gets
-`-mprefer-vector-width=256`, to avoid 512-bit stores when `permuteThree` clears its unused lanes. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
+`-mprefer-vector-width=256`, to avoid 512-bit stores when `permuteThree` clears its unused lanes. The eight-way module is compiled there with a shallower SLP search and LLVM's `-greedy-reverse-local-assignment`, which keep its 232 fixed rotations at full vector width and cut its vector stack accesses from 239 to 141; the definitions and proofs are unchanged. Key generation, the randomizer search and verification use these kernels. On a host with AVX-512 it also re-elaborates `HashSigTools.Fast.Chain8` with
 `hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
 one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
 switch `false`. They cover both values because the switch is `opaque`. Its readers are `Chain8.batch8`,

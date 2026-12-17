@@ -83,7 +83,10 @@ the objects of at most five modules and leaving Lake's build untouched:
   vectors and LLVM's SLP vectorizer forced on.
 - [Eight.lean](Eight.lean): recompiled the same way with 512-bit vectors. On AVX-512 hosts the
   module is first re-elaborated with `compiler.small=50000`, a code-generation setting that
-  changes inlining, not definitions.
+  changes inlining, not definitions, and compiled with a shallower SLP search
+  (`-slp-recursion-max-depth=20` instead of 24, which keeps all 232 fixed rotations at full vector
+  width) and LLVM's `-greedy-reverse-local-assignment` register allocation, which shortens live
+  ranges and cut the vector stack accesses in `eightRounds` from 239 to 141.
 - [Chain8.lean](Chain8.lean), on AVX-512 hosts only: re-elaborated with
   `hashsig.eightChains=true`, so `Chain8.eightChains` evaluates to `true` and `batch8` takes the
   eight-way schedule, then compiled with 512-bit vectors. Elsewhere it keeps Lake's object and the

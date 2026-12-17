@@ -581,6 +581,50 @@ pairs of rounds separate. The choice is fixed at build time. The native
 binaries on the test host used 256-bit and 512-bit vector rotates and
 ternary logic. Rebuild on each target machine and after source changes.
 
+### AVX-512 register use in eight-way Keccak
+
+The [native builder](vendor/hashsig-tools/python/hashsig_tools/native.py)
+uses an LLVM SLP recursion limit of 20 and
+`-greedy-reverse-local-assignment` only for the fused AVX-512
+[`Eight` module](vendor/hashsig-tools/HashSigTools/Fast/Eight.lean).
+SLP groups scalar operations into vector instructions. With Lean 4.36.0
+on the test host, depth 20 kept all 232 fixed rotations in
+`Eight.eightRounds` at 512 bits. Giving shorter live ranges priority
+during register allocation then reduced spills. The allocator change
+alone gave no clear speedup.
+
+GNU `objdump -d -Mintel` showed 239 instructions referencing
+`ZMMWORD PTR [rsp` in the previous function and 141 in the new one.
+These are static counts across all branches, including allocation paths.
+The Lean definitions and proofs are unchanged. The proofs cover the
+permutation, while the tests check the compiled code.
+
+The following measurements compare HashSigTools `15b873a` with
+`64dd4af` on a shared AVX-512 VM. Times are medians across runs.
+Savings are the median percentage reduction within matched pairs, so
+they can differ from the ratio of the two medians.
+
+| Operation | Previous | Current | Paired savings | Current faster |
+| --- | ---: | ---: | ---: | ---: |
+| Eight-way Keccak per permutation | 84.94 ns | 79.82 ns | 5.77% | 29/32 |
+| Reduced key generation, height 10 | 23.57 ms | 22.34 ms | 5.67% | 42/48 |
+| Stateless signing | 43.15 ms | 42.62 ms | 4.56% | 40/48 |
+| Buffered verification | 46.02 µs | 46.43 µs | −0.71% | 11/32 |
+| Batch verification per signature | 25.53 µs | 25.35 µs | 1.13% | 21/32 |
+
+We alternated the stock native benchmark binaries on CPUs 4, 16, 22
+and 25 with `--alignment` and 24 valid signatures. In a separate
+experiment we fixed the round function's offset at 0, 16, 32 or 48
+bytes modulo 64, reserving space for the code size difference. The
+new permutation won 46 of 48 pairs across these offsets with a median
+6.80% saving. The single-signature result was sensitive to placement.
+
+Key generation and signing used warmed JSON runners on the same cores,
+alternating order for 12 pairs per core after warm-up. Both used the
+zero seed. Signing used the pruned 1,024-leaf fixture at indices 0–47
+with message bytes 0–35 and rebuilt the block on every request.
+All paired outputs matched.
+
 ### Scalar Keccak and address packing
 
 The portable and native builds share the same four-round scalar function.
