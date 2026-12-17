@@ -269,6 +269,29 @@ decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
 relates the array API to the reviewed specification on arbitrary inputs.
 
+For multiple checks, import `Fast.BatchVerify` and pass a list of
+`Fast.Verification` records to [`Fast.verifyMany`](Fast/BatchVerify.lean).
+Each record carries its own `pk`, `index`, `message` and `signature` buffer.
+The returned list contains one Boolean per input, in the same order.
+[`Implementation.verifyMany_eq_reviewed`](Statements/Implementation.lean)
+proves agreement with separate calls to the reviewed verifier for every
+list, including malformed inputs.
+
+Both single and batch verification pack 72 recovered WOTS endpoints into
+nine groups of eight. They reuse the key generator's layout for ten
+[compression blocks](Fast/VerifyCompression.lean). The
+[compression proof](Proof/Fast/VerifyCompression.lean) checks that this
+layout produces the same digest as the general compressor.
+
+For each group of eight signatures, the [batch loop](Fast/BatchVerify.lean)
+runs the ten compression permutations and the 32 path levels across
+independent signatures. Each lane uses its own seed, address, child order
+and expected root. If any input fails the initial length, index or digit
+checks, the other lanes finish individually using the work already done.
+The final one to seven inputs also use individual verification.
+The [loop proof](Proof/Fast/BatchVerify.lean) tracks the sibling offset
+and remaining index bits for each lane at every level.
+
 At each level the low bit of the current index selects the left or right
 child. Dividing by two gives the parent address and the index for the next
 iteration. The [path proof](Proof/Fast/VerifyPath.lean) relates the loop
@@ -625,7 +648,67 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Packed verification and batch throughput
+
+```sh
+taskset -c 11 .lake/build/bin/benchVerify --batch Tests/VerificationCorpus.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --batch Tests/VerificationCorpus.jsonl
+```
+
+The benchmark checks the expected results for every verification row.
+It also tests lengths 0–17, a corrupted last sibling and an out-of-range
+index in every lane, and a long list with 100,001 early rejections followed
+by eight valid signatures. For timing, it uses valid rows and repeats them
+to fill eight lanes when the file contains fewer than eight. It alternates
+the order of `xs.map Fast.Verification.verify` and `Fast.verifyMany xs` on
+the same prepared buffers. After one warm-up it reports the median of 200
+calls divided by the input count. This measures throughput once the inputs
+are available. It excludes time waiting to fill a batch.
+
+To reproduce the larger input set, install PyCryptodome and build the
+native runner and benchmark as above. The generator uses the signing
+benchmark's zero-seed pruned fixture and 36-byte message for indices 0–23.
+Add `--mutations` to include 2,496 one-bit changes across the WOTS values
+and path siblings. Both builds rejected every change.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native /tmp/xmss24.jsonl --check
+taskset -c 11 .lake/build/bin/benchVerify-native --batch /tmp/xmss24.jsonl
+```
+
+On a shared AVX-512 host, we pinned one process to each of CPUs 4, 16, 22
+and 25. For individual verification, we rotated the previous and new
+binaries with leanVM 0.23.0 over three native rounds and alternated the
+portable builds over two rounds. Times are medians in µs per signature
+across 288 native or 192 portable per-signature measurements. Reductions
+are medians paired by CPU, round and signature.
+
+| Individual verification | Previous | Packed | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Native list | 88.39 | 84.89 | 4.1% |
+| Native buffer | 67.68 | 64.21 | 5.3% |
+| Portable list | 119.77 | 116.18 | 3.2% |
+| Portable buffer | 99.10 | 95.74 | 3.5% |
+
+Native WOTS compression fell from 14.99 to 11.54 µs. The individual
+path still took about 28 µs. For context, individual leanVM verification
+took 43.83 µs through its C ABI with the index already attached.
+
+The separate `--batch` experiment timed a list of 24 prepared requests
+per call. Both columns include traversing that list and returning the
+24 results. We ran five rounds on each of the same four CPUs. Each time
+is the median across 20 runs in µs per signature. Each reduction compares
+the two methods within a run before taking the median.
+
+| Build | Individual calls over list | Groups of eight | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Native | 76.39 | 50.61 | 34.2% |
+| Portable | 111.08 | 107.92 | 3.4% |
+
 #### Borrowed input, SIMD tails and direct buffer reads
+
+The following measurements predate packed verification and batching.
 
 We compared the previous and current builds on 24 signatures at indices
 0–23 from the zero-seed pruned key, using the signing benchmark's 36-byte

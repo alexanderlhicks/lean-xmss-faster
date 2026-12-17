@@ -2,6 +2,7 @@ module
 
 public import Fast.Search
 public import Fast.VerifyPath
+public import Fast.VerifyCompression
 public import Fast.BlockTree
 
 @[expose] public section
@@ -33,26 +34,42 @@ def hasBytes (n : Nat) (xs : @& Bytes) : Bool :=
     if n < 8 then false else hasBytes (n - 8) rest
   | tail => decide (tail.length = n)
 
-@[inline] def verifyParts {α : Type} (pop : α → Node × α)
-    (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) : Bool := Id.run do
+/-- Share input checks and WOTS recovery between individual and batched checks.
+The continuation receives the expected root, public seed, endpoints and path cursor. -/
+@[inline] def verifyPartsWith {α β : Type} (pop : α → Node × α)
+    (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) (reject : β)
+    (finish : Bytes → Bytes → List Node → α → β) : β :=
   let root := pk.take N
   let P := pk.drop N
   let ds := digits P root e m R
-  if ds.sum ≠ T then pure false else do
+  if ds.sum ≠ T then reject else
     let (ends, siblings) := endpointsAndPathWith pop P e data ds
-    pure (climbWith pop P (compress P e ends) e siblings == root)
+    finish root P ends siblings
+
+@[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
+    (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
+  let value := VerifyCompression.digest (VerifyCompression.prepare P e ends)
+  climbWith pop P value e siblings == root
+
+@[inline] def verifyParts {α : Type} (pop : α → Node × α)
+    (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) : Bool :=
+  verifyPartsWith pop pk e m R data false (checkRoot pop e)
 
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ hasBytes SIG sig ≠ true then
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
+@[inline] def verifyBufferWith {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : Bytes → Bytes → List Node → Nat → β) : β :=
+  if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
+    reject
+  else verifyPartsWith (Signature.pop sig) pk e m (sig.extract 0 N).data.toList N reject finish
+
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
-    false
-  else verifyParts (Signature.pop sig) pk e m (sig.extract 0 N).data.toList N
+  verifyBufferWith pk e m sig false (checkRoot (Signature.pop sig) e)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
