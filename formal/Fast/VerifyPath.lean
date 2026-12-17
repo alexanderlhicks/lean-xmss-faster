@@ -1,6 +1,7 @@
 module
 
 public import Fast.Recover
+public import Fast.VerifyHeader
 
 @[expose] public section
 
@@ -60,7 +61,7 @@ end Signature
 @[inline] def endpointsAndPathWith {α : Type} (pop : α → Node × α)
     (P : Bytes) (leaf : Nat) (data : α) (ds : List Nat) : List Node × α :=
   let (values, path) := popNodes pop V data
-  (Recover.endpoints (chainHeader P leaf) ds values, path)
+  (Recover.endpoints (verifyHeader P CHAIN leaf) ds values, path)
 
 abbrev endpointsAndPath := endpointsAndPathWith popNode
 
@@ -85,7 +86,7 @@ Its quotient by two is both the parent address and the next index. -/
 
 @[inline] def climbWith {α : Type} (pop : α → Node × α)
     (P : Bytes) (value : Node) (e : Nat) (path : α) : Bytes :=
-  let header := singleInit (treePrefix P).toArray
+  let header := verifyHeader P TREE 0
   writeNode (climbLoop pop header H 0 e value path)
 
 abbrev climb := climbWith popNode

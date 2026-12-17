@@ -2,6 +2,7 @@ module
 
 public import Fast.VerifyCompression
 public import Proof.Fast.LeafBatch
+public import Proof.Fast.VerifyHeader
 
 @[expose] public section
 
@@ -28,6 +29,7 @@ theorem digest_prepare (P : Bytes) (index : Nat) (ends : List Node) :
   · rename_i h
     obtain ⟨hp, hn⟩ := h
     have hh : (P ++ adrs WOTS_PK index).length = 40 := by simp [hp, adrs, be_length, N]
+    rw [verifyHeader_pk P WOTS_PK index hp]
     unfold compress Compression.digest
     rw [ite_eq_left ⟨hh, by rw [hn]⟩]
     obtain ⟨a, r, rfl, ha⟩ := group 64 ends hn

@@ -651,6 +651,41 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Direct address packing
+
+Verification now [packs the public seed and address](Fast/VerifyHeader.lean)
+directly into four Keccak lanes for WOTS recovery, compression and path
+hashing. The layer and tree fields are zero in XMSS. The domain byte
+and the four big-endian bytes of the key-pair index occupy the last
+five bytes of the prefix. The [header proof](Proof/Fast/VerifyHeader.lean)
+checks both the 32-byte prefix and the 40-byte compression header
+against their byte encodings. Unusual seed lengths use the previous
+prefix encoder.
+
+We repeated the individual verification experiment on the 24 signatures
+described below. Times are medians in µs per signature over three native
+rounds or two portable rounds on CPUs 4, 16, 22 and 25 of a shared AVX-512
+host. We rotated the two native builds with leanVM 0.23.0 and alternated
+the two portable builds. The percentage is the median reduction across
+matching signatures, rounds and CPUs.
+
+| Verification | Previous | Direct packing | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Native list | 85.36 | 80.64 | 5.5% |
+| Native buffer | 64.08 | 59.20 | 8.2% |
+| Portable list | 111.72 | 106.48 | 4.0% |
+| Portable buffer | 92.92 | 88.29 | 5.1% |
+
+Native WOTS recovery went from 25.30 to 23.80 µs, compression from
+11.77 to 9.24 µs and the authentication path from 28.62 to 27.81 µs.
+Individual leanVM verification took 46.50 µs through its C ABI.
+
+In a separate comparison of `Fast.verifyMany`, we alternated the native
+builds for six rounds on each of CPUs 5, 9, 27 and 31. With 24 prepared
+inputs per call, the median time per signature went from 48.48 to
+41.22 µs, a 14.2% paired reduction. This is throughput for ready batches.
+The single-signature measurements above use different CPUs and call sizes.
+
 #### WOTS recovery and digest input
 
 The [verifier](Fast/Driver.lean) appends each part of the digest input

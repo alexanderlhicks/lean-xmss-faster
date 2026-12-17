@@ -112,7 +112,8 @@ theorem climb_eq (P : Bytes) (value : Node) (e : Nat) (path : Bytes)
   dsimp only
   have h := climbLoop_eq (singleInit (treePrefix P).toArray) e H 0 value path
   rw [Nat.pow_zero, Nat.div_one] at h
-  rw [h, ← readNodes_eq _ _ hs, List.zipIdx_map]
+  unfold treePrefix at h
+  rw [verifyHeader_eq, h, ← readNodes_eq _ _ hs, List.zipIdx_map]
   exact climbFold_eq P e hp _ value
 
 theorem hasBytes_iff (n : Nat) (xs : Bytes) : hasBytes n xs = true ↔ xs.length = n := by
