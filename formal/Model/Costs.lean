@@ -54,8 +54,9 @@ the requested index, and the request and the answer are added to the transcript.
 noncomputable def signingOracles
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (secretKey : SecretKey) :
-    QueryImpl (RandomPermutationOracles + SigningOracle Index Message Signature)
-      (StateT (QueryLog (SigningOracle Index Message Signature)) (OracleComp RandomPermutationOracles))
+    QueryImpl (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+      (StateT (QueryLog (Index × Message →ₒ Option Signature))
+        (OracleComp RandomPermutationOracles))
   | .inl t => liftM (RandomPermutationOracles.query t)
   | .inr request => do
       let answer ← liftM (scheme.sign secretKey request.1 request.2)
@@ -69,14 +70,17 @@ signer's calls of `π` for the last request. -/
 noncomputable def signingCostGame [DecidableEq Index]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature) (Index × Message)) :
+      OracleComp (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+        (Index × Message)) :
     OracleComp RandomPermutationOracles (Bool × Option Signature × ℕ) := do
   let seed ← liftM scheme.sampleSeed
   let (publicKey, secretKey) ← scheme.generateKeys seed
   let ((index, message), log) ←
     (simulateQ (signingOracles scheme secretKey) (adversary publicKey)).run []
   let (answer, calls) ← withQueryCost permutationCallCost (scheme.sign secretKey index message)
-  return (decide (NoIndexReused (log ++ [⟨(index, message), answer⟩])), answer, calls)
+  let requests : QueryLog (Index × Message →ₒ Option Signature) :=
+    log ++ [⟨(index, message), answer⟩]
+  return (decide ((requests.map fun entry ↦ entry.1.1).Nodup), answer, calls)
 
 /-- Signing within `calls` calls of `π`, at a leaf index and for a message an adversary chooses:
 every adversary that, on any public key, makes at most `q` calls of `π` and `π⁻¹` on every path, asks
@@ -88,7 +92,8 @@ def SignsWithin [DecidableEq Index]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (calls : ℕ) (failure : ℕ → ℝ≥0∞) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature) (Index × Message),
+      OracleComp (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+        (Index × Message),
     (∀ publicKey, QueryCostAtMost (adversary publicKey) ownCalls q) →
       Pr{let out ← runWithRandomPermutation (signingCostGame scheme adversary)}[
         out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤ failure q
