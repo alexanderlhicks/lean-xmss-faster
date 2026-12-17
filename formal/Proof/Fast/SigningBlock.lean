@@ -15,11 +15,30 @@ theorem SigningBlock.select_lower (parallel : Bool) (previous : Option SigningBl
   cases previous with
   | none => exact levelsWith_eq _ _ _ _ _ _
   | some block =>
-    simp only [select]
+    simp only [select, lookup]
+    by_cases h : block.first = blockStart CACHED e ∧ block.P = sk.P ∧ block.S = sk.S
+    · rw [ite_eq_left h]
+      exact block.valid.trans (by rw [levelsWith_eq, h.1, h.2.1, h.2.2])
+    · rw [ite_eq_right h]
+      exact levelsWith_eq _ _ _ _ _ _
+
+/-- The overlapped schedule returns the same result and the same block as
+searching first and selecting a block only on success. -/
+theorem SigningBlock.prepare_eq (parallel : Bool) (previous : Option SigningBlock) (limit : Nat)
+    (sk : SecretKey) (e : Nat) (search : Unit → ParallelSearch.Result) :
+    prepare parallel previous limit sk e search =
+      ((search ()).1.map (·, select parallel previous sk e), (search ()).2) := by
+  simp only [prepare, select]
+  cases lookup previous sk (blockStart CACHED e) with
+  | some block => rfl
+  | none =>
+    dsimp only
     split
     · rename_i h
-      rw [block.valid, levelsWith_eq, h.1, h.2.1, h.2.2]
-    · exact levelsWith_eq _ _ _ _ _ _
+      obtain ⟨rfl, _, hp, _, _⟩ := h
+      simp only [BlockTree.parallelWith_eq, build, levelsWith, hp, Nat.le_refl, and_self, ↓reduceIte]
+      rfl
+    · rfl
 
 attribute [local irreducible] keccak randomizerTries signatureWithPath levels
 
@@ -30,7 +49,7 @@ theorem signCachedUsing_eq (parallel : Bool) (previous : Option SigningBlock) (l
   unfold signCachedUsing signTriesWith
   split
   · rfl
-  · simp only [ParallelSearch.randomizerTriesUsing_eq]
+  · simp only [SigningBlock.prepare_eq, ParallelSearch.randomizerTriesUsing_eq]
     generalize randomizerTries sk.P sk.root e m _ limit 0 = result
     rcases result with ⟨_ | ⟨R, ds⟩, tries⟩
     · rfl

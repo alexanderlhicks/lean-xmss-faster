@@ -53,12 +53,19 @@ def collect (h : Nat) : List (Task (List (Array Node))) → List (Array Node)
   | [] => List.replicate (h+1) #[]
   | job :: rest => List.zipWith (· ++ ·) (collect h rest) job.get
 
-/-- Concatenate corresponding levels in address order, then hash the
-32 subtree roots together. Only the caller builds the top five levels. -/
-def parallel (P S : Bytes) (first h : Nat) : List (Array Node) :=
+/-- Schedule all subtrees before running independent work on the caller.
+Join every task in address order and finish the top five levels before
+returning either result. -/
+def parallelWith {α : Type} (P S : Bytes) (first h : Nat) (work : Unit → α) :
+    α × List (Array Node) :=
   let header := singleInit (treePrefix P).toArray
-  let low := collect h (schedule P S header first h 32)
-  low.dropLast ++ rows header first 5 h (low.getLastD #[])
+  let jobs := schedule P S header first h 32
+  let result := work ()
+  let low := collect h jobs
+  (result, low.dropLast ++ rows header first 5 h (low.getLastD #[]))
+
+def parallel (P S : Bytes) (first h : Nat) : List (Array Node) :=
+  (parallelWith P S first h (fun _ ↦ ())).2
 
 def path (pick : Nat → Nat) (h z : Nat) (levels : List (Array Node)) : List Bytes :=
   (List.range h).map fun i ↦ nodeAt levels i (pick (i + z))

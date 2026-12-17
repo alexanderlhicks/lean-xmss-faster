@@ -192,10 +192,14 @@ private theorem rows_join (header : Packed) (first h z top : Nat) (a : Array Nod
       List.cons_append, show h+1+z = h+(z+1) by omega, ih,
       show h+1+top = h+top+1 by omega, rows.eq_2 header first z a (h+top)]
 
+theorem parallelWith_eq {α : Type} (P S : Bytes) (first h : Nat) (work : Unit → α) :
+    parallelWith P S first h work = (work (), parallel P S first h) := by
+  rfl
+
 theorem parallel_eq (P S : Bytes) (first h : Nat) :
     parallel P S first h = merkleNodes (singleInit (treePrefix P).toArray) first (h+5)
       (LeafBatch.generate P S first (2^(h+5))).toArray := by
-  simp only [parallel]
+  simp only [parallel, parallelWith]
   have join := rows_join (singleInit (treePrefix P).toArray) first h 0 5
     (LeafBatch.generate P S first (32 * 2^h)).toArray
   simp only [Nat.add_zero] at join

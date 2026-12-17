@@ -114,8 +114,9 @@ The default stays sequential.
 For example, to use eight worker threads and retain the last block, run
 `LEAN_NUM_THREADS=8 .lake/build/bin/fast-native --parallel --cache-block`.
 Omit `--cache-block` to discard each block after signing. Verification is
-unchanged. See the [tree](#parallel-tree-construction) and
-[search](#parallel-randomizer-search) measurements.
+unchanged. Full-budget signing can [overlap search and tree construction](#overlapping-search-and-tree-construction)
+when the runner needs a new block. See also the separate [tree](#parallel-tree-construction)
+and [search](#parallel-randomizer-search) measurements.
 
 `keygen` with a hex `seed` computes the full tree over 2³² leaves. The formal bound is over
 one trillion Keccak-f calls, so the corpus exercises reduced-tree keygen with `keygenReduced`.
@@ -943,7 +944,7 @@ and hence `Classical.choice`. The [runner test](scripts/check_signing_cache.py)
 checks two hits in one window, hits on both sides of task and window
 boundaries, exhaustion and wraparound.
 
-The following comparisons isolate the search change. Both native runners
+These measurements predate overlap and isolate the search change. Both native runners
 used `--parallel` with the same CPU allocation. The earlier runner only
 parallelized tree construction. Each measurement used 48 matched pairs
 on the shared AVX-512 VM, alternating order with the same disposable
@@ -952,7 +953,7 @@ before timing. Each signature and attempt count matched, and each
 signature verified. Times are medians in milliseconds including JSON
 round trips. Speedups are medians of the paired ratios.
 
-| CPUs | Rebuild, earlier / current | Speedup | Cache hit, earlier / current | Speedup |
+| CPUs | Rebuild, serial / parallel search | Speedup | Cache hit, serial / parallel search | Speedup |
 | ---: | ---: | ---: | ---: | ---: |
 | 1 | 35.91 / 42.70 | 0.83× | 10.73 / 18.00 | 0.54× |
 | 2 | 31.00 / 27.65 | 1.06× | 11.31 / 12.40 | 0.86× |
@@ -965,13 +966,48 @@ Use the sequential default on one or two CPUs. In a separate comparison
 against that default, 32-CPU stateless signing took 6.07 ms versus
 35.45 ms on one CPU, a median paired speedup of 5.75×.
 
-To reproduce the search comparison, set `PREVIOUS` to an earlier
-parallel-tree runner. Omit `--baseline "$PREVIOUS"` to compare against
-the current sequential mode.
+### Overlapping search and tree construction
+
+When signing needs a new block, `--parallel` queues the 32 subtrees,
+starts the randomizer search on the caller, then collects the subtrees
+in address order and builds the top five levels. The search and tree
+share the Lean task pool. This applies to stateless signing and cache
+misses with the full 2³²-attempt budget, 18-byte parameter and root,
+and 32-byte seed.
+
+A cache hit skips tree construction. Smaller budgets and unusual key
+lengths keep search first so exhaustion can skip the entire build.
+If the full budget runs out during overlap, the runner finishes the
+tree work, discards the new block and keeps the previous cache.
+[`SigningBlock.prepare_eq`](Proof/Fast/SigningBlock.lean) proves that
+the search result, attempt count and selected block agree with searching
+first. It uses [`BlockTree.parallelWith_eq`](Proof/Fast/BlockTree.lean).
+
+Both native runners already parallelized search and tree construction.
+The earlier runner finished the search before starting the tree. Each
+row uses 96 matched pairs per measured mode on the shared AVX-512 VM,
+with identical CPU masks and thread counts. After warming at index 1,023,
+the runners alternated order at indices 0–95. All signatures and attempt
+counts matched, and every signature verified outside the timer. Times
+are median milliseconds including JSON round trips. Speedups are medians
+of paired time ratios.
+
+| CPUs | Rebuild, before / after | Speedup | Faster rebuilds | Cache hit, before / after | Speedup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 40.010 / 41.283 | 0.98× | 32/96 | — | — |
+| 2 | 23.621 / 23.903 | 1.02× | 63/96 | — | — |
+| 4 | 12.994 / 12.388 | 1.05× | 72/96 | 6.476 / 6.538 | 1.01× |
+| 8 | 8.441 / 7.903 | 1.06× | 73/96 | 4.001 / 4.175 | 1.01× |
+| 16 | 7.171 / 6.391 | 1.11× | 85/96 | 2.985 / 2.945 | 1.00× |
+| 32 | 5.779 / 4.975 | 1.14× | 82/96 | 2.690 / 2.703 | 1.01× |
+
+Set `PREVIOUS` to the parallel runner that performed the two phases in
+sequence. Omit `--baseline "$PREVIOUS"` to compare with the current
+sequential mode on one CPU.
 
 ```sh
-python3 scripts/bench_parallel.py --runs 48 --baseline "$PREVIOUS"
-python3 scripts/bench_parallel.py --runs 48 --baseline "$PREVIOUS" --cache-block
+python3 scripts/bench_parallel.py --runs 96 --cores 1 2 4 8 16 32 --baseline "$PREVIOUS"
+python3 scripts/bench_parallel.py --runs 96 --cores 4 8 16 32 --baseline "$PREVIOUS" --cache-block
 ```
 
 ### Key generation and signing benchmark
