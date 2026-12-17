@@ -294,10 +294,18 @@ of the next field, avoiding a concatenated list and array. Nonstandard
 lengths use the general hash. The [packing proof](Proof/Fast/Driver.lean)
 covers the four-byte big-endian index, padding and both length branches.
 
-Every verification path checks the digest weight before allocating the 72
-base-four digits. The [digit proof](Proof/Fast/Driver.lean) equates this
-check to summing the full list and shows that byte shifts recover the
-specification's digit order.
+Every verification path checks the digest weight before WOTS recovery.
+Buffered, cached and batch verification keep the digest packed. They
+read each two-bit digit by index, first to group chains and again to
+restore the recovered endpoints to signature order. The list API still
+uses the original digit list.
+
+[`digestDigit_eq`](Proof/Fast/Driver.lean) proves that all 72 indexed
+reads reproduce that list in order. The [grouping proof](Proof/Fast/VerifyPath.lean)
+and [endpoint proof](Proof/Fast/VerifyCompression.lean) cover both passes.
+[`recoveredDigest_eq`](Proof/Fast/Driver.lean) equates the resulting
+compression input and path offset, including the fallback for short
+buffers and nonstandard seed lengths.
 
 For signatures arriving one at a time from the same 1,024-leaf block,
 import `Fast.CachedVerify` and open `leanXMSS`. Start with `none` and pass the returned
@@ -776,12 +784,53 @@ The following commands check eight-way recovery at starting digits
 0 through 4 on both builds, all partial batch sizes, signature node
 reads of lengths 0–18 at offsets 0–17, exact and oversized input lengths,
 truncated WOTS and sibling ranges, offsets up to `USize.size` and paths that
-exercise each of the 32 index bits.
+exercise each of the 32 index bits. They also compare every indexed digit
+with the list decoder on 256 successive Keccak outputs.
 
 ```sh
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Reading WOTS digits directly from the digest
+
+`--digits` compares the list and packed readers. Preparation starts
+from the message digest and includes digit decoding, grouping, chain
+recovery and packing. The benchmark checks all ten compression blocks
+and the offset of the first sibling outside the timer. It then measures
+complete buffered verification without a cache.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --digits /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --digits /tmp/xmss24.jsonl
+```
+
+Each run alternated the readers over 200 timed pairs after warm-up on
+CPU 4, 16, 22 or 25 on a shared AVX-512 host. Times are medians in
+microseconds per signature. Savings are the median percentage saved
+within a run. The larger fixture uses `--count 120`.
+
+| Operation | Signatures | List µs | Packed µs | Paired savings | Packed faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native preparation | 24 | 15.97 | 15.51 | 3.41% | 16/16 |
+| Native verification | 24 | 50.96 | 49.69 | 1.98% | 15/16 |
+| Portable preparation | 24 | 49.28 | 48.93 | 0.48% | 12/16 |
+| Portable verification | 24 | 84.14 | 83.76 | 0.53% | 12/16 |
+| Native preparation | 120 | 16.87 | 16.17 | 4.30% | 4/4 |
+| Native verification | 120 | 53.78 | 52.91 | 1.60% | 3/4 |
+| Portable preparation | 120 | 55.98 | 55.54 | 1.09% | 4/4 |
+| Portable verification | 120 | 91.26 | 91.42 | −0.01% | 2/4 |
+
+For 24 signatures, complete verification dropped from 10,140 to 8,412
+Lean heartbeats in the native build and from 12,052 to 10,324 in the
+portable build. Both saved 72 allocation events per signature. The
+portable end-to-end timing difference was small and varied by run.
+
+As a separate check, we alternated the previous and current executables
+on the same CPU with 24 signatures. In the buffered column of `--cached`,
+the new native executable was 1.45% faster (12 wins in 16 pairs). The
+portable executable was 0.19% slower (8 wins in 16 pairs).
 
 #### Reading WOTS nodes in pairs
 

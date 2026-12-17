@@ -43,7 +43,7 @@ private theorem takeNext_eq {β : Type} {ds : List Nat} {zero one two done : Lis
     {v : Node} {vs : List Node} (h : Recover.merge ds zero one two done = v :: vs)
     (k : Node → List Nat → List Node → List Node → List Node → List Node → β) (result : β)
     (step : ∀ ds z o t u, Recover.merge ds z o t u = vs → k v ds z o t u = result) :
-    takeNext ds zero one two done k = result := by
+    takeNext (ds.headD 0) ds.tail zero one two done k = result := by
   cases ds with
   | nil =>
     simp only [Recover.merge] at h
@@ -68,17 +68,26 @@ private theorem takeNext_eq {β : Type} {ds : List Nat} {zero one two done : Lis
       obtain ⟨rfl, rfl⟩ := h
       exact step _ _ _ _ _ rfl
 
+theorem gatherWith_eq (digit : Nat → Nat) (pos n : Nat) (zero one two done : List Node)
+    (a b c d e f g : Node) (header p0 p1 p2 p3 p4 p5 p6 p7 p8 : Packed) :
+    gatherWith digit Nat.succ pos zero one two done a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 n =
+      gather (digitsFrom digit pos n) zero one two done a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 n := by
+  induction n generalizing pos zero one two done a b c d e f g p0 p1 p2 p3 p4 p5 p6 p7 p8 with
+  | zero => rfl
+  | succ n ih =>
+    simp only [gather, gatherWith, digitsFrom, List.headD_cons, List.tail_cons, takeNext, ih]
+
 /-- With no digits left, the zero group is already in signature order.
 Use that case to separate the permutation of nodes from packing. -/
 private theorem gather_eq (ds : List Nat) (zero one two done : List Node)
     (a b c d e f g : Node) (header p0 p1 p2 p3 p4 p5 p6 p7 p8 : Packed)
     (vs : List Node) (h : Recover.merge ds zero one two done = vs) :
-    gather ds zero one two done a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 vs.length =
-      gather [] vs [] [] [] a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 vs.length := by
+    gatherWith (fun ds : List Nat ↦ ds.headD 0) List.tail ds zero one two done a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 vs.length =
+      gatherWith (fun ds : List Nat ↦ ds.headD 0) List.tail [] vs [] [] [] a b c d e f g header p0 p1 p2 p3 p4 p5 p6 p7 p8 vs.length := by
   induction vs generalizing ds zero one two done a b c d e f g p0 p1 p2 p3 p4 p5 p6 p7 p8 with
   | nil => rfl
   | cons v vs ih =>
-    rw [List.length_cons, gather, gather]
+    rw [List.length_cons, gatherWith, gatherWith]
     apply takeNext_eq h
     intro ds z o t u he
     simp only [takeNext, List.headD_nil, List.tail_nil, List.headD_cons, List.tail_cons]
@@ -89,7 +98,7 @@ set_option maxHeartbeats 1500000 in
 private theorem blocks_eq (P : Bytes) (index : Nat) (s : Cursor) (hp : P.length = N)
     (hn : s.ends.length = V) :
     blocks (verifyHeader P WOTS_PK index) s = prepare P index s.ends := by
-  unfold blocks prepare
+  unfold blocks blocksWith prepare
   rw [ite_eq_left ⟨hp, hn⟩]
   dsimp only
   rw [← hn, gather_eq (vs := s.ends)]

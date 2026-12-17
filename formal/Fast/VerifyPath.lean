@@ -50,16 +50,18 @@ def node (buf : @& ByteArray) (i : Nat) : Node :=
 
 /-- Each step consumes two digits and 36 bytes. Prepend the second node
 first so that every group stays in increasing chain-address order. -/
-def readPairs (buf : @& ByteArray) :
-    (n : Nat) → Nat → List Nat → (i : Nat) →
+@[specialize] def readPairsWith {α : Type} (head : α → Nat) (next : α → α) (buf : @& ByteArray) :
+    (n : Nat) → Nat → α → (i : Nat) →
     i + n * 36 ≤ buf.size → i + n * 36 ≤ USize.size → Recover.Partition Nat
   | 0, _, _, i, _, _ => ⟨[], [], [], [], i⟩
   | n + 1, j, ds, i, h, k =>
-    let g := readPairs buf n (j + 2) ds.tail.tail (i + 36) (by omega) (by omega)
+    let g := readPairsWith head next buf n (j + 2) (next (next ds)) (i + 36) (by omega) (by omega)
     let second := packNode (fullByte buf (i + 18) ⟨by omega, by omega⟩)
-    let g := g.prepend (ds.tail.headD 0) (j + 1) second
+    let g := g.prepend (head (next ds)) (j + 1) second
     let first := packNode (fullByte buf i ⟨by omega, by omega⟩)
-    g.prepend (ds.headD 0) j first
+    g.prepend (head ds) j first
+
+abbrev readPairs := readPairsWith (fun ds : List Nat ↦ ds.headD 0) List.tail
 
 /-- Check the complete WOTS range once. Preserve zero padding for short buffers. -/
 def readWots (buf : ByteArray) (i : Nat) (ds : List Nat) : Recover.Partition Nat :=

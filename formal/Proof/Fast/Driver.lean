@@ -68,13 +68,36 @@ private theorem digestDigits_eq (d : Keccak.Digest256) :
   simp only [digestDigits, wordDigits, prependDigits_eq]
   rfl
 
+set_option maxRecDepth 8192 in
+theorem digestDigit_eq (d : Keccak.Digest256) :
+    digitsFrom (digestDigit d) 0 V = digestDigits d := by
+  rfl
+
+theorem VerifyCompression.recoveredDigest_eq (sig : ByteArray) (P : Bytes) (index offset : Nat)
+    (d : Keccak.Digest256) :
+    VerifyCompression.recoveredDigest sig P index offset d =
+      VerifyCompression.recoveredBuffer sig P index offset (digestDigits d) := by
+  unfold VerifyCompression.recoveredDigest
+  split
+  · rename_i h
+    have bounds : offset + V / 2 * 36 ≤ sig.size ∧ offset + V / 2 * 36 ≤ USize.size :=
+      ⟨h.1, h.2.1⟩
+    simp only [VerifyCompression.recoveredBuffer, Signature.readWots, dite_eq_left bounds,
+      Signature.readPairsWith_eq, show V / 2 * 2 = V by decide, digestDigit_eq,
+      VerifyCompression.fromGroups, ite_eq_left h.2.2, VerifyCompression.blocks,
+      VerifyCompression.blocksWith, VerifyCompression.gatherWith_eq]
+  · rfl
+
 theorem checkedDigits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     checkedDigits P root e m R =
       if (digits P root e m R).sum ≠ T then none else some (digits P root e m R) := by
-  unfold checkedDigits digits
+  unfold checkedDigits checkedDigest digits
   dsimp only
   generalize messageDigest P root e m R = d
   rw [laneWeight_eq _ _ _ d[3], digest_eta, digestDigits_eq]
+  split
+  · rfl
+  · exact congrArg some (digestDigits_eq d)
 
 theorem joinWord_eq (xs ys : Bytes) : joinWord xs ys = popWord (xs ++ ys) := by
   unfold joinWord
@@ -241,26 +264,26 @@ theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
     verifyBufferPrepared pk e m sig reject finish =
       verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
-  unfold verifyBufferPrepared verifyBufferUsing verifyPartsUsing
-  simp only [VerifyCompression.recoveredBuffer_eq]
+  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest
+  simp only [VerifyCompression.recoveredDigest_eq, VerifyCompression.recoveredBuffer_eq]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
   rw [verifyBuffer, verifyBufferPrepared_eq]
-  unfold verifyBufferUsing verify
+  unfold verifyBufferUsing verifyBufferDigest verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
   · have hr : (sig.extract 0 N).data.toList = sig.data.toList.take N := by
       simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
     rw [hr]
-    unfold verifyParts verifyPartsUsing
+    unfold verifyParts verifyPartsUsing checkedDigits
     dsimp only
-    cases checkedDigits (pk.drop N) (pk.take N) e m (sig.data.toList.take N) with
+    cases checkedDigest (pk.drop N) (pk.take N) e m (sig.data.toList.take N) with
     | none => rfl
     | some ds =>
       dsimp only
-      simp only [checkBuffer_eq, checkPrepared_eq, VerifyCompression.recovered_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
+      simp only [Option.map_some, checkBuffer_eq, checkPrepared_eq, VerifyCompression.recovered_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
         climbWith, climbPath_eq, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors
