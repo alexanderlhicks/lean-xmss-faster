@@ -86,7 +86,7 @@ end CachedVerify
 
 theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = x.verify := by
-  unfold verifyCached Verification.verify verifyBuffer verifyBufferUsing
+  unfold verifyCached Verification.verify verifyBuffer verifyBufferPrepared verifyBufferUsing
   split
   · rfl
   · unfold verifyPartsUsing
@@ -98,7 +98,7 @@ theorem verifyCached_eq (x : Verification) (cache : PathCache) :
 /-- Invalid requests cannot evict a previously verified path. -/
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
-  unfold verifyCached verifyBufferUsing
+  unfold verifyCached verifyBufferPrepared verifyBufferUsing
   split
   · exact fun _ ↦ rfl
   · unfold verifyPartsUsing

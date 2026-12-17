@@ -272,6 +272,10 @@ private def checkChainStarts (header : Packed) (buf : ByteArray) : IO Unit := do
     unless unpack (Leaf8.packEndpoints actual) == unpack (Leaf8.packEndpoints expected) do
       throw (IO.userError s!"eight-way WOTS mismatch at starting digit {start}")
 
+private def encodeGroups (g : Fast.Recover.Partition Nat) :=
+  let enc := fun (xs : List Fast.Recover.Input) ↦ xs.map fun (v, i) ↦ (Fast.writeNode v, i)
+  (enc g.zero, enc g.one, enc g.two, g.done.map Fast.writeNode, g.path)
+
 /-- Check each residue modulo eight for all three unfinished chain groups.
 Use a nonconstant signature so an ordering error changes the output. -/
 private def checkRecovery : IO Unit := do
@@ -286,6 +290,14 @@ private def checkRecovery : IO Unit := do
   let data := (List.range ((V + H) * N)).map fun i ↦ (i * 73 + i / N).toUInt8
   let buf := data.toByteArray
   checkChainStarts (Fast.verifyHeader P CHAIN (2 ^ H - 1)) buf
+  -- Check exact, oversized and truncated WOTS ranges, including an odd
+  -- number of complete nodes and an offset beyond machine-word addresses.
+  let short := (data.take (V * N + 5)).toByteArray
+  for i in [0, 4, 5, 6, 5 + N, short.size, USize.size] do
+    for ds in [[], [3], [0, 1, 2, 3, 4], (List.range V).map (· % 4)] do
+      let g := Fast.Recover.read (Fast.Signature.pop short) V 0 ds i
+      unless encodeGroups (Fast.Signature.readWots short i ds) == encodeGroups g do
+        throw (IO.userError s!"WOTS reader mismatch at offset {i}, digit count {ds.length}")
   let check := fun e ds ↦ do
     let expected := Fast.endpoints P e data ds
     let (ends, path) := Fast.endpointsAndPath P e data ds
@@ -294,7 +306,7 @@ private def checkRecovery : IO Unit := do
         nodes.map Fast.writeNode == expected.map Fast.writeNode && offset == V * N do
       throw (IO.userError s!"WOTS recovery mismatch at {e}")
     for seed in [P, P.drop 1] do
-      let (input, pos) := Fast.VerifyCompression.recovered (Fast.Signature.pop buf) seed e 0 ds
+      let (input, pos) := Fast.VerifyCompression.recoveredBuffer buf seed e 0 ds
       let reference := Fast.VerifyCompression.prepare seed e
         (Fast.endpointsAndPath seed e data ds).1
       unless pos == offset && compressionWords input == compressionWords reference do
@@ -411,6 +423,24 @@ private def benchRecovery (file : String) : IO Unit := do
   comparePair "recovery" inputs.length separate direct fun (ends, offset) ↦
     (ends.map Fast.writeNode, offset)
 
+/-- Use the original reader as a control, including for experiments that
+vary only the schedule or compression after reading the signature. -/
+private def verifyPerWotsNode (x : Fast.Verification) : Bool :=
+  Fast.verifyBufferUsing Fast.VerifyCompression.recovered x.pk x.index x.message x.signature false
+    (Fast.checkBuffer x.signature x.index)
+
+private def benchWots (file : String) : IO Unit := do
+  let inputs ← wotsInputs file
+  let perNode := fun _ : Unit ↦ inputs.map fun (x, _, ds) ↦
+    Fast.Recover.read (Fast.Signature.pop x.signature) V 0 ds N
+  let pairs := fun _ : Unit ↦ inputs.map fun (x, _, ds) ↦
+    Fast.Signature.readWots x.signature N ds
+  comparePair "grouping" inputs.length perNode pairs encodeGroups "pairs" "per-node"
+  let xs := inputs.map Prod.fst
+  unless (xs.map verifyPerWotsNode).all id do throw (IO.userError "valid signature rejected")
+  comparePair "verification" xs.length (fun _ ↦ xs.map verifyPerWotsNode)
+    (fun _ ↦ xs.map Fast.Verification.verify) id "pairs" "per-node"
+
 /-- Precompute digits only for the preparation measurement. Full verification
 includes all input checks, the message digest and the authentication path. -/
 private def benchFusion (file : String) : IO Unit := do
@@ -427,7 +457,7 @@ private def benchFusion (file : String) : IO Unit := do
     Fast.verifyBufferWith x.pk x.index x.message x.signature false
       fun root seed ends offset ↦
         Fast.checkBuffer x.signature x.index root seed (Fast.VerifyCompression.prepare seed x.index ends) offset
-  let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
+  let current := fun _ : Unit ↦ xs.map verifyPerWotsNode
   unless (current ()).all id do throw (IO.userError "valid signature rejected")
   comparePair "verification" xs.length previous current id
 
@@ -464,7 +494,7 @@ private def benchMixed (file : String) : IO Unit := do
   comparePair "preparation" inputs.length separate mixed (fun (leaf, offset) ↦
     (compressionWords leaf, offset)) "mixed"
   let xs := inputs.map Prod.fst
-  let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
+  let current := fun _ : Unit ↦ xs.map verifyPerWotsNode
   let trial := fun _ : Unit ↦ xs.map fun x ↦
     Fast.MixedRecover.verify x.pk x.index x.message x.signature
   unless (current ()).all id do throw (IO.userError "valid signature rejected")
@@ -479,13 +509,13 @@ and reconstruct exactly the same 76-byte block at each level. -/
 
 private def verifyFull (x : Fast.Verification) : Bool :=
   let pop := Fast.Signature.pop x.signature
-  Fast.verifyBufferUsing Fast.VerifyCompression.recovered x.pk x.index x.message x.signature false
+  Fast.verifyBufferPrepared x.pk x.index x.message x.signature false
     fun root seed input offset ↦
       let leaf := Fast.VerifyCompression.digest input
       Fast.matchesRoot (fullPath pop (Fast.verifyHeader seed TREE 0) x.index leaf offset) root
 
 private def verifyPerNode (x : Fast.Verification) : Bool :=
-  Fast.verifyBufferUsing Fast.VerifyCompression.recovered x.pk x.index x.message x.signature false
+  Fast.verifyBufferPrepared x.pk x.index x.message x.signature false
     (Fast.checkPrepared (Fast.Signature.pop x.signature) x.index)
 
 /-- Isolate loop, final-round or sibling-reader changes on the same buffers.
@@ -709,6 +739,7 @@ def main (args : List String) : IO Unit := do
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
+  if let ["--wots", file] := args then return ← benchWots file
   if let ["--fused", file] := args then return ← benchFusion file
   if let ["--recovery", file] := args then return ← benchRecovery file
   if args == ["--recovery"] then return ← checkRecovery
@@ -719,7 +750,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

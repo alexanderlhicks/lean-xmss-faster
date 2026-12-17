@@ -51,7 +51,7 @@ open Spec
 theorem recovered_eq {α : Type} (pop : α → Node × α) (P : Bytes) (index : Nat)
     (data : α) (ds : List Nat) :
     recovered pop P index data ds = VerifyCompression.recovered pop P index data ds := by
-  simp only [recovered, mixed_eq, separate, VerifyCompression.recovered]
+  simp only [recovered, mixed_eq, separate, VerifyCompression.recovered, VerifyCompression.fromGroups]
 
 theorem verify_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verify pk e m sig = verifyBuffer pk e m sig := by
@@ -59,6 +59,6 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     funext pop P index data ds
     exact recovered_eq pop P index data ds
   unfold verify verifyBuffer
-  rw [he]
+  rw [he, verifyBufferPrepared_eq]
 
 end leanXMSS.Fast.MixedRecover

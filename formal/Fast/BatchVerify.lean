@@ -28,7 +28,7 @@ structure Path where
   leaf : VerifyCompression.Input
 
 def prepare (x : Verification) : Option Path :=
-  verifyBufferUsing VerifyCompression.recovered x.pk x.index x.message x.signature none fun root P input offset ↦
+  verifyBufferPrepared x.pk x.index x.message x.signature none fun root P input offset ↦
     some ⟨verifyHeader P TREE 0, root, x.signature, x.index, offset, input⟩
 
 def finish (x : Path) : Bool :=

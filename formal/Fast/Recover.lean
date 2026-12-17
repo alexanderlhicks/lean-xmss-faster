@@ -106,6 +106,14 @@ structure Partition (α : Type) where
   done : List Node
   path : α
 
+@[inline] def Partition.prepend {α : Type} (g : Partition α) (digit i : Nat) (v : Node) :
+    Partition α :=
+  match digit with
+  | 0 => { g with zero := (v, i) :: g.zero }
+  | 1 => { g with one := (v, i) :: g.one }
+  | 2 => { g with two := (v, i) :: g.two }
+  | _ => { g with done := v :: g.done }
+
 /-- Classify a node immediately after reading it. Keep the chain address
 for unfinished values and store each value in just one list. -/
 @[specialize] def read {α : Type} (pop : α → Node × α) :
@@ -114,11 +122,7 @@ for unfinished values and store each value in just one list. -/
   | n + 1, i, ds, data =>
     let (v, rest) := pop data
     let g := read pop n (i + 1) ds.tail rest
-    match ds.headD 0 with
-    | 0 => { g with zero := (v, i) :: g.zero }
-    | 1 => { g with one := (v, i) :: g.one }
-    | 2 => { g with two := (v, i) :: g.two }
-    | _ => { g with done := v :: g.done }
+    g.prepend (ds.headD 0) i v
 
 /-- Return endpoints in signature order. If the digits run out, all
 remaining values have the default starting digit zero. -/

@@ -357,6 +357,16 @@ places it directly into the group for its starting digit. Each unfinished
 chain keeps its original index. The reader also returns the exact cursor
 where the authentication path begins. This removes the intermediate
 72-node list and the separate walk to classify its values.
+
+For buffered verification, [`Signature.readWots`](Fast/VerifyPath.lean)
+checks the entire 1,296-byte range once and reads two nodes per step.
+It prepends the second node first so even two chains with the same digit
+stay in order. A short or unaddressable range uses the per-node reader.
+[`readWots_eq`](Proof/Fast/VerifyPath.lean) proves equality of all four
+groups and the path offset for arbitrary buffers, offsets and digit lists.
+[`recoveredBuffer_eq`](Proof/Fast/VerifyCompression.lean) carries that
+equality through to the prepared compression input.
+
 Digit 3 already supplies the endpoint. The AVX-512 build uses batches of
 eight for groups of five or more. Other builds use batches of four. For
 two to four remaining chains both builds use four lanes. An incomplete
@@ -765,13 +775,55 @@ unused lanes of partial batches.
 The following commands check eight-way recovery at starting digits
 0 through 4 on both builds, all partial batch sizes, signature node
 reads of lengths 0–18 at offsets 0–17, exact and oversized input lengths,
-truncated sibling ranges, offsets up to `USize.size` and paths that
+truncated WOTS and sibling ranges, offsets up to `USize.size` and paths that
 exercise each of the 32 index bits.
 
 ```sh
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Reading WOTS nodes in pairs
+
+`--wots` compares the original per-node reader with one range check and
+36 pairs of reads. The grouping measurement starts with the digits and
+signature buffer. The benchmark checks the contents and order of all
+four groups, the chain addresses and the first sibling offset outside
+the timed region. The second measurement includes complete buffered
+verification without a cache.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --wots /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --wots /tmp/xmss24.jsonl
+```
+
+Each run alternated the readers in the same process for 200 timed pairs
+after warm-up, pinned to CPU 4, 16, 22 or 25 on a shared AVX-512 host.
+Times are median microseconds per signature. Savings are the median
+percentage saved within a run. Use `--count 120` for the larger fixture.
+
+| Operation | Signatures | Per node µs | Pairs µs | Paired savings | Pairs faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native grouping | 24 | 3.02 | 2.40 | 21.30% | 16/16 |
+| Native verification | 24 | 52.37 | 51.03 | 2.12% | 16/16 |
+| Portable grouping | 24 | 3.00 | 2.46 | 18.25% | 16/16 |
+| Portable verification | 24 | 82.61 | 81.84 | 0.88% | 13/16 |
+| Native grouping | 120 | 5.27 | 4.62 | 11.32% | 4/4 |
+| Native verification | 120 | 53.38 | 53.13 | 0.99% | 4/4 |
+| Portable grouping | 120 | 5.06 | 4.53 | 10.35% | 4/4 |
+| Portable verification | 120 | 88.45 | 88.08 | 0.57% | 3/4 |
+
+Both readers keep the nodes in lists until chain recovery. Complete
+verification used the same number of Lean heartbeats with either reader
+on 24 signatures, 10,164 in the native build and 12,076 in the portable
+build.
+
+The grouping improvement was consistent. The end-to-end change was
+small enough that separate processes gave mixed results. Alternating the
+previous and current binaries on the same core with 24 signatures, the
+buffered column of `--cached` was 0.5% slower in the native build (17 wins
+in 36 pairs) and 0.5% faster in the portable build (6 wins in 12 pairs).
 
 #### Fused recovery for variable-length chains
 

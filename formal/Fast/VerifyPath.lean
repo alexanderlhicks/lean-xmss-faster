@@ -48,6 +48,25 @@ def node (buf : @& ByteArray) (i : Nat) : Node :=
 
 @[inline] def pop (buf : ByteArray) (i : Nat) : Node × Nat := (node buf i, i + N)
 
+/-- Each step consumes two digits and 36 bytes. Prepend the second node
+first so that every group stays in increasing chain-address order. -/
+def readPairs (buf : @& ByteArray) :
+    (n : Nat) → Nat → List Nat → (i : Nat) →
+    i + n * 36 ≤ buf.size → i + n * 36 ≤ USize.size → Recover.Partition Nat
+  | 0, _, _, i, _, _ => ⟨[], [], [], [], i⟩
+  | n + 1, j, ds, i, h, k =>
+    let g := readPairs buf n (j + 2) ds.tail.tail (i + 36) (by omega) (by omega)
+    let second := packNode (fullByte buf (i + 18) ⟨by omega, by omega⟩)
+    let g := g.prepend (ds.tail.headD 0) (j + 1) second
+    let first := packNode (fullByte buf i ⟨by omega, by omega⟩)
+    g.prepend (ds.headD 0) j first
+
+/-- Check the complete WOTS range once. Preserve zero padding for short buffers. -/
+def readWots (buf : ByteArray) (i : Nat) (ds : List Nat) : Recover.Partition Nat :=
+  if h : i + (V / 2) * 36 ≤ buf.size ∧ i + (V / 2) * 36 ≤ USize.size then
+    readPairs buf (V / 2) 0 ds i h.1 h.2
+  else Recover.read (pop buf) V 0 ds i
+
 end Signature
 
 @[specialize] def popNodes {α : Type} (pop : α → Node × α) : Nat → α → List Node × α
