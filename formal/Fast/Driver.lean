@@ -46,11 +46,18 @@ def VerifyCompression.recoveredDigest (sig : ByteArray) (P : Bytes) (index offse
     (input, g.path)
   else VerifyCompression.recoveredBuffer sig P index offset (digestDigits d)
 
+/-- Two remaining randomizer bytes share a lane with the public seed. -/
+@[inline] def joinSeed (a b : UInt8) : Bytes → UInt64 × Bytes
+  | c :: d :: e :: f :: g :: h :: rest =>
+    (a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
+      (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) ||| (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56), rest)
+  | p => FastKeccak.popWord (a :: b :: p)
+
 /-- Finish one little-endian lane from the end of one field and the
 start of the next. The fixed layout uses two, four or six tail bytes. -/
 def joinWord (tail next : Bytes) : UInt64 × Bytes :=
   match tail, next with
-  | [a, b], c :: d :: e :: f :: g :: h :: rest
+  | [a, b], p => joinSeed a b p
   | [a, b, c, d], e :: f :: g :: h :: rest
   | [a, b, c, d, e, f], g :: h :: rest =>
     (a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
@@ -58,12 +65,8 @@ def joinWord (tail next : Bytes) : UInt64 × Bytes :=
   | xs, ys => FastKeccak.popWord (xs ++ ys)
 
 open FastKeccak in
-/-- Pack the 122-byte digest input in order. Read fields directly
-from their lists, including unaligned boundaries and the index. -/
-def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
-  let (w0, r) := popWord R
-  let (w1, r) := popWord r
-  let (w2, p) := joinWord r P
+/-- Finish the message block after the randomizer and six public seed bytes. -/
+@[inline] def finishMessageBlock (w0 w1 w2 : UInt64) (p root : Bytes) (e : Nat) (m : Bytes) : Packed :=
   let (w3, p) := popWord p
   let (w4, t) := joinWord p root
   let (w5, t) := popWord t
@@ -81,18 +84,43 @@ def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
     0x8000000000000000, 0, 0, 0, 0, 0, 0, 0, 0⟩
 
 open FastKeccak in
+/-- Pack the 122-byte digest input in order. Read fields directly
+from their lists, including unaligned boundaries and the index. -/
+def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
+  let (w0, r) := popWord R
+  let (w1, r) := popWord r
+  let (w2, p) := joinWord r P
+  finishMessageBlock w0 w1 w2 p root e m
+
+def messageBlockBuffer (P root : Bytes) (e : Nat) (m : Bytes) (sig : @& ByteArray)
+    (h : 18 ≤ sig.size) : FastKeccak.Packed :=
+  let r := Signature.packNode fun j ↦ (sig[j.val]'(by omega)).toUInt64
+  let (w2, p) := joinSeed (sig[16]'(by omega)) (sig[17]'(by omega)) P
+  finishMessageBlock r.lo r.mid w2 p root e m
+
+open FastKeccak in
 def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
   if R.length = N ∧ P.length = N ∧ root.length = N ∧ FRAME.length = 28 ∧ m.length = MSG_LEN then
     packedDigest (permute (messageBlock P root e m R))
   else keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
 
+open FastKeccak in
+/-- Hash the randomizer in place. The general path also accepts short buffers
+and nonstandard field lengths, with the same prefix as the list reader. -/
+def messageDigestBuffer (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Keccak.Digest256 :=
+  if h : 18 ≤ sig.size ∧ P.length = N ∧ root.length = N ∧ FRAME.length = 28 ∧ m.length = MSG_LEN then
+    packedDigest (permute (messageBlockBuffer P root e m sig h.1))
+  else messageDigest P root e m (sig.extract 0 N).data.toList
+
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   digestDigits (messageDigest P root e m R)
 
 /-- Reject the wrong digit sum before starting any chains. -/
-@[inline] def checkedDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Option Keccak.Digest256 :=
-  let d := messageDigest P root e m R
+@[inline] def checkWeight (d : Keccak.Digest256) : Option Keccak.Digest256 :=
   if laneWeight d[0] d[1] d[2] ≠ T then none else some d
+
+@[inline] def checkedDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Option Keccak.Digest256 :=
+  checkWeight (messageDigest P root e m R)
 
 def checkedDigits (P root : Bytes) (e : Nat) (m R : Bytes) : Option (List Nat) :=
   (checkedDigest P root e m R).map digestDigits
@@ -153,7 +181,8 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
-@[inline] def verifyBufferDigest {β γ : Type}
+@[inline] def verifyBufferDigestWith {β γ : Type}
+    (digest : Bytes → Bytes → Nat → Bytes → ByteArray → Keccak.Digest256)
     (recover : Bytes → Nat → Nat → Keccak.Digest256 → γ × Nat)
     (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
     (reject : β) (finish : Bytes → Bytes → γ → Nat → β) : β :=
@@ -162,11 +191,14 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
   else
     let root := pk.take N
     let P := pk.drop N
-    match checkedDigest P root e m (sig.extract 0 N).data.toList with
+    match checkWeight (digest P root e m sig) with
     | none => reject
     | some d =>
       let (input, offset) := recover P e N d
       finish root P input offset
+
+abbrev verifyBufferDigest {β γ : Type} :=
+  verifyBufferDigestWith (β := β) (γ := γ) messageDigestBuffer
 
 @[inline] def verifyBufferUsing {β γ : Type}
     (recover : (Nat → Node × Nat) → Bytes → Nat → Nat → List Nat → γ × Nat)

@@ -91,24 +91,33 @@ theorem VerifyCompression.recoveredDigest_eq (sig : ByteArray) (P : Bytes) (inde
 theorem checkedDigits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     checkedDigits P root e m R =
       if (digits P root e m R).sum ≠ T then none else some (digits P root e m R) := by
-  unfold checkedDigits checkedDigest digits
-  dsimp only
+  unfold checkedDigits checkedDigest checkWeight digits
   generalize messageDigest P root e m R = d
   rw [laneWeight_eq _ _ _ d[3], digest_eta, digestDigits_eq]
   split
   · rfl
   · exact congrArg some (digestDigits_eq d)
 
+theorem joinSeed_eq (a b : UInt8) (P : Bytes) :
+    joinSeed a b P = popWord (a :: b :: P) := by
+  iterate 6
+    cases P
+    · rfl
+    rename_i P
+  rfl
+
 theorem joinWord_eq (xs ys : Bytes) : joinWord xs ys = popWord (xs ++ ys) := by
   unfold joinWord
-  split <;> rfl
+  split
+  · exact joinSeed_eq _ _ _
+  all_goals rfl
 
 set_option maxHeartbeats 700000 in
 theorem messageBlock_eq (P root : Bytes) (e : Nat) (m R : Bytes)
     (hr : R.length = N) (hp : P.length = N) (ht : root.length = N)
     (hf : FRAME.length = 28) (hm : m.length = MSG_LEN) :
     messageBlock P root e m R = sparseInit (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
-  unfold messageBlock
+  unfold messageBlock finishMessageBlock
   generalize FRAME = frame at hf ⊢
   have push (xs : Bytes) : xs.toArray.push Keccak.padFirst = (xs ++ [Keccak.padFirst]).toArray := by
     apply Array.toList_inj.mp
@@ -123,6 +132,42 @@ theorem messageBlock_eq (P root : Bytes) (e : Nat) (m R : Bytes)
     Option.getD_some, Option.getD_none, UInt64.shiftLeft_zero,
     show (0 : UInt8).toUInt64 = 0 by rfl, UInt64.zero_shiftLeft, UInt64.or_zero,
     show Keccak.padFirst.toUInt64 <<< 16 = 65536 by rfl]
+
+private theorem randomizer_tail (sig : ByteArray) (h : 18 ≤ sig.size) :
+    ((sig.data.toList.take N).drop 8).drop 8 = [sig[16]'(by omega), sig[17]'(by omega)] := by
+  apply List.ext_getElem
+  · simp only [List.length_drop, List.length_take, Array.length_toList, ByteArray.size_data,
+      N, List.length_cons, List.length_nil]
+    omega
+  · intro i hi hj
+    have : i = 0 ∨ i = 1 := by simp at hj; omega
+    rcases this with rfl | rfl <;> simp only [List.getElem_drop, List.getElem_take, Array.getElem_toList] <;> rfl
+
+theorem messageBlockBuffer_eq (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (h : 18 ≤ sig.size) :
+    messageBlockBuffer P root e m sig h = messageBlock P root e m (sig.data.toList.take N) := by
+  simp only [messageBlockBuffer, messageBlock, popWord_eq, randomizer_tail sig h, joinWord.eq_1]
+  have atByte (i : Nat) (hi : i < 18) :
+      (sig.data.toList.take N)[i]?.getD 0 = sig[i]'(by omega) := by
+    have lt : i < (sig.data.toList.take N).length := by
+      simp only [List.length_take, Array.length_toList, ByteArray.size_data, N]
+      omega
+    rw [List.getElem?_eq_getElem lt, Option.getD_some, List.getElem_take, Array.getElem_toList]
+    rfl
+  simp (disch := decide) only [Signature.packNode, readWord, byte_list, List.getElem?_drop, atByte,
+    Nat.reduceAdd, UInt64.shiftLeft_zero]
+  rfl
+
+theorem messageDigestBuffer_eq (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    messageDigestBuffer P root e m sig = messageDigest P root e m (sig.data.toList.take N) := by
+  unfold messageDigestBuffer
+  split
+  · rename_i h
+    have hr : (sig.data.toList.take N).length = N := by
+      simp only [List.length_take, Array.length_toList, ByteArray.size_data, N]
+      omega
+    rw [messageBlockBuffer_eq, messageDigest, ite_eq_left ⟨hr, h.2⟩]
+  · simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
 
 theorem messageDigest_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     messageDigest P root e m R = keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
@@ -264,19 +309,17 @@ theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
     verifyBufferPrepared pk e m sig reject finish =
       verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
-  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest
+  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith
   simp only [VerifyCompression.recoveredDigest_eq, VerifyCompression.recoveredBuffer_eq]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
   rw [verifyBuffer, verifyBufferPrepared_eq]
-  unfold verifyBufferUsing verifyBufferDigest verify
+  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
-  · have hr : (sig.extract 0 N).data.toList = sig.data.toList.take N := by
-      simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
-    rw [hr]
+  · simp only [messageDigestBuffer_eq, ← checkedDigest.eq_def]
     unfold verifyParts verifyPartsUsing checkedDigits
     dsimp only
     cases checkedDigest (pk.drop N) (pk.take N) e m (sig.data.toList.take N) with
