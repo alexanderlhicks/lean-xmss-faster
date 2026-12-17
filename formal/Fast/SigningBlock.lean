@@ -36,7 +36,7 @@ def signCachedUsing (parallel : Bool) (previous : Option SigningBlock) (limit : 
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then ((none, 0), previous)
   else
     let base := toNat ((keccak (Gen.prfInput sk e m)).take N)
-    let (found, tries) := randomizerTries sk.P sk.root e m base limit 0
+    let (found, tries) := randomizerTriesUsing parallel sk.P sk.root e m base limit 0
     match found with
     | none => ((none, tries), previous)
     | some (R, ds) =>

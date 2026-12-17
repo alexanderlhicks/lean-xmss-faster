@@ -101,18 +101,21 @@ still allocate each leaf index only once. The runner does not track used indices
 The [cache proof](Proof/Fast/SigningBlock.lean) shows that the signature and attempt
 count agree with stateless signing for every incoming block and attempt limit.
 `Implementation.signCached_eq_reviewed`, pinned in `StatementsCheck.lean`, states the same
-against the reviewed bounded signing. `Implementation.signCachedUsing_eq_reviewed` and
-`Implementation.keygenUsing_eq_reviewed`, also pinned, cover the `--parallel` runner.
+against the reviewed bounded signing. `Implementation.signCachedUsing_eq_reviewed`,
+`Implementation.keygenUsing_eq_reviewed` and `Implementation.randomizerTriesUsing_eq_reviewed`,
+also pinned, cover the `--parallel` runner.
 The [session test](scripts/check_signing_cache.py) checks key changes, failed searches
 and the transition from leaf 1,023 to 1,024 in all four combinations of cache and
 parallel settings. It also compares key generation at heights 9, 10 and 11.
 
-Both fast runners accept `--parallel` to distribute key generation and signing
-block construction across the Lean task pool. The default stays sequential.
+Both fast runners accept `--parallel` to distribute key generation, signing
+block construction and randomizer search across the Lean task pool.
+The default stays sequential.
 For example, to use eight worker threads and retain the last block, run
 `LEAN_NUM_THREADS=8 .lake/build/bin/fast-native --parallel --cache-block`.
-Omit `--cache-block` to discard each block after signing. The randomizer
-search and verification are unchanged. See the [scaling measurements](#parallel-tree-construction).
+Omit `--cache-block` to discard each block after signing. Verification is
+unchanged. See the [tree](#parallel-tree-construction) and
+[search](#parallel-randomizer-search) measurements.
 
 `keygen` with a hex `seed` computes the full tree over 2³² leaves. The formal bound is over
 one trillion Keccak-f calls, so the corpus exercises reduced-tree keygen with `keygenReduced`.
@@ -892,7 +895,8 @@ python3 scripts/check_signing_cache.py --runner fast-native
 python3 scripts/bench_parallel.py --runs 48
 ```
 
-The [Linux benchmark](scripts/bench_parallel.py) pins the serial runner to
+The following table predates parallel randomizer search. The
+[Linux benchmark](scripts/bench_parallel.py) pins the serial runner to
 one CPU and gives the parallel runner the indicated CPU count and matching
 `LEAN_NUM_THREADS`. On a shared AVX-512 VM each row used 48 pairs after
 one warm-up, alternating runner order. Height-10 key generation used a
@@ -913,6 +917,62 @@ Times are medians including JSON round trips. Speedups are medians of
 the paired time ratios. The lowest signing time was at 16 CPUs. One
 and two CPUs showed no reliable benefit. A signing cache hit skips tree
 construction entirely, so these speedups apply to block rebuilds.
+
+### Parallel randomizer search
+
+With `--parallel`, signing and `randomizerTries` use the same
+[search](Fast/Search.lean). A budget of at most 2,048 attempts stays
+sequential. For larger budgets each window covers up to 65,536 consecutive
+attempts. Each of up to 32 tasks searches 2,048 positions with the existing
+eight-way loop. The caller handles a partial range at the end.
+
+The runner waits for every task in a window and combines results in order
+of increasing offset from the requested start. This preserves the first
+hit even if the 144-bit randomizer wraps around or a later task finishes
+first. The next window runs only if the current one has no hit. The
+reported `tries` counts attempts through the first hit or exhaustion.
+Speculative work later in the same window consumes CPU time and can make
+short searches slower.
+
+[`randomizerTriesUsing_eq`](Proof/Fast/Search.lean) proves equality to
+the sequential search for every base, start and budget. The
+[signing proof](Proof/Fast/SigningBlock.lean) applies that result with
+any valid incoming cache. The proof uses the existing sequential
+refinement, whose byte-weight lookup uses Lean's `Array.getElem_ofFn`
+and hence `Classical.choice`. The [runner test](scripts/check_signing_cache.py)
+checks two hits in one window, hits on both sides of task and window
+boundaries, exhaustion and wraparound.
+
+The following comparisons isolate the search change. Both native runners
+used `--parallel` with the same CPU allocation. The earlier runner only
+parallelized tree construction. Each measurement used 48 matched pairs
+on the shared AVX-512 VM, alternating order with the same disposable
+fixture at indices 0–47. The cache runs warmed the block at index 1,023
+before timing. Each signature and attempt count matched, and each
+signature verified. Times are medians in milliseconds including JSON
+round trips. Speedups are medians of the paired ratios.
+
+| CPUs | Rebuild, earlier / current | Speedup | Cache hit, earlier / current | Speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 35.91 / 42.70 | 0.83× | 10.73 / 18.00 | 0.54× |
+| 2 | 31.00 / 27.65 | 1.06× | 11.31 / 12.40 | 0.86× |
+| 4 | 19.88 / 14.22 | 1.40× | 10.68 / 7.19 | 1.50× |
+| 8 | 15.97 / 9.03 | 1.73× | 10.96 / 4.61 | 2.39× |
+| 16 | 16.71 / 6.74 | 2.31× | 10.68 / 3.77 | 3.15× |
+| 32 | 13.96 / 5.90 | 2.70× | 11.72 / 3.03 | 3.64× |
+
+Use the sequential default on one or two CPUs. In a separate comparison
+against that default, 32-CPU stateless signing took 6.07 ms versus
+35.45 ms on one CPU, a median paired speedup of 5.75×.
+
+To reproduce the search comparison, set `PREVIOUS` to an earlier
+parallel-tree runner. Omit `--baseline "$PREVIOUS"` to compare against
+the current sequential mode.
+
+```sh
+python3 scripts/bench_parallel.py --runs 48 --baseline "$PREVIOUS"
+python3 scripts/bench_parallel.py --runs 48 --baseline "$PREVIOUS" --cache-block
+```
 
 ### Key generation and signing benchmark
 

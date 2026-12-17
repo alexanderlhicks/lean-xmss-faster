@@ -30,7 +30,7 @@ theorem signCachedUsing_eq (parallel : Bool) (previous : Option SigningBlock) (l
   unfold signCachedUsing signTriesWith
   split
   · rfl
-  · dsimp only
+  · simp only [ParallelSearch.randomizerTriesUsing_eq]
     generalize randomizerTries sk.P sk.root e m _ limit 0 = result
     rcases result with ⟨_ | ⟨R, ds⟩, tries⟩
     · rfl

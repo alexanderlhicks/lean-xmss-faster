@@ -85,6 +85,16 @@ theorem randomizerTries_eq_reviewed (P root : Bytes) (e : Nat) (m : Bytes) (base
   rw [Fast.randomizerTries_eq]
   exact Forward.randomizerTries _ P root e m base limit start
 
+/-- The `--parallel` runner answers `randomizerTries` with `randomizerTriesUsing true`, which
+searches up to 32 adjacent counter ranges as separate tasks and keeps the earliest hit. -/
+theorem randomizerTriesUsing_eq_reviewed (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes)
+    (base limit start : Nat) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.randomizerTries keccak256 P root e m base limit start) =
+        .ok (Fast.randomizerTriesUsing parallel P root e m base limit start) := by
+  rw [Fast.ParallelSearch.randomizerTriesUsing_eq]
+  exact randomizerTries_eq_reviewed P root e m base limit start
+
 theorem signTriesWith_eq_reviewed (limit cached height bound : Nat) (key : SecretKey) (e : Nat)
     (message : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600)

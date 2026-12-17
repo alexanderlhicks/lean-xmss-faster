@@ -69,6 +69,11 @@ example (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
       .ok (Fast.randomizerTries P root e m base limit start) :=
   Implementation.randomizerTries_eq_reviewed P root e m base limit start
 
+example (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    runReviewed (Gen.randomizerTries keccak256 P root e m base limit start) =
+      .ok (Fast.randomizerTriesUsing parallel P root e m base limit start) :=
+  Implementation.randomizerTriesUsing_eq_reviewed parallel P root e m base limit start
+
 example (limit cached height bound : Nat) (key : SecretKey) (e : Nat) (m : Bytes) :
     runReviewed (Gen.signTriesWith keccak256 oracleShake limit cached height bound key e m) =
       .ok (Fast.signTriesWith limit cached height bound key e m) :=

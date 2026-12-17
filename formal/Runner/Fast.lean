@@ -24,5 +24,5 @@ def main (args : List String) : IO Unit := do
       let ((signature, _), next) := signBounded previous Spec.ATTEMPTS key e m
       (signature, next)
     signBounded := signBounded
-    randomizerTries := Fast.randomizerTries
+    randomizerTries := Fast.randomizerTriesUsing parallel
   }

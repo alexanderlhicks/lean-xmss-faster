@@ -11,6 +11,40 @@ sys.path.insert(0, str(FORMAL / "vendor/hashsig-tools/python"))
 from hashsig_tools.session import RunnerSession
 
 
+def check_search(serial, parallel):
+    for line in (FORMAL / "Tests/SigningSearches.jsonl").read_text().splitlines():
+        case = json.loads(line)
+        if parallel.request(case["request"]) != case["expected"]:
+            raise SystemExit("Parallel search disagrees with SigningSearches.jsonl")
+
+    # With these inputs the first two hits (108040, 113899) are in different
+    # tasks of the second window. The lower counter must always win.
+    first = 108040
+    query = dict(op="randomizerTries", P="00" * 18, root="00" * 18, index=0,
+                 message=bytes(range(36)).hex(), base="00" * 18)
+    cases = [
+        (first - 2047, 2049),     # last trial of a full task
+        (first - 2048, 2049),     # hit in the caller's one-trial tail
+        (first - 2048, 4096),     # first trial of the second task
+        (first - 65536, 65536),   # exact exhaustion
+        (first - 65536, 65537),   # first trial of the next window
+        (0, first), (0, first + 1), (0, 2**32),
+    ]
+    for start, limit in cases:
+        request = dict(query, start=start, limit=limit)
+        expected = serial.request(request)
+        hit = start + limit > first
+        if (expected["tries"] != min(limit, first - start + 1)
+                or (expected["found"] is not None) != hit
+                or parallel.request(request) != expected):
+            raise SystemExit(f"Parallel search mismatch at offset {start} with limit {limit}")
+    # Cross the 144-bit boundary inside the first task, then find a hit in a later task.
+    wrapped = dict(query, index=1, base="ff" * 18, start=0, limit=32768)
+    expected = serial.request(wrapped)
+    if expected["tries"] != 14285 or parallel.request(wrapped) != expected:
+        raise SystemExit("Parallel counter wraparound mismatch")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runner", choices=["fast", "fast-native"], default="fast")
@@ -42,6 +76,7 @@ def main():
         RunnerSession(binary, "--parallel") as parallel,
         RunnerSession(binary, "--parallel", "--cache-block") as parallel_cached,
     ):
+        check_search(ordinary, parallel)
         for height in (9, 10, 11):
             request = dict(op="keygenReduced", height=height, seed=key["seed"])
             if ordinary.request(request) != parallel.request(request):
