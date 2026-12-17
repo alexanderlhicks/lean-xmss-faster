@@ -1,0 +1,110 @@
+module
+
+public import Fast.CachedVerify
+public import Proof.Fast.BatchVerify
+
+@[expose] public section
+
+namespace leanXMSS.Fast
+
+open Spec FastKeccak
+
+theorem UpperPath.same_iff (p q : UpperPath) : p.same q = true ↔ p = q := by
+  rcases p with ⟨a, i, ⟨u, v, w⟩, b⟩
+  rcases q with ⟨a', i', ⟨u', v', w'⟩, b'⟩
+  simp only [UpperPath.same, Bool.and_eq_true, beq_iff_eq]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+    rfl
+  · intro h
+    cases h
+    simp
+
+namespace CachedVerify
+
+theorem check_eq (p : UpperPath) (expected : Bytes) (cache : PathCache) :
+    (check p expected cache).1 = (p.root == expected) := by
+  have store_eq (c : PathCache) :
+      (check.store p expected c).1 = (p.root == expected) := by
+    unfold check.store
+    dsimp only
+    cases h : p.root == expected <;> rfl
+  cases cache with
+  | none => exact store_eq _
+  | some old =>
+    rw [check]
+    split
+    · rename_i h
+      rw [UpperPath.same_iff] at h
+      rw [h, old.valid]
+    · exact store_eq _
+
+theorem check_reject (p : UpperPath) (expected : Bytes) (cache : PathCache) :
+    (check p expected cache).1 = false → (check p expected cache).2 = cache := by
+  have store_reject (c : PathCache) :
+      (check.store p expected c).1 = false → (check.store p expected c).2 = c := by
+    unfold check.store
+    dsimp only
+    split <;> simp
+  cases cache with
+  | none => exact store_reject _
+  | some old =>
+    rw [check]
+    split
+    · exact fun _ ↦ rfl
+    · exact store_reject _
+
+/-- Splitting a path consumes the same siblings and address bits as
+the original loop, regardless of the starting offset or height. -/
+theorem split_climb (sig : ByteArray) (header : Packed) (lower upper z index : Nat)
+    (value : Node) (i : Nat) :
+    climbLoop (Signature.pop sig) header (lower + upper) z index value i =
+      climbLoop (Signature.pop sig) header upper (z + lower) (index / 2 ^ lower)
+        (climbLoop (Signature.pop sig) header lower z index value i) (i + lower * N) := by
+  induction lower generalizing z index value i with
+  | zero => simp [climbLoop]
+  | succ n ih =>
+    rw [Nat.succ_add, climbLoop.eq_2, climbLoop.eq_2]
+    simp only [Signature.pop] at ih ⊢
+    rw [ih]
+    simp only [Nat.div_div_eq_div_mul, Nat.pow_succ, Nat.succ_mul n N]
+    rw [Nat.mul_comm 2, show z + 1 + n = z + (n + 1) by omega,
+      show i + N + n * N = i + (n * N + N) by omega]
+
+theorem upper_eq (seed : Bytes) (index : Nat) (leaf : Node) (sig : ByteArray) (offset : Nat) :
+    (upper seed index leaf sig offset).root =
+      climbWith (Signature.pop sig) seed leaf index offset := by
+  unfold upper UpperPath.root climbWith
+  dsimp only
+  rw [show H = CACHED + (H - CACHED) by decide, split_climb]
+  simp only [Nat.zero_add, Signature.climbLoop_eq, ByteArray.data_extract, Array.toList_extract,
+    List.extract, List.drop_zero, Nat.add_sub_cancel_left]
+  rw [List.take_of_length_le (by simp)]
+
+end CachedVerify
+
+theorem verifyCached_eq (x : Verification) (cache : PathCache) :
+    (verifyCached x cache).1 = x.verify := by
+  unfold verifyCached Verification.verify verifyBuffer verifyBufferWith
+  split
+  · rfl
+  · unfold verifyPartsWith
+    dsimp only
+    split
+    · rfl
+    · rw [CachedVerify.check_eq, CachedVerify.upper_eq]
+      rfl
+
+/-- Invalid requests cannot evict a previously verified path. -/
+theorem verifyCached_reject (x : Verification) (cache : PathCache) :
+    (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
+  unfold verifyCached verifyBufferWith
+  split
+  · exact fun _ ↦ rfl
+  · unfold verifyPartsWith
+    dsimp only
+    split
+    · exact fun _ ↦ rfl
+    · exact CachedVerify.check_reject _ _ _
+
+end leanXMSS.Fast

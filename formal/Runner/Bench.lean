@@ -1,5 +1,5 @@
 import Runner.Protocol
-import Fast.BatchVerify
+import Fast.CachedVerify
 
 open Lean leanXMSS leanXMSS.Spec leanXMSS.Runner
 
@@ -48,7 +48,8 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     unless accepted do throw (IO.userError "benchmark signature failed verification")
     let root := pk.take N
     let P := pk.drop N
-    let (ds, d) ← time fun _ ↦ Fast.digits P root e m (sig.take N)
+    let (some ds, d) ← time (fun _ ↦ Fast.checkedDigits P root e m (sig.take N))
+      | throw (IO.userError "unexpected digit weight")
     let ((ends, path), c) ← time fun _ ↦ Fast.endpointsAndPath P e (sig.drop N) ds
     let (leaf, w) ← time fun _ ↦
       Fast.VerifyCompression.digest (Fast.VerifyCompression.prepare P e ends)
@@ -295,7 +296,7 @@ private def checkBatch (xs : List Fast.Verification) (expected : List Bool) : IO
   unless Fast.verifyMany xs == expected && xs.map Fast.Verification.verify == expected do
     throw (IO.userError s!"batch verification disagreed for {xs.length} inputs")
 
-private def benchBatch (file : String) : IO Unit := do
+private def verificationRows (file : String) : IO (List (Fast.Verification × Bool)) := do
   let mut rows := #[]
   for line in (← IO.FS.readFile file).splitOn "\n" do
     if line.isEmpty then continue
@@ -305,7 +306,10 @@ private def benchBatch (file : String) : IO Unit := do
     let (pk, e, m, sig) ← IO.ofExcept (verificationInput request)
     let expected ← IO.ofExcept (row.getObjValAs? Bool "expected")
     rows := rows.push ((⟨pk, e, m, sig.toByteArray⟩ : Fast.Verification), expected)
-  let inputs := rows.toList
+  return rows.toList
+
+private def benchBatch (file : String) : IO Unit := do
+  let inputs ← verificationRows file
   checkBatch (inputs.map Prod.fst) (inputs.map Prod.snd)
   let valid := (inputs.filter Prod.snd).map Prod.fst
   if valid.isEmpty then throw (IO.userError "no valid verification inputs")
@@ -338,7 +342,106 @@ private def benchBatch (file : String) : IO Unit := do
   let count := xs.length.toFloat
   IO.println s!"{xs.length} signatures, µs/signature: buffered {median single / count}, batch {median batch / count}"
 
+private def benchWeights (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  let check := fun (early : Bool) (x : Fast.Verification) ↦
+    let seed := x.pk.drop N
+    let root := x.pk.take N
+    let r := (x.signature.extract 0 N).data.toList
+    if early then Fast.checkedDigits seed root x.index x.message r
+    else
+      let ds := Fast.digits seed root x.index x.message r
+      if ds.sum ≠ T then none else some ds
+  let changed := valid.map fun x ↦
+    { x with signature := x.signature.set! 0 (x.signature[0]! ^^^ 1) }
+  for (name, xs) in [("valid", valid), ("wrong weight", changed.filter fun x ↦ (check false x).isNone)] do
+    if xs.isEmpty then continue
+    let mut list := #[]
+    let mut packed := #[]
+    for i in [:201] do
+      let ((a, t), (b, u)) ← timePair i (fun _ ↦ xs.map (check false)) (fun _ ↦ xs.map (check true))
+      unless a == b do throw (IO.userError "digit checks disagreed")
+      if i > 0 then
+        list := list.push t
+        packed := packed.push u
+    let n := xs.length.toFloat
+    IO.println s!"{xs.length} {name} digests, µs/digest: list {median list / n}, packed {median packed / n}"
+
+private def sameCache : Fast.PathCache → Fast.PathCache → Bool
+  | none, none => true
+  | some a, some b => a.path.same b.path && a.root == b.root
+  | _, _ => false
+
+private def checkCached (x : Fast.Verification) (expected : Bool) (cache : Fast.PathCache) :
+    IO Fast.PathCache := do
+  let (ok, next) := Fast.verifyCached x cache
+  unless ok == expected && x.verify == expected do
+    throw (IO.userError s!"cached verification disagreed at index {x.index}")
+  unless (if ok then next.isSome else sameCache next cache) do
+    throw (IO.userError "unexpected cache update")
+  return next
+
+private def streamChecks (xs : List Fast.Verification) : List Bool := Id.run do
+  let mut cache : Fast.PathCache := none
+  let mut out := []
+  for x in xs do
+    let (ok, next) := Fast.verifyCached x cache
+    cache := next
+    out := ok :: out
+  return out.reverse
+
+private def benchCached (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  let mut cache : Fast.PathCache := none
+  for (x, expected) in rows do
+    cache ← checkCached x expected cache
+  let xs := (rows.filter Prod.snd).map Prod.fst
+  let x :: _ := xs | throw (IO.userError "no valid verification inputs")
+  let warm ← checkCached x true none
+  let again ← checkCached x true warm
+  unless sameCache again warm do throw (IO.userError "repeated check changed the cached path")
+  let some old := warm | throw (IO.userError "missing verified path")
+  let (ok, kept) := Fast.CachedVerify.check old.path (old.root.modify 0 (· ^^^ 1)) warm
+  if ok || !(sameCache kept warm) then throw (IO.userError "wrong expected root on cache hit")
+  -- Corrupt the randomizer, every WOTS element and every sibling in turn.
+  for i in [:1 + V + H] do
+    let j := i * N + i % N
+    let bad := x.signature.set! j (x.signature[j]! ^^^ 1)
+    discard <| checkCached { x with signature := bad } false warm
+  discard <| checkCached { x with signature := x.signature.push 0 } false warm
+  discard <| checkCached { x with index := 2 ^ H } false warm
+  discard <| checkCached { x with message := [] } false warm
+  discard <| checkCached { x with pk := [] } false warm
+  discard <| checkCached { x with index := x.index ^^^ 1 } false warm
+  discard <| checkCached { x with message := x.message.modify 0 (· ^^^ 1) } false warm
+  for i in [0, N] do
+    discard <| checkCached { x with pk := x.pk.modify i (· ^^^ 1) } false warm
+  -- Count identical paths outside the timed region, for accepted inputs only.
+  cache := none
+  let mut hits := 0
+  for v in xs do
+    let next ← checkCached v true cache
+    if sameCache next cache then hits := hits + 1
+    cache := next
+  let expected := List.replicate xs.length true
+  let methods : Array (List Fast.Verification → List Bool) :=
+    #[List.map Fast.Verification.verify, List.map (fun v ↦ (Fast.verifyCached v none).1), streamChecks]
+  let mut samples : Array (Array Nat) := #[#[], #[], #[]]
+  for i in [:202] do
+    for k in [:3] do
+      let j := (i + k) % 3
+      let some run := methods[j]? | throw (IO.userError "missing method")
+      let (ys, elapsed) ← time fun _ ↦ run xs
+      unless ys == expected do throw (IO.userError "cached result changed")
+      if i > 0 then samples := samples.modify j (·.push elapsed)
+  let us := samples.map fun a ↦ median a / xs.length.toFloat
+  IO.println s!"{xs.length} signatures, {hits} hits, µs/signature: buffered {us[0]!}, cold {us[1]!}, stream {us[2]!}"
+
 def main (args : List String) : IO Unit := do
+  if let ["--weights", file] := args then return ← benchWeights file
+  if let ["--cached", file] := args then return ← benchCached file
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--recovery"] then return ← checkRecovery
   if args == ["--chains"] then return ← benchChains
@@ -348,7 +451,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --weights FILE, --cached FILE, --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0
