@@ -22,7 +22,7 @@ def wordDigits (w : UInt64) (tail : List Nat) : List Nat :=
   prependDigits (w >>> 48).toUInt8 <| prependDigits (w >>> 56).toUInt8 tail
 
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
-  let d := FastKeccak.keccak256Short (Gen.digestInput P root e m R)
+  let d := FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 

@@ -53,14 +53,14 @@ private theorem restore_eq (header : Packed) (ds : List Nat) (i : Nat) (vs : Lis
   | cons v vs ih =>
     have hd : (ds.drop i).headD 0 = ds.getD i 0 := by
       simp only [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
-    dsimp only at ih ⊢
+    dsimp only [restore] at ih ⊢
     rw [List.zipIdx_cons, List.map_cons]
     match h : ds.getD i 0 with
-    | 0 | 1 | 2 => simp only [collect, restore, List.tail_drop, List.map_cons, hd, h, ih]
+    | 0 | 1 | 2 => simp only [collect, restoreWith, List.tail_drop, List.map_cons, hd, h, ih]
     | n + 3 =>
       have done : single header (n + 3) (v, i) = v := by
         simp [single, chainNodesWith, show 3 - (n + 3) = 0 by omega]
-      simp only [collect, restore, List.tail_drop, hd, h, done, ih]
+      simp only [collect, restoreWith, List.tail_drop, hd, h, done, ih]
 
 theorem endpoints_eq (header : Packed) (ds : List Nat) (values : List Node) :
     endpoints header ds values = recoverNodes header ds values := by
