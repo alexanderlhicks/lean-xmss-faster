@@ -196,7 +196,7 @@ theorem plainUsersGame_spec_le (n c r : ℕ) (ε : ℕ → ℝ≥0∞)
     Pr{let w ← runWithRandomPermutation
         (plainUsersGame (Spec.scheme b) n fun pks ↦ truncateTwo (adversary pks) c r)}[w = true] ≤
       ε c + ((usersCallsCut n c r : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  letI := Spec.pruning b
+  let := Spec.pruning b
   let B : Adversary n Spec.Bytes (Fin (2 ^ b.val)) (Vector UInt8 Spec.MSG_LEN) Spec.Bytes :=
     fun pks ↦ truncateTwo (adversary pks) c r
   have hrpm := usersSufCma_xmssScheme_le n c r ε hrom ((Spec.encoding b).usersAdversary B)

@@ -276,7 +276,7 @@ theorem aim_of_address {i : Ix} {dom : HashDomain} (h : i.address = some dom) :
     simp [Ix.address] at h; subst h
     have hcond : 1 ≤ l.val + 1 ∧ l.val + 1 ≤ logLifetime ∧
         j.val < 2 ^ (logLifetime - (l.val + 1)) := ⟨by omega, l.isLt, j.isLt⟩
-    simp only [aim, hcond, ↓reduceDIte, Option.some.injEq]
+    simp only [aim, hcond]
     cases l; cases j; rfl
 
 theorem aim_of_domain {i : Ix} {dom : HashDomain} (h : i.domain = some dom) :

@@ -22,10 +22,9 @@ bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its sign
 The verifier is the same for every `b`.
 
 - `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 159 bits, for one user of the whole tree. The adversary chooses the leaf index of each signing request; a
-  forgery for a user to which it requested one leaf index twice does not win. See below for nuances on the
+  model, at 159 bits, for one user, for keys pruned at any `b`. The adversary chooses the leaf index of each signing
+  request; a forgery for a user to which it requested one leaf index twice does not win. See below for nuances on the
   bit-security notion.
-- `unforgeabilityPruned` (`Statements/Security.lean`): the same at 158 bits, for one user of a key pruned at any `b`.
 - `multiUserUnforgeabilitySignMode` (`Statements/Security.lean`): strong unforgeability for the multi-user setting,
   at 158 bits for up to `2^40` users, for keys pruned at any `b` (see below).
 - `correctness` (`Statements/Correctness.lean`): for every `b`, a seed, a leaf index below `2^b` and a message, the
@@ -51,11 +50,17 @@ multi-user theorems are explained in its
 [`SECURITYMODEL.md`](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md). For leanXMSS:
 
 - the signing oracle also takes a leaf index, and the adversary wins only for a user for which it never requested
-  one leaf index twice; a key has `2^32` leaf indices, so the cap `maxSignings = 2^32` does not restrict it further;
+  one leaf index twice; a key has `2^b ≤ 2^32` leaf indices, so the cap `maxSignings = 2^32` does not restrict it
+  further;
 - a verification makes 126 calls of `π`, so in the mode `{q_H}` the one-user bound becomes `(q + 126) / 2^159`;
-- there is one parameter set and a pruning `b ≤ 32` of its keys; the multi-user theorem gives 158 bits for up to
-  `2^40` users at every `b`, and the one-user bound at a pruned `b` comes from it at one user (158 bits; 159 for the
-  whole tree).
+
+### Users with different prunings
+
+If every user picks their own pruning `b`, the users of each pruning are covered by the theorems for that `b`, and users of
+`m` different prunings sharing the permutation by the argument of
+[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices):
+one reduction per pruning, adding their advantages. This gives `158 − ⌈log₂ m⌉` bits for up to `2^40` users of each
+pruning: 157 bits for two prunings, and with free choice of `b` (all 33 prunings) the worst case is 152 bits.
 
 ## Check
 

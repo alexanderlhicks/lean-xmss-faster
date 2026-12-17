@@ -16,7 +16,8 @@ Under `lazySim (builder N).graph`, after `revealPublicKey` reveals all `N` publi
 * Every `digestInput` query has zero claims and zero targets, so it never changes `flag` or `cost`.
   In particular `signHandler pk` changes `flag` and `cost` by `0`.
 * Every non-`digestInput` query in `worldHandler qH` increases `1{flag} + cost` in expectation by
-  at most `stepBound pk = 2 * (1 + sharedPairs pk) / 2^160 + N / 2^256`.
+  at most `stepBound pk = max (2 * (1 + sharedPairs pk) / 2^160) (N / 2^256)`: a tweakable-hash
+  input claims and aims at digests, any other input claims a seed or a randomizer's secret.
 
 Combining over both phases of `play qH A pk` gives
 `E[1{flag} + cost] ≤ stepBound pk * playExpectedCost qH A pk (nonDigestStep qH) z0`.
@@ -510,9 +511,18 @@ theorem lazyHash_digest_preserves_flag_cost {x : D} (hx : IsAnyDigestInput x) {z
 
 /-! ## Per-query `flag` and `cost` bounds under `LInv` -/
 
-/-- Per-query bound on `E[Δ(1{flag} + cost)]` for a non-digest query. -/
+/-- An honest tweakable-hash input: `P ‖ A ‖ payload`, its address in range and its payload of the
+honest length. Only its answer can hit a target, and its claims are digests; any other input claims
+a seed or a randomizer's secret. -/
+def IsTweakable (x : D) : Prop :=
+  ∃ (P : PublicParameter) (dom : HashDomain) (payload : HashInput), hashDomainInRange dom ∧
+    payload.length = honestLength dom ∧ x = .inl (thInput P (hashDomainFields dom) payload)
+
+/-- Per-query bound on `E[Δ(1{flag} + cost)]` for a non-digest query: a tweakable-hash input claims
+and aims at digests, `2 (1 + sharedPairs) / 2^160`; any other input claims a seed or a randomizer's
+secret, `N / 2^256`. -/
 noncomputable def stepBound (pk : Fin N → PublicKey) : ℝ≥0∞ :=
-  2 * ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits + (N : ℝ≥0∞) / 2 ^ 256
+  max (2 * ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits) ((N : ℝ≥0∞) / 2 ^ 256)
 
 theorem card_val_seedC (u : Fin N) : Fintype.card (Val (seedC u)) = 2 ^ 256 := by
   change Fintype.card (BitVec 256) = 2 ^ 256
@@ -570,7 +580,6 @@ theorem sum_nodeCost_surrogate {pk : Fin N → PublicKey} {known : ∀ c, Option
     | some cl =>
       obtain ⟨T', _, rfl⟩ := (builder N).claimsAt_eq_some h
       dsimp only [Option.map_some, Option.getD_some]
-      change failCost known (((builder N).ins T' (ixNode u i₀)).map fun c => ⟨c, T' c⟩) ≤ _
       rw [show (builder N).ins T' (ixNode u i₀) = insOf (ixNode u i₀) from rfl,
         insOf_surrogate u hsur₀]
       change failCost known [⟨paramC u, param T' u⟩, ⟨seedC u, T' (seedC u)⟩] ≤ _
@@ -591,10 +600,12 @@ theorem sum_nodeCost_surrogate {pk : Fin N → PublicKey} {known : ∀ c, Option
     _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle u
     _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
 
+open Classical in
 theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option (Val (N := N) c)}
     (hparams : ∀ u, known (paramC u) = some (pk u).parameter) (x : D) :
     findCost known ((builder N).graph.claims x) ≤
-      ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits + (N : ℝ≥0∞) / 2 ^ 256 := by
+      if IsTweakable x then ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits
+      else (N : ℝ≥0∞) / 2 ^ 256 := by
   refine ((builder N).findCost_le known x).trans ?_
   have hsum_users : ∀ (P : PublicParameter) (f : Fin N → ℝ≥0∞) (c : ℝ≥0∞),
       (∀ u, f u ≤ if (pk u).parameter = P then c else 0) →
@@ -663,7 +674,7 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
               exact hzero b fun u heq => hb (Finset.mem_image.mpr ⟨u, Finset.mem_univ u, heq.symm⟩)
         _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle_k u
         _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
-        _ ≤ _ := le_add_self
+        _ ≤ _ := (ite_eq_right (by rintro ⟨_, _, _, _, _, h⟩; rw [hx] at h; cases h)).ge
     · cases hdom₀ : i₀.domain with
       | none =>
         cases i₀ with
@@ -730,16 +741,18 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
                   exact hzero b fun u heq => hb (Finset.mem_image.mpr ⟨u, Finset.mem_univ u, heq.symm⟩)
             _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle_s u
             _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
-            _ ≤ _ := le_add_self
+            _ ≤ _ := (ite_eq_right (by rintro ⟨_, _, _, _, _, h⟩; rw [hx] at h; cases h)).ge
         | chain _ _ _ => simp [Ix.domain, Ix.address, Ix.isSurrogate_chain] at hdom₀
         | leaf ℓe =>
           have hsur₀ := Ix.isSurrogate_of_domain_none hdom₀ (by simp)
-          exact (sum_nodeCost_surrogate hparams hsur₀ (hT₀.symm.trans
-            (build_surrogate T₀ u₀ hsur₀))).trans le_add_self
+          have hx := hT₀.symm.trans (build_surrogate T₀ u₀ hsur₀)
+          exact (sum_nodeCost_surrogate hparams hsur₀ hx).trans
+            (ite_eq_right (by rintro ⟨_, _, _, _, _, h⟩; rw [hx] at h; cases h)).ge
         | node ℓl ℓj =>
           have hsur₀ := Ix.isSurrogate_of_domain_none hdom₀ (by simp)
-          exact (sum_nodeCost_surrogate hparams hsur₀ (hT₀.symm.trans
-            (build_surrogate T₀ u₀ hsur₀))).trans le_add_self
+          have hx := hT₀.symm.trans (build_surrogate T₀ u₀ hsur₀)
+          exact (sum_nodeCost_surrogate hparams hsur₀ hx).trans
+            (ite_eq_right (by rintro ⟨_, _, _, _, _, h⟩; rw [hx] at h; cases h)).ge
       | some dom₀ =>
         have hx : x = .inl (thInput (param T₀ u₀) (hashDomainFields dom₀) (i₀.payload (lab T₀ u₀))) :=
           hT₀.symm.trans (build_tweak T₀ u₀ hdom₀)
@@ -815,7 +828,8 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
           _ ≤ ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) * (1 / 2 ^ digestBits) :=
               hsum_users (param T₀ u₀) _ _ hle_t
           _ = ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits := by rw [mul_one_div]
-          _ ≤ _ := le_self_add
+          _ ≤ _ := (ite_eq_left ⟨param T₀ u₀, dom₀, i₀.payload (lab T₀ u₀),
+              Ix.domain_inRange hdom₀, Ix.payload_length _ hdom₀, hx⟩).ge
     · -- `x = .inl (randomizerInput (prf T₀ u₀) (param T₀ u₀) m₀ e₀)`
       have hx : x = .inl (randomizerInput (prf T₀ u₀) (param T₀ u₀) m₀ e₀) :=
         hT₀.symm.trans (build_rand T₀ u₀ e₀ m₀)
@@ -878,7 +892,10 @@ theorem findCost_le_of_params {pk : Fin N → PublicKey} {known : ∀ c, Option 
               exact hzero b fun u heq => hb (Finset.mem_image.mpr ⟨u, Finset.mem_univ u, heq.symm⟩)
         _ ≤ ∑ _u : Fin N, (1 : ℝ≥0∞) / 2 ^ 256 := Finset.sum_le_sum fun u _ => hle_r u
         _ = (N : ℝ≥0∞) / 2 ^ 256 := by simp [div_eq_mul_inv]
-        _ ≤ _ := le_add_self
+        _ ≤ _ := (ite_eq_right (by
+            rintro ⟨_, _, _, -, hlen, h⟩
+            rw [hx] at h
+            exact randomizer_ne_tweakable_honest _ _ _ _ _ _ _ hlen (Sum.inl.inj h))).ge
   · rw [Finset.sum_eq_zero]
     · exact zero_le
     · intro b _
@@ -905,19 +922,21 @@ theorem average_truncateHash_eq (d : Digest) :
   rw [Finset.sum_ite_eq' Finset.univ d (fun _ => (1 : ℝ≥0∞))]
   simp [Fintype.card_bitVec, div_eq_mul_inv]
 
+open Classical in
 theorem average_flag_add_targetCost_le {pk : Fin N → PublicKey}
     {known : ∀ c, Option (Val (N := N) c)}
     (hparams : ∀ u, known (paramC u) = some (pk u).parameter) (x : D) :
     average (fun y : Rng =>
         (if anyL known ((builder N).graph.targets x y) then (1 : ℝ≥0∞) else 0) +
           targetCost known ((builder N).graph.targets x y)) ≤
-      ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits := by
+      if IsTweakable x then ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits else 0 := by
   -- For a fixed `x`, either `x = .inl (thInput P (hashDomainFields dom) payload)` with `aim dom = some (i, t)`,
   -- or `target b x y = none` for all `b, y`.
   by_cases hex : ∃ (P : PublicParameter) (dom : HashDomain) (payload : HashInput) (i : Ix) (t : Tag),
       hashDomainInRange dom ∧ payload.length = honestLength dom ∧
       x = .inl (thInput P (hashDomainFields dom) payload) ∧ aim dom = some (i, t)
   · obtain ⟨P, dom, payload, i, t, hrange, hlen, rfl, haim⟩ := hex
+    rw [ite_eq_left ⟨P, dom, payload, hrange, hlen, rfl⟩]
     have htarget_none : ∀ (b : Node N) y, (∀ u : Fin N, b ≠ ixNode u i) →
         target b (.inl (thInput P (hashDomainFields dom) payload)) y = none := by
       intro b y hb
@@ -1157,21 +1176,14 @@ theorem lazyHash_flagCost_step {pk : Fin N → PublicKey} {g g' : GameState N} {
         rw [average_add, average_const]
         have hfc := findCost_le_of_params h.params x
         have htc := average_flag_add_targetCost_le h.params x
-        calc flagCost (g, (s, hs)) + findCost hs.known ((builder N).graph.claims x) +
-              average (fun y : Rng =>
-                (if anyL hs.known ((builder N).graph.targets x y) = true then 1 else 0) +
-                  targetCost hs.known ((builder N).graph.targets x y))
-            ≤ flagCost (g, (s, hs)) +
-                (((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits + (N : ℝ≥0∞) / 2 ^ 256) +
-                ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits :=
-              add_le_add (add_le_add le_rfl hfc) htc
-          _ = flagCost (g, (s, hs)) + stepBound pk := by
-              unfold stepBound
-              have h2 : (2 : ℝ≥0∞) * ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits =
-                  ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits +
-                  ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits := by
-                rw [two_mul, ENNReal.add_div]
-              rw [h2]; ring
+        rw [add_assoc]
+        refine add_le_add le_rfl ((add_le_add hfc htc).trans ?_)
+        unfold stepBound
+        split_ifs
+        · rw [two_mul, ENNReal.add_div]
+          exact le_max_left _ _
+        · rw [add_zero]
+          exact le_max_right _ _
       · -- `findL = some b`: `hashNodeL` does not touch `flag` and adds `findCost`
         rw [lazyHash_run, hlog, hfind]
         dsimp only
@@ -1180,12 +1192,14 @@ theorem lazyHash_flagCost_step {pk : Fin N → PublicKey} {g g' : GameState N} {
         obtain ⟨_, _, hcost, _, _, _⟩ := of_mem_support_readAll_lazy _ _ _ r hr
         simp only [flagCost, hashNodeL, hcost, addCost_cost]
         have hfc := findCost_le_of_params h.params x
-        have hstep : ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits + (N : ℝ≥0∞) / 2 ^ 256 ≤
-            stepBound pk := by
+        have hstep : (if IsTweakable x then ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) / 2 ^ digestBits
+            else (N : ℝ≥0∞) / 2 ^ 256) ≤ stepBound pk := by
           unfold stepBound
-          refine add_le_add ?_ le_rfl
-          rw [two_mul, ENNReal.add_div]
-          exact le_self_add
+          split_ifs
+          · refine le_max_of_le_left ?_
+            rw [two_mul, ENNReal.add_div]
+            exact le_self_add
+          · exact le_max_right _ _
         calc (if s.flag = true then (1 : ℝ≥0∞) else 0) +
               (hs.cost + findCost hs.known ((builder N).graph.claims x))
             = flagCost (g, (s, hs)) + findCost hs.known ((builder N).graph.claims x) := by

@@ -23,8 +23,7 @@ from fractions import Fraction
 # ---------------------------------------------------------------- the parameters, which formal/Scheme/Spec.lean defines
 
 N = 20            # bytes of a hash value, of the public parameter P and of the randomizer R
-BITS = 159        # the security level that formal/Statements/ states for one user of the whole tree
-BITS_PRUNED = 158  # for one user of a pruned key, and for up to 2^40 users
+BITS = 159        # the security level that formal/Statements/ states for one user, for every pruning
 ADRS = 22         # bytes of FIPS 205's compressed address (ADRSc)
 H = 32            # the height of the tree: 2^H one-time keys, one per leaf index
 CACHED = 10       # the key keeps the levels of the tree from CACHED up; a signature rebuilds those below
@@ -165,7 +164,7 @@ CALLDATA = 4 + 3 * 32 + abi_bytes(PUBLIC_KEY) + abi_bytes(MESSAGE) + abi_bytes(S
 
 
 def main():
-    print(f"leanXMSS: {BITS} bits ({BITS_PRUNED} for a pruned key or up to 2^40 users), hash values of {N} bytes; tree of height {H} (2^{H} signatures), WOTS+C {CHAINS} "
+    print(f"leanXMSS: {BITS} bits (158 for up to 2^40 users), hash values of {N} bytes; tree of height {H} (2^{H} signatures), WOTS+C {CHAINS} "
           f"chains of length {CHAIN_LENGTH}, T = {TARGET_SUM} (codeword probability 2^{math.log2(CODEWORD):.3f}, "
           f"{float(TRIES):,.2f} attempts expected)")
     print(f"public key {PUBLIC_KEY} bytes, signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations "

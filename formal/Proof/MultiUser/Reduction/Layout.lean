@@ -205,7 +205,8 @@ theorem Ix.level_lt {i : Ix} [Pruning] (hs : i.isSurrogate = true) : i.level < 2
     simp only [Ix.level, Ix.oneLevel]
     have := l.isLt
     have hl : logLifetime = 32 := rfl
-    split_ifs <;> simp <;> omega
+    split_ifs <;> simp
+    omega
 
 /-- Two surrogates at one level are one node. -/
 theorem Ix.eq_of_level {i i' : Ix} (hs : i.isSurrogate = true) (hs' : i'.isSurrogate = true)

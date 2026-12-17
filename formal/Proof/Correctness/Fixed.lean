@@ -277,7 +277,7 @@ theorem block_le {b c e : ℕ} (hc : c ≤ b) (he : e < 2 ^ b) : e / 2 ^ c * 2 ^
   exact Nat.mul_le_mul_left _ hq
 
 /-- The path of leaf `e < 2^b`: the siblings of the nodes above the leaf. -/
-theorem pathWith_run (P S prf root : Bytes) {b c e : ℕ} (hb : b ≤ H) (he : e < 2 ^ b) :
+theorem pathWith_run (P S prf root : Bytes) {b c e : ℕ} (_hb : b ≤ H) (he : e < 2 ^ b) :
     (pathWith f g c H ⟨S, P, prf, root, b, (levels f g b P S).drop (min c b)⟩ e).run =
       (List.range H).map fun z ↦ tree f g b P S z (Nat.xor (e / 2 ^ z) 1) := by
   simp only [pathWith, Id.run_bind, Id.run_pure, List.idRun_mapM]

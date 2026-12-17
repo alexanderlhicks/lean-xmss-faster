@@ -192,7 +192,7 @@ theorem spine_eq (P S : Bytes) : ∀ z top k, Spec.spine P S z top k = spine kec
 
 theorem keygen_eq (S : Bytes) (b : ℕ) : Spec.keygen S b = keygen keccak256 shake S b := by
   unfold Spec.keygen keygen keygenWith
-  simp only [merkle_eq, spine_eq, show min CACHED b = min CACHED b from rfl]
+  simp only [merkle_eq, spine_eq]
   rfl
 
 theorem path_eq (sk : SecretKey) (e : ℕ) : Spec.path sk e = path keccak256 shake sk e := by

@@ -9,19 +9,12 @@ is not the one written here.
 /-! ## The headline theorems -/
 
 /--
-info: leanXMSS.unforgeability : leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme 32) 1 (2 ^ 32)
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
+info: leanXMSS.unforgeability : ∀ (b : Fin 33),
+  leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 (2 ^ 32)
+    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.unforgeability
-
-/--
-info: leanXMSS.unforgeabilityPruned : ∀ (b : Fin 33),
-  leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 (2 ^ 32)
-    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 158
--/
-#guard_msgs (whitespace := lax) in
-#check @leanXMSS.unforgeabilityPruned
 
 /--
 info: leanXMSS.multiUserUnforgeabilitySignMode : ∀ (b : Fin 33),
