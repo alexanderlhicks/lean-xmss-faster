@@ -101,7 +101,7 @@ theorem recoverNodes_eq (header : Packed) (ds : List Nat) (values : List Node) :
   simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_toArray]
   rfl
 
-private theorem readChainValue_take (data : Bytes) :
+theorem readChainValue_take (data : Bytes) :
     readChainValue data = readChainValue (data.take N) := by
   simp (disch := decide) [readChainValue, popWord_eq, readWord, byte_list, N,
     List.getD_eq_getElem?_getD, List.getElem?_drop]

@@ -22,17 +22,26 @@ theorem UpperPath.same_iff (p q : UpperPath) : p.same q = true ↔ p = q := by
 
 namespace CachedVerify
 
+theorem checkPacked_eq (p : UpperPath) (expected : Node) (cache : PathCache) :
+    checkPacked p expected cache = check p (writeNode expected) cache := by
+  have he : matchesRoot expected = (· == writeNode expected) := by
+    funext actual
+    rw [matchesRoot_eq, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, eq_comm]
+  unfold checkPacked check
+  rw [he]
+
 theorem check_eq (p : UpperPath) (expected : Bytes) (cache : PathCache) :
     (check p expected cache).1 = (p.root == expected) := by
+  unfold check
   have store_eq (c : PathCache) :
-      (check.store p expected c).1 = (p.root == expected) := by
-    unfold check.store
+      (checkWith.store p (· == expected) c).1 = (p.root == expected) := by
+    unfold checkWith.store
     dsimp only
-    cases h : p.root == expected <;> rfl
+    split <;> simp_all
   cases cache with
   | none => exact store_eq _
   | some old =>
-    rw [check]
+    rw [checkWith]
     split
     · rename_i h
       rw [UpperPath.same_iff] at h
@@ -41,15 +50,16 @@ theorem check_eq (p : UpperPath) (expected : Bytes) (cache : PathCache) :
 
 theorem check_reject (p : UpperPath) (expected : Bytes) (cache : PathCache) :
     (check p expected cache).1 = false → (check p expected cache).2 = cache := by
+  unfold check
   have store_reject (c : PathCache) :
-      (check.store p expected c).1 = false → (check.store p expected c).2 = c := by
-    unfold check.store
+      (checkWith.store p (· == expected) c).1 = false → (checkWith.store p (· == expected) c).2 = c := by
+    unfold checkWith.store
     dsimp only
     split <;> simp
   cases cache with
   | none => exact store_reject _
   | some old =>
-    rw [check]
+    rw [checkWith]
     split
     · exact fun _ ↦ rfl
     · exact store_reject _
@@ -86,23 +96,25 @@ end CachedVerify
 
 theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = x.verify := by
-  unfold verifyCached Verification.verify verifyBuffer verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith
+  unfold verifyCached Verification.verify verifyBuffer verifyPacked verifyWithKey
   split
   · rfl
   · dsimp only
     split
     · rfl
-    · rw [CachedVerify.check_eq, CachedVerify.upper_eq, checkBuffer_eq, checkPrepared_eq]
+    · rw [CachedVerify.checkPacked_eq, CachedVerify.check_eq, CachedVerify.upper_eq,
+        checkPackedRoot_eq, checkBuffer_eq, checkPrepared_eq]
 
 /-- Invalid requests cannot evict a previously verified path. -/
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
-  unfold verifyCached verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith
+  unfold verifyCached verifyPacked verifyWithKey
   split
   · exact fun _ ↦ rfl
   · dsimp only
     split
     · exact fun _ ↦ rfl
-    · exact CachedVerify.check_reject _ _ _
+    · rw [CachedVerify.checkPacked_eq]
+      exact CachedVerify.check_reject _ _ _
 
 end leanXMSS.Fast

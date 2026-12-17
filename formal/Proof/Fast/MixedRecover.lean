@@ -58,7 +58,7 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
   have he : @recovered Nat = @VerifyCompression.recovered Nat := by
     funext pop P index data ds
     exact recovered_eq pop P index data ds
-  unfold verify verifyBuffer
-  rw [he, verifyBufferPrepared_eq]
+  unfold verify
+  rw [he, verifyBuffer_split_eq, verifyBufferPrepared_eq]
 
 end leanXMSS.Fast.MixedRecover
