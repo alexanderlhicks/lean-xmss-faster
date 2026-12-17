@@ -13,6 +13,14 @@ theorem four_eq (ts : Four Packed) (xs : Four Node) :
   rw [Chain18.run, Chain18.continue4, Chain18.continue4, Chain18.continue4]
   rfl
 
+theorem runEight_eq (header : Packed) (indices : Eight Nat) (xs : Eight Node) (start : Nat) :
+    runEight header indices xs start =
+      Chain8.run (indices.map (withHeight header)) xs start (3 - start) := by
+  match start with
+  | 0 | 1 | 2 => rfl
+  | n + 3 =>
+    rw [runEight, ite_eq_right (by omega), show 3 - (n + 3) = 0 by omega, Chain8.run]
+
 theorem eight_eq (header : Packed) (j : Nat) (xs : Eight Node) :
     eight header j xs = Chain8.run
       ⟨Chain8.templates (withHeight header) j, Chain8.templates (withHeight header) (j + 4)⟩
