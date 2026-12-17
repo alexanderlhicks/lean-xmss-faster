@@ -104,18 +104,31 @@ private theorem climbFold_eq (P : Bytes) (e : Nat) (hp : P.length = N)
 
 theorem climb_eq (P : Bytes) (value : Node) (e : Nat) (path : Bytes)
     (hp : P.length = N) (hs : path.length = H * N) :
-    climb P value e path =
+    climbWith popNode P value e path =
       Gen.climb (M := Id) (Gen.treeNode keccak P) (writeNode value) e (chunks path N) := by
-  unfold climb Gen.climb
+  unfold climbWith Gen.climb
   dsimp only
   have h := climbLoop_eq (singleInit (treePrefix P).toArray) e H 0 value path
   rw [Nat.pow_zero, Nat.div_one] at h
   rw [h, ← readNodes_eq _ _ hs, List.zipIdx_map]
   exact climbFold_eq P e hp _ value
 
+theorem hasBytes_iff (n : Nat) (xs : Bytes) : hasBytes n xs = true ↔ xs.length = n := by
+  induction n, xs using hasBytes.induct with
+  | case1 n _ _ _ _ _ _ _ _ rest h =>
+    rw [hasBytes, ite_eq_left h]
+    simp only [List.length_cons]
+    exact iff_of_false (by decide) (by omega)
+  | case2 n _ _ _ _ _ _ _ _ rest h ih =>
+    rw [hasBytes, ite_eq_right h, ih]
+    simp only [List.length_cons]
+    omega
+  | case3 n tail short => rw [hasBytes.eq_2 n tail short, decide_eq_true_eq]
+
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     verify pk e m sig = Ref.verify Keccak.keccakF1600 pk e m sig := by
-  unfold verify Ref.verify Gen.verify
+  unfold verify verifyParts Ref.verify Gen.verify
+  simp only [ne_eq, hasBytes_iff]
   rw [← keccak_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
   split
@@ -133,6 +146,16 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     split
     · rfl
     · rw [endpointsAndPath_eq, climb_eq _ _ _ _ hp hs, compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
+
+theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
+  unfold verifyBuffer verify
+  simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
+  split
+  · rfl
+  · simp only [verifyParts, ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero,
+      Nat.sub_zero, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq, climbWith,
+      Signature.climbLoop_eq, List.drop_drop, Id.run, Pure.pure]
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

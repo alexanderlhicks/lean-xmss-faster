@@ -25,16 +25,34 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 
-def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool := Id.run do
-  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then
-    pure false
-  else
-    let root := pk.take N
-    let P := pk.drop N
-    let ds := digits P root e m (sig.take N)
-    if ds.sum ≠ T then pure false else do
-      let (ends, siblings) := endpointsAndPath P e (sig.drop N) ds
-      pure (climb P (compress P e ends) e siblings == root)
+/-- Test the exact size without traversing an oversized suffix. Most
+iterations only inspect the list constructors of one eight-byte group. -/
+def hasBytes (n : Nat) (xs : @& Bytes) : Bool :=
+  match xs with
+  | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: rest =>
+    if n < 8 then false else hasBytes (n - 8) rest
+  | tail => decide (tail.length = n)
+
+@[inline] def verifyParts {α : Type} (pop : α → Node × α)
+    (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) : Bool := Id.run do
+  let root := pk.take N
+  let P := pk.drop N
+  let ds := digits P root e m R
+  if ds.sum ≠ T then pure false else do
+    let (ends, siblings) := endpointsAndPathWith pop P e data ds
+    pure (climbWith pop P (compress P e ends) e siblings == root)
+
+def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
+  if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ hasBytes SIG sig ≠ true then
+    false
+  else verifyParts popNode pk e m (sig.take N) (sig.drop N)
+
+/-- Use the 18-byte randomizer in the digest and read all 104 nodes
+directly from the caller's signature buffer. -/
+def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
+  if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
+    false
+  else verifyParts (Signature.pop sig) pk e m (sig.extract 0 N).data.toList N
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
