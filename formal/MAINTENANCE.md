@@ -10,7 +10,7 @@
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain |
 | `scripts/check_audit_copy.py` | `Formal` | `Audit/Pin8bb05c9/` is no longer the audited text |
 | `scripts/check_runners.py` on `Tests/VerificationCorpus.jsonl`, `SigningCorpus.jsonl` and `SigningSearches.jsonl` | `Formal` | either native runner gives a different answer |
-| `scripts/check_signing_cache.py` and `--runner fast-native` | `Formal` | `--cache-block`, `--parallel` or both give a different signature or attempt count from the ordinary runner across block, key and parameter changes, or `--parallel` key generation differs at heights 9–11 |
+| `scripts/check_signing_cache.py` and `--runner fast-native` | `Formal` | `--cache-block`, `--parallel` or both give a different signature or attempt count from the ordinary runner across block, key and parameter changes, or `--parallel` key generation differs at heights 9–11, or the `--parallel` randomizer search differs from `Tests/SigningSearches.jsonl` or from the serial search at task and window boundaries and across the counter wraparound |
 | `scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl` | `Formal` | the retained upper levels of a height-11 key differ from `evm/xmss.py`'s |
 | `benchVerify --parents` and `benchVerify-native --parents` | `Formal` | the four-way Merkle levels differ from the scalar control |
 | `benchVerify --mixed` and `benchVerify-native --mixed` | `Formal` | the experimental mixed WOTS schedule differs from the default schedule for some combination of group sizes |

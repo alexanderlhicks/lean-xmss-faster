@@ -182,4 +182,71 @@ theorem randomizerTries_fst (P root : Bytes) (e : Nat) (m : Bytes) (base limit s
     · rfl
     · exact ih _
 
+namespace ParallelSearch
+
+/-- Concatenating two search budgets preserves both the earliest hit and
+the number of trials through that hit. The start is a search offset.
+This handles wraparound of the encoded counter. -/
+private theorem append (P root : Bytes) (e : Nat) (m : Bytes) (base a b start : Nat) :
+    let f := randomizerTries P root e m base
+    merge (f a start) (f b (start + a)) = f (a + b) start := by
+  simp only [randomizerTries_gen]
+  induction a generalizing start with
+  | zero =>
+    rw [Nat.zero_add, Nat.add_zero, Gen.randomizerTries]
+    simp [merge, offset, Pure.pure]
+    rfl
+  | succ a ih =>
+    rw [Nat.succ_add, Gen.randomizerTries.eq_2, Gen.randomizerTries.eq_2]
+    dsimp only [Bind.bind, Pure.pure, Functor.map]
+    split
+    · rfl
+    · rw [← ih, show start + a.succ = start + 1 + a by omega]
+      generalize Gen.randomizerTries (M := Id) keccak P root e m base a (start + 1) = x
+      rcases x with ⟨_ | hit, tries⟩
+      · simp only [merge, offset, Nat.add_right_comm tries 1]
+      · rfl
+
+private theorem collect_eq (P root : Bytes) (e : Nat) (m : Bytes)
+    (base width n tail start : Nat) :
+    let f := randomizerTries P root e m base
+    collect (f tail (start + n * width)) (launch f width n start) =
+      f (n * width + tail) start := by
+  dsimp only
+  induction n generalizing start with
+  | zero => simp [launch, collect]
+  | succ n ih =>
+    rw [launch, collect, Nat.succ_mul, Nat.add_comm (n * width) width, ← Nat.add_assoc,
+      ih, Nat.add_assoc]
+    exact append _ _ _ _ _ _ _ _
+
+private theorem window_eq (P root : Bytes) (e : Nat) (m : Bytes) (base width limit start : Nat) :
+    let f := randomizerTries P root e m base
+    window f width limit start = f limit start := by
+  simp only [window, collect_eq, Nat.div_add_mod']
+
+private theorem loop_eq (P root : Bytes) (e : Nat) (m : Bytes)
+    (base width span tail n start tried : Nat) :
+    let f := randomizerTries P root e m base
+    loop f width span tail n start tried = offset tried (f (n * span + tail) start) := by
+  dsimp only
+  induction n generalizing start tried with
+  | zero => simp only [loop, window_eq, Nat.zero_mul, Nat.zero_add]
+  | succ n ih =>
+    simp only [loop, window_eq, Nat.succ_mul]
+    rw [Nat.add_comm (n * span) span, Nat.add_assoc, ← append]
+    generalize randomizerTries P root e m base span start = r
+    rcases r with ⟨_ | hit, count⟩
+    · simp only [merge, ih, offset, Nat.add_assoc]
+    · rfl
+
+theorem randomizerTriesUsing_eq (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes)
+    (base limit start : Nat) :
+    randomizerTriesUsing parallel P root e m base limit start =
+      randomizerTries P root e m base limit start := by
+  simp only [randomizerTriesUsing, loop_eq, Nat.div_add_mod', offset, Nat.zero_add]
+  split <;> rfl
+
+end ParallelSearch
+
 end leanXMSS.Fast

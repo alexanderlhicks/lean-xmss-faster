@@ -107,4 +107,60 @@ def randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : N
   let high := x / 65536
   search8 suffix limit high (x % 65536) (weightTest suffix high) 0
 
+namespace ParallelSearch
+
+abbrev Result := Option (Bytes × List Nat) × Nat
+abbrev Search := Nat → Nat → Result
+
+/-- Prepend a prefix of failed attempts. -/
+def offset (tried : Nat) (r : Result) : Result := (r.1, tried + r.2)
+
+/-- Combine adjacent counter ranges in search order. A hit on the left
+discards the logical count as well as the result from the right. -/
+@[noinline] def merge (left right : Result) : Result :=
+  match left.1 with
+  | some _ => left
+  | none => offset left.2 right
+
+def launch (search : Search) (width : Nat) : Nat → Nat → List (Task Result)
+  | 0, _ => []
+  | n+1, start =>
+    let job := Task.spawn fun _ ↦ search width start
+    job :: launch search width n (start + width)
+
+/-- Strictly join the entire window, including speculative work after a hit.
+The caller computes the final partial range while the workers run. -/
+def collect (tail : Result) : List (Task Result) → Result
+  | [] => tail
+  | job :: jobs => merge job.get (collect tail jobs)
+
+def window (search : Search) (width limit start : Nat) : Result :=
+  let n := limit / width
+  let jobs := launch search width n start
+  let tail := search (limit % width) (start + n * width)
+  collect tail jobs
+
+/-- Limit speculation to one window and keep the loop tail recursive
+even when the attempt budget is much larger than the expected search. -/
+def loop (search : Search) (width span tail : Nat) : Nat → Nat → Nat → Result
+  | 0, start, tried => offset tried (window search width tail start)
+  | n+1, start, tried =>
+    let r := window search width span start
+    match r.1 with
+    | some _ => offset tried r
+    | none => loop search width span tail n (start + span) (tried + r.2)
+
+end ParallelSearch
+
+/-- Search up to 32 adjacent SIMD ranges at a time. Always compare
+positions relative to the start, even across a 144-bit wraparound. -/
+def randomizerTriesUsing (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes)
+    (base limit start : Nat) : ParallelSearch.Result :=
+  let search := randomizerTries P root e m base
+  let width := 2048
+  let span := 32 * width
+  if parallel ∧ width < limit then
+    ParallelSearch.loop search width span (limit % span) (limit / span) start 0
+  else search limit start
+
 end leanXMSS.Fast
