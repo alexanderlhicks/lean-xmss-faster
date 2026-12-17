@@ -25,7 +25,7 @@ theorem eight_eq (header : Packed) (j : Nat) (xs : Eight Node) :
     eight header j xs = Chain8.run
       ⟨Chain8.templates (withHeight header) j, Chain8.templates (withHeight header) (j + 4)⟩
       xs 0 3 := by
-  rw [Chain8.run, Chain8.continue8, Chain8.continue8, Chain8.continue8]
+  rw [eight, runEight_eq]
   rfl
 
 theorem endpoints_eq (header : Packed) :

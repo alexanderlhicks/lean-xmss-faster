@@ -430,8 +430,8 @@ eight words across the remaining steps. Digit 0 crosses two step
 boundaries, digit 1 crosses one, and digit 2 needs a single permutation.
 At each boundary `recoverTransition` finishes the last eight rounds,
 uses the first 18 bytes of each digest to rebuild a padded block with
-the next counter, and runs its first eight rounds. The key generator
-retains a separate transition for consecutive addresses.
+the next counter, and runs its first eight rounds. Key generation calls
+the same loop with consecutive indices starting at `j` and digit 0.
 
 [`runEight_eq`](Proof/Fast/Chains3.lean) proves equality to `Chain8.run`
 for all eight indices, all input nodes and every starting digit. For
@@ -575,7 +575,7 @@ to avoid 512-bit stores when clearing unused output lanes.
 On x86-64 with AVX-512F the helper
 enables `hashsig.eightChains` and raises the inlining threshold for the
 eight-way permutation and the three-step WOTS module. This lets LLVM
-vectorize across the step boundaries in `Chains3.transition`. Other
+vectorize across the step boundaries in `Chains3.recoverTransition`. Other
 native targets and the portable build use four-chain batches and keep
 pairs of rounds separate. The choice is fixed at build time. The native
 binaries on the test host used 256-bit and 512-bit vector rotates and
@@ -686,9 +686,55 @@ signing time was smaller and less consistent. With the disposable zero
 seed and message bytes 0 through 35, leanVM 0.23.0 matched the signing
 fixture public key and all 64 signatures byte for byte.
 
-The chain, leaf and block tables below predate fusion.
+#### Sharing the step boundary with WOTS recovery
+
+The original fused key generator rebuilt eight address words from
+consecutive chain indices at each step. [`Chains3.eight`](Fast/Chains3.lean)
+now passes those indices to `runEight` once. The proof of
+[`eight_eq`](Proof/Fast/Chains3.lean) specializes `runEight_eq` to digit 0.
+The portable four-way branch is unchanged.
+
+The Lean helpers `inputs` and `transition` still accept consecutive
+indices. The native runner no longer links the separate 19,310-byte
+transition function. On the AVX-512 test host its text size fell by
+20,628 bytes in total.
+GNU `objdump -d -Mintel` showed 657 instructions referencing
+`ZMMWORD PTR [rsp` in that function and 210 in the shared one. These
+are static counts across all branches. Changing the LLVM register
+allocator for this module gave no further consistent speedup.
+
+We pinned the native `--chains` benchmark to CPUs 10, 12, 13 and 14.
+We linked the two versions with the step boundary at matching offsets
+of 0, 16, 32 and 48 bytes modulo 64, keeping the endpoint and round
+functions fixed. Across 32 pairs per offset, the shared loop won 107 of
+128 pairs. Median time for 2,304 chains fell from 547.01 to 526.84 µs.
+The median paired saving was 3.27%. The unchanged general loop varied
+by 0.19% on the same measure.
+
+The regular native binaries gave the following results on the shared
+VM. Times are medians. Savings are the median of `100 × (1 − shared /
+separate)` across matched runs. The benchmark rows combine two runs of
+32 pairs on the same CPUs. Both builds of the shared loop had identical
+code and data in all loaded sections.
+
+| Operation | Separate | Shared | Paired savings | Shared faster |
+| --- | ---: | ---: | ---: | ---: |
+| 2,304 three-step chains | 545.92 µs | 528.22 µs | 2.52% | 49/64 |
+| Buffered verification | 45.96 µs | 46.34 µs | −0.18% | 31/64 |
+| Batch verification per signature | 25.04 µs | 25.30 µs | −0.97% | 27/64 |
+| Reduced key generation, height 10 | 22.41 ms | 22.58 ms | −0.77% | 87/192 |
+| Stateless signing | 37.04 ms | 36.45 ms | 0.11% | 98/192 |
+
+Verification used `--alignment` with 24 valid signatures. The last two
+rows used warmed runners on CPUs 4, 16, 22 and 25, alternating order
+for 48 pairs per CPU. Signing rebuilt the block for indices 0–191 of
+the zero-seed fixture with message bytes 0–35. All paired outputs
+matched. The faster loop did not yield an end-to-end speedup. A first
+192-pair run also showed a small key generation slowdown (0.88%).
 
 ### WOTS chain and leaf benchmarks
+
+The chain, leaf and block tables below predate fusion.
 
 ```sh
 PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
