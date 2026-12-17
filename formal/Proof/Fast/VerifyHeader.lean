@@ -26,7 +26,7 @@ theorem verifyHeader_eq (P : Bytes) (kind keypair : Nat) :
   unfold verifyHeader
   split
   · rename_i hp
-    simp only [be1, be8, be4_bytes, List.append_assoc, List.cons_append, List.nil_append,
+    simp only [VerifySeed.header, readVerifySeed, be1, be8, be4_bytes, List.append_assoc, List.cons_append, List.nil_append,
       popWord_eq, singleInit, loadBlock, readWord, byte_list, List.getElem?_append,
       List.getD_eq_getElem?_getD, List.getElem?_drop, hp, N]
     simp [Chain18.counterLane_eq, UInt64.or_assoc]

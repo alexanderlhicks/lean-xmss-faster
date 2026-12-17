@@ -302,6 +302,19 @@ shifts across lanes 4–6 give the same block as the byte reader.
 and `verifyBuffer_split_eq` proves agreement with splitting the key by
 `take` and `drop` for every input.
 
+After the digest weight check, [`verifyHeaders`](Fast/Driver.lean) packs
+the 18-byte public seed once for WOTS recovery, WOTS compression and the
+Merkle path. [`VerifySeed.header`](Fast/VerifyHeader.lean) reuses the first
+three lanes and fills in the fourth with the domain and key-pair index.
+The earlier message digest still reads the seed separately because it
+starts at a different byte offset.
+
+[`verifyHeaders_eq`](Proof/Fast/Driver.lean) proves agreement with
+constructing the three headers separately for every request. On a
+cache miss the upper and lower paths use the same tree header.
+[`verifyCached_headers_eq`](Proof/Fast/CachedVerify.lean) covers both
+the result and the returned cache.
+
 [Fast.messageDigest](Fast/Driver.lean) packs the 122-byte message hash
 input directly into Keccak lanes. Five lanes cross field boundaries.
 The packer combines the two, four or six remaining bytes with the start
@@ -814,6 +827,58 @@ with the list decoder on 256 successive Keccak outputs.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Sharing the seed across verification headers
+
+`--seed` compares three separate calls to `verifyHeader` with one
+`readVerifySeed` and three calls to `VerifySeed.header`. The header
+measurement starts with the seed and index. The full verification
+measurement starts with the public key, index, message and signature
+buffer and uses no cache. Both versions use the packed root.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --seed /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --seed /tmp/xmss24.jsonl
+```
+
+The benchmark checks every expected result before timing valid inputs.
+It also compares all 25 lanes of each header for each of the 18 seed
+byte positions set to `0xff` in an otherwise zero seed, at indices
+`0`, `0x01234567`, `0x89abcdef` and `0xffffffff`.
+
+Each run alternated the implementations over 200 timed pairs after
+warm-up on one pinned core of a shared AVX-512 host. The 24-signature
+runs used CPUs 4, 16, 22 and 25. For the larger fixture, generated with
+`--count 120`, four runs used those cores and eight more used CPUs
+2, 6, 9 and 15. Times are medians across runs. Savings are the median
+of each run's percentage reduction.
+
+| Operation | Signatures | Separate µs | Shared µs | Paired savings | Shared faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native headers | 24 | 0.611 | 0.212 | 64.84% | 16/16 |
+| Native verification | 24 | 50.11 | 49.28 | 1.16% | 14/16 |
+| Portable headers | 24 | 0.594 | 0.211 | 64.30% | 16/16 |
+| Portable verification | 24 | 87.93 | 86.87 | 1.35% | 15/16 |
+| Native headers | 120 | 0.662 | 0.242 | 63.40% | 12/12 |
+| Native verification | 120 | 55.40 | 55.40 | 0.69% | 9/12 |
+| Portable headers | 120 | 0.754 | 0.291 | 63.01% | 12/12 |
+| Portable verification | 120 | 93.27 | 93.22 | −0.14% | 5/12 |
+
+For 24 signatures, constructing all three headers took 242 Lean
+heartbeats, down from 578. Full verification fell from 7,308 to 7,020
+in the native build and from 9,220 to 8,932 in the portable build.
+That saves 12 allocation events per signature in both builds.
+
+I also rotated three executables on the same core using the buffered
+column of `--cached` with 24 signatures. These were the previous build,
+a trial that inlined WOTS recovery and the final build that calls
+`recoveredWithHeaders` separately. The separate function reduced the
+compiled size of `verifyBuffer` from 3,328 to 2,365 bytes on this host.
+Against the previous build, the final executable saved a median 1.83%
+in native runs (13/24 faster) and 0.73% in portable runs (12/24 faster).
+Header construction improved consistently. The smaller change in full
+verification was difficult to distinguish from run-to-run variation.
 
 #### Decoding the public root once
 

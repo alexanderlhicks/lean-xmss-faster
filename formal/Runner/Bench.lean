@@ -442,10 +442,40 @@ private def verifyPerWotsNode (x : Fast.Verification) : Bool :=
 private def verifySplit (x : Fast.Verification) : Bool :=
   Fast.verifyBufferPrepared x.pk x.index x.message x.signature false (Fast.checkBuffer x.signature x.index)
 
+/-- The buffered verifier before sharing the public seed across headers. -/
+private def verifySeparate (x : Fast.Verification) : Bool :=
+  Fast.verifyPacked x.pk x.index x.message x.signature false (Fast.checkPackedRoot x.signature x.index)
+
+private def benchSeed (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  for (x, expected) in rows do
+    unless verifySeparate x == expected && x.verify == expected do
+      throw (IO.userError s!"shared seed verification disagreed at index {x.index}")
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  let inputs := valid.map fun x ↦ (x.pk.drop N, x.index)
+  let separate := fun (p, i) ↦
+    (Fast.verifyHeader p CHAIN i, Fast.verifyHeader p WOTS_PK i, Fast.verifyHeader p TREE 0)
+  let shared := fun (p, i) ↦
+    let seed := Fast.readVerifySeed p
+    (seed.header CHAIN i, seed.header WOTS_PK i, seed.header TREE 0)
+  let encode := fun (a, b, c) ↦ (FastKeccak.unpack a, FastKeccak.unpack b, FastKeccak.unpack c)
+  -- Exercise the seed tail and every key-pair index byte even when the
+  -- verification fixtures share a public key or use only small indices.
+  for j in [:N] do
+    let p := (List.replicate N (0 : UInt8)).modify j (fun _ ↦ 0xff)
+    for i in [0, 0x01234567, 0x89abcdef, 2 ^ H - 1] do
+      unless encode (separate (p, i)) == encode (shared (p, i)) do
+        throw (IO.userError s!"header mismatch at seed byte {j}, index {i}")
+  comparePair "headers" inputs.length (fun _ ↦ inputs.map separate)
+    (fun _ ↦ inputs.map shared) encode "shared" "separate"
+  comparePair "verification" valid.length (fun _ ↦ valid.map verifySeparate)
+    (fun _ ↦ valid.map Fast.Verification.verify) id "shared" "separate"
+
 private def benchRoot (file : String) : IO Unit := do
   let rows ← verificationRows file
   for (x, expected) in rows do
-    unless verifySplit x == expected && x.verify == expected do
+    unless verifySplit x == expected && verifySeparate x == expected do
       throw (IO.userError s!"packed root verification disagreed at index {x.index}")
   let valid := (rows.filter Prod.snd).map Prod.fst
   let x :: _ := valid | throw (IO.userError "no valid verification inputs")
@@ -458,12 +488,12 @@ private def benchRoot (file : String) : IO Unit := do
   -- would reject the signature before reaching the final comparison.
   for i in [:2 * N] do
     let changed := { x with pk := x.pk.modify i (· ^^^ 0xff) }
-    unless splitDigest changed == packedDigest changed && verifySplit changed == changed.verify do
+    unless splitDigest changed == packedDigest changed && verifySplit changed == verifySeparate changed do
       throw (IO.userError s!"public key mismatch at byte {i}")
   comparePair "digest" valid.length (fun _ ↦ valid.map splitDigest)
     (fun _ ↦ valid.map packedDigest) id "packed" "split"
   comparePair "verification" valid.length (fun _ ↦ valid.map verifySplit)
-    (fun _ ↦ valid.map Fast.Verification.verify) id "packed" "split"
+    (fun _ ↦ valid.map verifySeparate) id "packed" "split"
 
 private def verifyDigitList (x : Fast.Verification) : Bool :=
   Fast.verifyBufferUsing (fun _ ↦ Fast.VerifyCompression.recoveredBuffer x.signature)
@@ -825,6 +855,7 @@ def main (args : List String) : IO Unit := do
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
+  if let ["--seed", file] := args then return ← benchSeed file
   if let ["--root", file] := args then return ← benchRoot file
   if let ["--randomizer", file] := args then return ← benchRandomizer file
   if let ["--digits", file] := args then return ← benchDigits file
@@ -839,7 +870,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --seed FILE, --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

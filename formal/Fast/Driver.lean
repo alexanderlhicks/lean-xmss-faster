@@ -33,17 +33,23 @@ Reverse the four two-bit positions within that byte for WOTS+C. -/
   let b := (w >>> ((i.toUInt64 <<< 1) &&& 56)).toUInt8
   ((b >>> (((i.toUInt8 <<< 1) &&& 6) ^^^ 6)) % 4).toNat
 
+def VerifyCompression.recoveredWithHeaders (sig : ByteArray) (P : Bytes) (index offset : Nat)
+    (d : Keccak.Digest256) (chain pk : FastKeccak.Packed) : VerifyCompression.Input × Nat :=
+  if h : offset + (V / 2) * 36 ≤ sig.size ∧ offset + (V / 2) * 36 ≤ USize.size then
+    let digit := digestDigit d
+    let g := Signature.readPairsWith digit Nat.succ sig (V / 2) 0 0 offset h.1 h.2
+    let input := VerifyCompression.blocksWith digit Nat.succ 0 pk
+      (Recover.run chain 0 g.zero) (Recover.run chain 1 g.one) (Recover.run chain 2 g.two) g.done
+    (input, g.path)
+  else VerifyCompression.recoveredBuffer sig P index offset (digestDigits d)
+
 /-- Reuse the digest for grouping and for selecting each recovered endpoint.
 Unusual seed lengths and truncated buffers retain the list reader. -/
 def VerifyCompression.recoveredDigest (sig : ByteArray) (P : Bytes) (index offset : Nat)
     (d : Keccak.Digest256) : VerifyCompression.Input × Nat :=
-  if h : offset + (V / 2) * 36 ≤ sig.size ∧ offset + (V / 2) * 36 ≤ USize.size ∧ P.length = N then
-    let digit := digestDigit d
-    let g := Signature.readPairsWith digit Nat.succ sig (V / 2) 0 0 offset h.1 h.2.1
-    let header := verifyHeader P CHAIN index
-    let input := VerifyCompression.blocksWith digit Nat.succ 0 (verifyHeader P WOTS_PK index)
-      (Recover.run header 0 g.zero) (Recover.run header 1 g.one) (Recover.run header 2 g.two) g.done
-    (input, g.path)
+  if P.length = N then
+    VerifyCompression.recoveredWithHeaders sig P index offset d
+      (verifyHeader P CHAIN index) (verifyHeader P WOTS_PK index)
   else VerifyCompression.recoveredBuffer sig P index offset (digestDigits d)
 
 /-- Two remaining randomizer bytes share a lane with the public seed. -/
@@ -201,10 +207,14 @@ def matchesRoot (value : Node) (expected : Bytes) : Bool :=
   let value := VerifyCompression.digest input
   matchesRoot (climbBuffer sig (verifyHeader P TREE 0) H 0 e value siblings) root
 
+@[inline] def checkTree (sig : ByteArray) (e : Nat)
+    (root : Node) (tree : FastKeccak.Packed) (input : VerifyCompression.Input) (siblings : Nat) : Bool :=
+  let value := VerifyCompression.digest input
+  sameNode (climbBuffer sig tree H 0 e value siblings) root
+
 @[inline] def checkPackedRoot (sig : ByteArray) (e : Nat)
     (root : Node) (P : Bytes) (input : VerifyCompression.Input) (siblings : Nat) : Bool :=
-  let value := VerifyCompression.digest input
-  sameNode (climbBuffer sig (verifyHeader P TREE 0) H 0 e value siblings) root
+  checkTree sig e root (verifyHeader P TREE 0) input siblings
 
 @[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
@@ -219,20 +229,26 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
-@[inline] def verifyWithKey {α β γ : Type} (decode : Bytes → α × Bytes)
+@[inline] def verifyAfterDigest {α β : Type} (decode : Bytes → α × Bytes)
     (digest : Bytes → α → Nat → Bytes → ByteArray → Keccak.Digest256)
-    (recover : Bytes → Nat → Nat → Keccak.Digest256 → γ × Nat)
     (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
-    (reject : β) (finish : α → Bytes → γ → Nat → β) : β :=
+    (reject : β) (accept : α → Bytes → Keccak.Digest256 → β) : β :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
     reject
   else
     let (root, P) := decode pk
     match checkWeight (digest P root e m sig) with
     | none => reject
-    | some d =>
-      let (input, offset) := recover P e N d
-      finish root P input offset
+    | some d => accept root P d
+
+@[inline] def verifyWithKey {α β γ : Type} (decode : Bytes → α × Bytes)
+    (digest : Bytes → α → Nat → Bytes → ByteArray → Keccak.Digest256)
+    (recover : Bytes → Nat → Nat → Keccak.Digest256 → γ × Nat)
+    (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : α → Bytes → γ → Nat → β) : β :=
+  verifyAfterDigest decode digest pk e m sig reject fun root P d ↦
+    let (input, offset) := recover P e N d
+    finish root P input offset
 
 abbrev verifyBufferDigestWith {β γ : Type} :=
   verifyWithKey (β := β) (γ := γ) (fun pk ↦ (pk.take N, pk.drop N))
@@ -259,10 +275,24 @@ The unread suffix of the public key is the seed. -/
     (sig : ByteArray) (reject : β) (finish : Node → Bytes → VerifyCompression.Input → Nat → β) : β :=
   verifyWithKey popNode messageDigestRoot (VerifyCompression.recoveredDigest sig) pk e m sig reject finish
 
+/-- Share the public seed across the three headers only after the weight
+check. The erased equality lets a cache miss use the very same tree header
+when resuming the upper path. -/
+@[inline] def verifyHeaders {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : Node → (P : Bytes) → (tree : FastKeccak.Packed) →
+      tree = verifyHeader P TREE 0 → VerifyCompression.Input → Nat → β) : β :=
+  verifyAfterDigest popNode messageDigestRoot pk e m sig reject fun root P d ↦
+    if hp : P.length = N then
+      let seed := readVerifySeed P
+      let (input, offset) := VerifyCompression.recoveredWithHeaders sig P e N d
+        (seed.header CHAIN e) (seed.header WOTS_PK e)
+      finish root P (seed.header TREE 0) (by unfold verifyHeader; rw [ite_eq_left hp]) input offset
+    else reject
+
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyPacked pk e m sig false (checkPackedRoot sig e)
+  verifyHeaders pk e m sig false fun root _ tree _ ↦ checkTree sig e root tree
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
