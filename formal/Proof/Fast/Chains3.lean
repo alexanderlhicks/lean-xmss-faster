@@ -13,8 +13,10 @@ theorem four_eq (ts : Four Packed) (xs : Four Node) :
   rw [Chain18.run, Chain18.continue4, Chain18.continue4, Chain18.continue4]
   rfl
 
-theorem eight_eq (ts : Eight Packed) (xs : Eight Node) :
-    eight ts xs = Chain8.run ts xs 0 3 := by
+theorem eight_eq (header : Packed) (j : Nat) (xs : Eight Node) :
+    eight header j xs = Chain8.run
+      ⟨Chain8.templates (withHeight header) j, Chain8.templates (withHeight header) (j + 4)⟩
+      xs 0 3 := by
   rw [Chain8.run, Chain8.continue8, Chain8.continue8, Chain8.continue8]
   rfl
 

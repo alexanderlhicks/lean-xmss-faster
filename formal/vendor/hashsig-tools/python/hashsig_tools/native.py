@@ -1,4 +1,4 @@
-"""Build fast-native from a Lake build, targeting the local CPU for Keccak only."""
+"""Build fast-native from a Lake build, targeting the local CPU for Keccak and WOTS kernels."""
 
 import argparse
 from pathlib import Path
@@ -21,20 +21,26 @@ def main():
         [prefix / "bin/clang", "-march=native", "-dM", "-E", "-x", "c", "-"], input="", text=True)
     # The scalar permutation benefits from native rotates and AND-NOT.
     # Forcing SLP across lanes of a single state adds expensive shuffles.
-    widths = {"Keccak": None, "Four": 256, "Eight": 512}
+    widths = {"HashSigTools/Fast/Keccak": None, "HashSigTools/Fast/Four": 256,
+              "HashSigTools/Fast/Eight": 512}
     # The same Lean proof covers both values of the chain batch option.
     options = {}
     if avx512:
-        widths["Chain8"] = 512
-        options = {"Eight": "-Dcompiler.small=50000", "Chain8": "-Dweak.hashsig.eightChains=true"}
+        widths["HashSigTools/Fast/Chain8"] = 512
+        # XMSS fuses two groups of Keccak rounds at each WOTS step boundary.
+        # This module is absent from the SPHINCS link closure.
+        widths["Fast/Chains3"] = 512
+        options = {"Eight": "-Dcompiler.small=50000", "Chains3": "-Dcompiler.small=50000",
+                   "Chain8": "-Dweak.hashsig.eightChains=true"}
     print("WOTS chain batches: eight-way (AVX-512, Chain8 re-elaborated with hashsig.eightChains)"
           if avx512 else "WOTS chain batches: four-way (no AVX-512)", flush=True)
     with tempfile.TemporaryDirectory(dir=bindir) as tmp:
         objects = {}
         for name in targets:
             args = (bindir / f"{name}.rsp").read_text().splitlines()
-            for kernel, width in widths.items():
-                suffix = f"/HashSigTools/Fast/{kernel}.c.o.export"
+            for module, width in widths.items():
+                kernel = module.rsplit("/", 1)[1]
+                suffix = f"/{module}.c.o.export"
                 matches = [arg for arg in args if arg.strip('"').endswith(suffix)]
                 if not matches:
                     continue
@@ -56,7 +62,9 @@ def main():
                         # Keep Lake's module name, package and imports.
                         setup = source.with_suffix(".setup.json")
                         source = Path(tmp) / f"{kernel}.c"
-                        lean = Path(__file__).resolve().parents[2] / "HashSigTools/Fast" / f"{kernel}.lean"
+                        lean = Path(f"{module}.lean")
+                        if module.startswith("HashSigTools/"):
+                            lean = Path(__file__).resolve().parents[2] / lean
                         subprocess.run([prefix / "bin/lean", f"--setup={setup}", options[kernel],
                                         "-c", source, lean], check=True)
                     subprocess.run(["leanc", "-c", str(source), "-o", str(obj), "-O3", "-DNDEBUG",

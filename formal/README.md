@@ -400,10 +400,18 @@ first four compression blocks. Each scheme supplies the remaining blocks.
 The prepared XMSS leaf generator uses a [fixed three-step loop](Fast/Chains3.lean)
 for all 72 chains. It constructs the eight chain addresses from a common
 header, runs steps 0, 1 and 2, and packs the results inside each branch.
-This lets Lean pass the intermediate digest words directly to the next
-step and avoid allocating individual templates. The [proof](Proof/Fast/Chains3.lean)
-equates the packed result to the general loop for arbitrary headers,
-starting chain indices and inputs, for both settings of `eightChains`.
+The four-way loop passes digest words directly to the next step.
+On AVX-512, the eight-way loop fuses the last eight Keccak rounds of
+one step with the first eight of the next. Between those groups it
+extracts 18 bytes per chain and rebuilds the padded blocks with the
+new counter. Each step still runs all 24 rounds. The two transitions
+share a single function, and the round constants come from the
+[ordinary permutation](vendor/hashsig-tools/HashSigTools/Fast/Eight.lean).
+
+The [proof](Proof/Fast/Chains3.lean) equates the packed result to the
+general loop for arbitrary headers, starting chain indices and inputs,
+for both settings of `eightChains`. It covers the Lean definitions.
+The runner and benchmark checks exercise the compiled instructions.
 Verification and signing an individual WOTS message still use variable
 chain lengths.
 
@@ -483,7 +491,8 @@ On AVX-512 hosts the scalar Keccak module requests a 256-bit vector width
 to avoid 512-bit stores when clearing unused output lanes.
 On x86-64 with AVX-512F the helper
 enables `hashsig.eightChains` and raises the inlining threshold for the
-eight-way permutation so eight rounds can share one function body. Other
+eight-way permutation and the three-step WOTS module. This lets LLVM
+vectorize across the step boundaries in `Chains3.transition`. Other
 native targets and the portable build use four-chain batches and keep
 pairs of rounds separate. The choice is fixed at build time. The native
 binaries on the test host used 256-bit and 512-bit vector rotates and
@@ -516,6 +525,41 @@ binaries for eight rounds on each of CPUs 3, 12, 21 and 29. Across two
 valid fixtures the median of the 64 per-fixture timings fell from 123.6
 to 107.2 µs. The median paired reduction was 6.2%, with per-core reductions
 of 4.8–10.6%. All runs passed `--check`. The host was shared and load varied.
+
+### Fused WOTS steps on AVX-512
+
+These measurements compare the previous fixed three-step loop with the
+fused version, including native compilation of `Fast.Chains3`. Both ran
+on the same shared x86-64 VM with Lean 4.36.0. Each pair used one of
+CPUs 4, 16, 22 and 25, alternating which binary ran first. For the chain,
+leaf and block benchmarks each observation is a process median. For
+key generation and signing each observation is one request to a warm
+runner. The time columns are medians. Savings are the median of
+`100 × (1 − fused / previous)` over paired observations.
+
+| Operation | Previous | Fused | Savings | Fused faster |
+| --- | ---: | ---: | ---: | ---: |
+| 2,304 three-step chains | 735.83 µs | 605.96 µs | 16.6% | 16/16 |
+| 32 prepared leaves | 1,023.97 µs | 1,053.76 µs | −5.9% | 3/8 |
+| 1,024 leaves, retained tree | 29.01 ms | 25.60 ms | 9.7% | 7/8 |
+| 1,024 leaves, single path | 29.51 ms | 25.47 ms | 11.6% | 7/8 |
+| Reduced key generation, height 10 | 27.30 ms | 26.43 ms | 5.5% | 48/64 |
+| Uncached signing, indices 0–63 | 48.86 ms | 48.15 ms | 1.3% | 41/64 |
+
+The leaf result was sensitive to host load. The unchanged eight-leaf
+control also slowed by 8.1% across processes. A separate check linked
+both chain kernels into one executable and alternated them for 100
+timed pairs per run. It checked all 32 leaves after every pair. In this
+test the fused version saved 4.1% and won 15 of 16 runs.
+
+The retained tree and single path each used 18,432 fewer Lean heartbeats
+per 1,024-leaf block, two per group of eight chains. The block benchmarks
+exclude the randomizer search. Signing includes it, so the change in total
+signing time was smaller and less consistent. With the disposable zero
+seed and message bytes 0 through 35, leanVM 0.23.0 matched the signing
+fixture public key and all 64 signatures byte for byte.
+
+The chain, leaf and block tables below predate fusion.
 
 ### WOTS chain and leaf benchmarks
 
