@@ -82,17 +82,21 @@ def hasBytes (n : Nat) (xs : @& Bytes) : Bool :=
   | tail => decide (tail.length = n)
 
 /-- Share input checks and WOTS recovery between individual and batched checks.
-The continuation receives the expected root, public seed, endpoints and path cursor. -/
-@[inline] def verifyPartsWith {α β : Type} (pop : α → Node × α)
+The continuation receives the expected root, public seed, recovery result and path cursor. -/
+@[inline] def verifyPartsUsing {α β γ : Type} (pop : α → Node × α)
+    (recover : (α → Node × α) → Bytes → Nat → α → List Nat → γ × α)
     (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) (reject : β)
-    (finish : Bytes → Bytes → List Node → α → β) : β :=
+    (finish : Bytes → Bytes → γ → α → β) : β :=
   let root := pk.take N
   let P := pk.drop N
   match checkedDigits P root e m R with
   | none => reject
   | some ds =>
-    let (ends, siblings) := endpointsAndPathWith pop P e data ds
-    finish root P ends siblings
+    let (leaf, siblings) := recover pop P e data ds
+    finish root P leaf siblings
+
+abbrev verifyPartsWith {α β : Type} (pop : α → Node × α) :=
+  verifyPartsUsing (β := β) pop endpointsAndPathWith
 
 /-- Compare the three parts of a root without serializing the computed node.
 Check the length before decoding because the node reader zero-fills short inputs. -/
@@ -102,30 +106,38 @@ def matchesRoot (value : Node) (expected : Bytes) : Bool :=
     value.lo == root.lo && value.mid == root.mid && value.hi == root.hi
   else false
 
+@[inline] def checkPrepared {α : Type} (pop : α → Node × α) (e : Nat)
+    (root P : Bytes) (input : VerifyCompression.Input) (siblings : α) : Bool :=
+  let value := VerifyCompression.digest input
+  matchesRoot (climbPath pop (verifyHeader P TREE 0) H 0 e value siblings) root
+
 @[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
-  let value := VerifyCompression.digest (VerifyCompression.prepare P e ends)
-  matchesRoot (climbPath pop (verifyHeader P TREE 0) H 0 e value siblings) root
+  checkPrepared pop e root P (VerifyCompression.prepare P e ends) siblings
 
 @[inline] def verifyParts {α : Type} (pop : α → Node × α)
     (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) : Bool :=
-  verifyPartsWith pop pk e m R data false (checkRoot pop e)
+  verifyPartsUsing pop VerifyCompression.recovered pk e m R data false (checkPrepared pop e)
 
 def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ hasBytes SIG sig ≠ true then
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
-@[inline] def verifyBufferWith {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
-    (reject : β) (finish : Bytes → Bytes → List Node → Nat → β) : β :=
+@[inline] def verifyBufferUsing {β γ : Type}
+    (recover : (Nat → Node × Nat) → Bytes → Nat → Nat → List Nat → γ × Nat)
+    (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : Bytes → Bytes → γ → Nat → β) : β :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
     reject
-  else verifyPartsWith (Signature.pop sig) pk e m (sig.extract 0 N).data.toList N reject finish
+  else verifyPartsUsing (Signature.pop sig) recover pk e m (sig.extract 0 N).data.toList N reject finish
+
+abbrev verifyBufferWith {β : Type} := verifyBufferUsing (β := β) endpointsAndPathWith
 
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyBufferWith pk e m sig false (checkRoot (Signature.pop sig) e)
+  verifyBufferUsing VerifyCompression.recovered pk e m sig false (checkPrepared (Signature.pop sig) e)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/

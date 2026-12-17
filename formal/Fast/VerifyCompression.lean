@@ -1,7 +1,7 @@
 module
 
 public import Fast.LeafBatch
-public import Fast.VerifyHeader
+public import Fast.VerifyPath
 
 @[expose] public section
 
@@ -35,6 +35,57 @@ def prepare (P : Bytes) (index : Nat) (ends : List Node) : Input :=
     let (i, _) := popGroup r
     .inl (LeafBatch.compressionBlocksWith (verifyHeader P WOTS_PK index) a b c d e f g h i)
   else .inr (compress P index ends)
+
+/-- Keep each recovered group in chain order until its next digit is needed. -/
+structure Cursor where
+  ds : List Nat
+  zero : List Node
+  one : List Node
+  two : List Node
+  done : List Node
+
+/-- Each iteration selects a single endpoint. The continuation takes the four
+lists separately so we can reuse the loop variables between endpoints. -/
+@[inline] def takeNext {β : Type} (ds : List Nat) (zero one two done : List Node)
+    (k : Node → List Nat → List Node → List Node → List Node → List Node → β) : β :=
+  let rest := ds.tail
+  let empty : Node := ⟨0, 0, 0⟩
+  match ds.headD 0 with
+  | 0 => k (zero.headD empty) rest zero.tail one two done
+  | 1 => k (one.headD empty) rest zero one.tail two done
+  | 2 => k (two.headD empty) rest zero one two.tail done
+  | _ => k (done.headD empty) rest zero one two done.tail
+
+/-- Hold seven previous endpoints and shift a packed group into the
+schedule every eighth step. After 72 reads all nine groups are filled. -/
+def gather (ds : @& List Nat) (zero one two done : @& List Node) (a b c d e f g : @& Node)
+    (header p0 p1 p2 p3 p4 p5 p6 p7 p8 : Packed) : Nat → Input
+  | 0 => .inl (LeafBatch.compressionBlocksWith header p0 p1 p2 p3 p4 p5 p6 p7 p8)
+  | n + 1 =>
+    takeNext ds zero one two done fun h ds zero one two done ↦
+      if n % 8 = 0 then
+        let group := packEndpoints ⟨⟨a, b, c, d⟩, ⟨e, f, g, h⟩⟩
+        gather ds zero one two done b c d e f g h header p1 p2 p3 p4 p5 p6 p7 p8 group n
+      else gather ds zero one two done b c d e f g h header p0 p1 p2 p3 p4 p5 p6 p7 p8 n
+
+def blocks (header : Packed) (s : Cursor) : Input :=
+  let v : Node := ⟨0, 0, 0⟩
+  -- The initial slots are overwritten before use.
+  gather s.ds s.zero s.one s.two s.done v v v v v v v
+    header header header header header header header header header header V
+
+def Cursor.ends (s : Cursor) : List Node :=
+  Recover.merge s.ds s.zero s.one s.two s.done
+
+@[specialize] def recovered {α : Type} (pop : α → Node × α)
+    (P : Bytes) (index : Nat) (data : α) (ds : List Nat) : Input × α :=
+  let g := Recover.read pop V 0 ds data
+  let header := verifyHeader P CHAIN index
+  let s : Cursor := ⟨ds, Recover.run header 0 g.zero, Recover.run header 1 g.one,
+    Recover.run header 2 g.two, g.done⟩
+  let input := if P.length = N then blocks (verifyHeader P WOTS_PK index) s
+    else .inr (compress P index s.ends)
+  (input, g.path)
 
 def absorb : (n : Nat) → Packed → Blocks n → Packed
   | 0, state, b => permute (xorRate state b)

@@ -86,22 +86,22 @@ end CachedVerify
 
 theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = x.verify := by
-  unfold verifyCached Verification.verify verifyBuffer verifyBufferWith
+  unfold verifyCached Verification.verify verifyBuffer verifyBufferUsing
   split
   · rfl
-  · unfold verifyPartsWith
+  · unfold verifyPartsUsing
     dsimp only
     split
     · rfl
-    · rw [CachedVerify.check_eq, CachedVerify.upper_eq, checkRoot_eq]
+    · rw [CachedVerify.check_eq, CachedVerify.upper_eq, checkPrepared_eq]
 
 /-- Invalid requests cannot evict a previously verified path. -/
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
-  unfold verifyCached verifyBufferWith
+  unfold verifyCached verifyBufferUsing
   split
   · exact fun _ ↦ rfl
-  · unfold verifyPartsWith
+  · unfold verifyPartsUsing
     dsimp only
     split
     · exact fun _ ↦ rfl
