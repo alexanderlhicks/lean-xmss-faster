@@ -269,6 +269,13 @@ decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
 relates the array API to the reviewed specification on arbitrary inputs.
 
+[Fast.messageDigest](Fast/Driver.lean) packs the 122-byte message hash
+input directly into Keccak lanes. Five lanes cross field boundaries.
+The packer combines the two, four or six remaining bytes with the start
+of the next field, avoiding a concatenated list and array. Nonstandard
+lengths use the general hash. The [packing proof](Proof/Fast/Driver.lean)
+covers the four-byte big-endian index, padding and both length branches.
+
 Every verification path checks the digest weight before allocating the 72
 base-four digits. The [digit proof](Proof/Fast/Driver.lean) equates this
 check to summing the full list and shows that byte shifts recover the
@@ -679,6 +686,39 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Direct message packing
+
+The first line of `--weights` compares the previous list-based digest
+with direct packing on prepared fields. The benchmark checks the full
+32-byte outputs, including separate cases around the 128-byte and
+136-byte input boundaries. To reproduce it with PyCryptodome installed,
+run the following commands on an available core.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify --weights /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --weights /tmp/xmss24.jsonl
+```
+
+We used 24 distinct valid signatures at indices 0–23. A separate local
+benchmark linked the previous and current buffered verifiers into one
+executable to compare individual checks without path caching. Both tests
+alternated the order of the two methods, discarded one warm-up and took
+the median of 200 samples divided by 24. We repeated each test 12 times
+per build, pinning one process at a time to CPUs 4, 16, 22 and 25 on a
+shared AVX-512 host.
+
+| Operation | Previous µs | Direct µs | Median paired reduction |
+| --- | ---: | ---: | ---: |
+| Native digest | 5.12 | 2.46 | 52.7% |
+| Native buffered verification | 73.59 | 71.01 | 4.5% |
+| Portable digest | 6.68 | 3.36 | 50.0% |
+| Portable buffered verification | 143.74 | 139.50 | 3.6% |
+
+The percentage column takes the median of within-run reductions. Host
+load varied, so ratios of the two time columns can differ. The measurements
+below predate direct message packing.
+
 #### Single checks with a shared upper path
 
 Use the zero-seed fixture below with PyCryptodome installed. The generator
@@ -718,7 +758,7 @@ computing the median, the stream saved 26.7% against buffered verification
 and cold added 0.8%. The stream took 18.7% longer than leanVM. Unrelated
 keys or blocks generally miss, so use the buffered API for isolated checks.
 
-`--weights` times digest preparation and the weight test, including digit
+The remaining lines of `--weights` time digest preparation and the weight test, including digit
 expansion when required. It compares summing the list to checking the
 packed digest first. Flipping the first randomizer bit gave 24 wrong
 weights. In a separate set of 20 paired runs per build on the same cores,

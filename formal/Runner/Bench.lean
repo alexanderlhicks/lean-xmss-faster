@@ -342,10 +342,42 @@ private def benchBatch (file : String) : IO Unit := do
   let count := xs.length.toFloat
   IO.println s!"{xs.length} signatures, µs/signature: buffered {median single / count}, batch {median batch / count}"
 
+private def listDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
+  FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
+
+private def benchDigest (valid : List Fast.Verification) : IO Unit := do
+  let bytes := fun n ↦ (List.range n).map fun i ↦ (37 * i + 19).toUInt8
+  let check := fun p root e m r ↦ (do
+    unless listDigest p root e m r == Fast.messageDigest p root e m r do
+      throw (IO.userError s!"digest packing disagreed at index {e}") : IO Unit)
+  -- Vary each byte of the index and check both sides of the layout guard.
+  for e in [0, 0x01020304, 0x80000000, 0xffffffff, 2 ^ 32 + 1] do
+    for n in [0, N - 1, N, N + 1] do
+      check (bytes n) (bytes N) e (bytes MSG_LEN) (bytes N)
+      check (bytes N) (bytes n) e (bytes MSG_LEN) (bytes N)
+      check (bytes N) (bytes N) e (bytes MSG_LEN) (bytes n)
+    for n in [0, MSG_LEN - 1, MSG_LEN + 1, 41, 42, 49, 50] do
+      check (bytes N) (bytes N) e (bytes n) (bytes N)
+  let inputs := valid.map fun x ↦
+    (x.pk.drop N, x.pk.take N, x.index, x.message, (x.signature.extract 0 N).data.toList)
+  let run := fun (digest : Bytes → Bytes → Nat → Bytes → Bytes → Keccak.Digest256) ↦
+    inputs.map fun (p, root, e, m, r) ↦ digest p root e m r
+  let mut list := #[]
+  let mut direct := #[]
+  for i in [:201] do
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ run listDigest) (fun _ ↦ run Fast.messageDigest)
+    unless a == b do throw (IO.userError "message digest disagreed")
+    if i > 0 then
+      list := list.push t
+      direct := direct.push u
+  let n := inputs.length.toFloat
+  IO.println s!"{inputs.length} messages, µs/digest: list {median list / n}, direct {median direct / n}"
+
 private def benchWeights (file : String) : IO Unit := do
   let rows ← verificationRows file
   let valid := (rows.filter Prod.snd).map Prod.fst
   if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  benchDigest valid
   let check := fun (early : Bool) (x : Fast.Verification) ↦
     let seed := x.pk.drop N
     let root := x.pk.take N

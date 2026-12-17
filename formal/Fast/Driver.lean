@@ -25,8 +25,45 @@ def digestDigits (d : Keccak.Digest256) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 
+/-- Finish one little-endian lane from the end of one field and the
+start of the next. The fixed layout uses two, four or six tail bytes. -/
+def joinWord (tail next : Bytes) : UInt64 × Bytes :=
+  match tail, next with
+  | [a, b], c :: d :: e :: f :: g :: h :: rest
+  | [a, b, c, d], e :: f :: g :: h :: rest
+  | [a, b, c, d, e, f], g :: h :: rest =>
+    (a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
+      (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) ||| (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56), rest)
+  | xs, ys => FastKeccak.popWord (xs ++ ys)
+
+open FastKeccak in
+/-- Pack the 122-byte digest input in order. Read fields directly
+from their lists, including unaligned boundaries and the index. -/
+def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
+  let (w0, r) := popWord R
+  let (w1, r) := popWord r
+  let (w2, p) := joinWord r P
+  let (w3, p) := popWord p
+  let (w4, t) := joinWord p root
+  let (w5, t) := popWord t
+  let (w6, f) := joinWord t FRAME
+  let (w7, f) := popWord f
+  let (w8, f) := popWord f
+  let (w9, f) := popWord f
+  let (w10, msg) := joinWord f m
+  let (w11, msg) := popWord msg
+  let (w12, msg) := popWord msg
+  let (w13, msg) := popWord msg
+  let (w14, _) := joinWord msg [(e >>> 24).toUInt8, (e >>> 16).toUInt8]
+  let w15 := (e >>> 8).toUInt8.toUInt64 ||| (e.toUInt8.toUInt64 <<< 8) ||| 0x10000
+  ⟨w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15,
+    0x8000000000000000, 0, 0, 0, 0, 0, 0, 0, 0⟩
+
+open FastKeccak in
 def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
-  FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
+  if R.length = N ∧ P.length = N ∧ root.length = N ∧ FRAME.length = 28 ∧ m.length = MSG_LEN then
+    packedDigest (permute (messageBlock P root e m R))
+  else keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
 
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   digestDigits (messageDigest P root e m R)

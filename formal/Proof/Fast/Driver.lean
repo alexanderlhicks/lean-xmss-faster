@@ -76,10 +76,46 @@ theorem checkedDigits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
   generalize messageDigest P root e m R = d
   rw [laneWeight_eq _ _ _ d[3], digest_eta, digestDigits_eq]
 
+theorem joinWord_eq (xs ys : Bytes) : joinWord xs ys = popWord (xs ++ ys) := by
+  unfold joinWord
+  split <;> rfl
+
+set_option maxHeartbeats 700000 in
+theorem messageBlock_eq (P root : Bytes) (e : Nat) (m R : Bytes)
+    (hr : R.length = N) (hp : P.length = N) (ht : root.length = N)
+    (hf : FRAME.length = 28) (hm : m.length = MSG_LEN) :
+    messageBlock P root e m R = sparseInit (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
+  unfold messageBlock
+  generalize FRAME = frame at hf ⊢
+  have push (xs : Bytes) : xs.toArray.push Keccak.padFirst = (xs ++ [Keccak.padFirst]).toArray := by
+    apply Array.toList_inj.mp
+    simp
+  simp only [joinWord_eq, popWord_eq, sparseInit, push, loadBlock, List.size_toArray,
+    List.length_append, List.length_cons, List.length_nil, hr, hp, ht, hf, hm, be_length,
+    N, MSG_LEN, Nat.reduceAdd, Nat.reduceEqDiff, Nat.reduceLT, ↓reduceIte]
+  simp only [be4_bytes, List.append_assoc, List.cons_append, List.nil_append, readWord, byte_list,
+    List.getElem?_drop, List.getElem?_append, List.length_append, List.length_drop,
+    hr, hp, ht, hf, hm, N, MSG_LEN, Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, ↓reduceIte]
+  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, List.getElem?_nil,
+    Option.getD_some, Option.getD_none, UInt64.shiftLeft_zero,
+    show (0 : UInt8).toUInt64 = 0 by rfl, UInt64.zero_shiftLeft, UInt64.or_zero,
+    show Keccak.padFirst.toUInt64 <<< 16 = 65536 by rfl]
+
+theorem messageDigest_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
+    messageDigest P root e m R = keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
+  unfold messageDigest
+  split
+  · rename_i h
+    obtain ⟨hr, hp, ht, hf, hm⟩ := h
+    rw [messageBlock_eq P root e m R hr hp ht hf hm, keccak256Short]
+    simp only [List.length_append, hr, hp, ht, hf, hm, be_length, N, MSG_LEN, Nat.reduceAdd,
+      Nat.reduceLT, ↓reduceIte]
+  · rfl
+
 theorem digits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     digits P root e m R = Gen.digits (M := Id) keccak P root e m R := by
-  unfold digits messageDigest
-  rw [digestDigits_eq]
+  unfold digits
+  rw [messageDigest_eq, digestDigits_eq]
   unfold Gen.digits keccak
   simp only [Gen.digestInput, List.append_assoc]
   rfl
