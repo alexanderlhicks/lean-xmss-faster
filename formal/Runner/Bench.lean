@@ -695,6 +695,50 @@ private def benchPaths (file : String) (finalRound := false) (siblings := false)
   let n := paths.length.toFloat
   IO.println s!"{paths.length} paths, µs/path: nodes {median nodes / n}, packed {median packed / n}"
 
+open FastKeccak in
+private def wideLoop (count : Nat) (seeds : Eight Nat) : Eight Packed := Id.run do
+  let mut w := Eight.interleave (seeds.map (packedLoop 0))
+  for _ in [:count] do
+    w := Eight.permuteWide w
+  return Eight.unpack w
+
+open FastKeccak in
+/-- Fixed work for the linker alignment experiment. Compare all lanes
+outside the timed region, including the first (warm-up) sample. -/
+private def benchAlignment (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  checkBatch (rows.map Prod.fst) (rows.map Prod.snd)
+  let xs := (rows.filter Prod.snd).map Prod.fst
+  unless xs.length > 0 && xs.length % 8 == 0 do
+    throw (IO.userError "alignment needs a positive multiple of eight valid signatures")
+  let expected := List.replicate xs.length true
+  let count := 256
+  let mut scalar := #[]
+  let mut wide := #[]
+  let mut buffered := #[]
+  let mut batch := #[]
+  for i in [:52] do
+    let j := i * 8
+    let seeds : Eight Nat := ⟨⟨j, j+1, j+2, j+3⟩, ⟨j+4, j+5, j+6, j+7⟩⟩
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ seeds.map (packedLoop count))
+      (fun _ ↦ wideLoop count seeds)
+    let same := a.zipWith (fun x y ↦ unpack x == unpack y) b
+    unless same.lo.a && same.lo.b && same.lo.c && same.lo.d &&
+        same.hi.a && same.hi.b && same.hi.c && same.hi.d do
+      throw (IO.userError s!"alignment permutation mismatch at sample {i}")
+    let ((x, v), (y, w)) ← timePair i (fun _ ↦ xs.map Fast.Verification.verify)
+      (fun _ ↦ Fast.verifyMany xs)
+    unless x == expected && y == expected do throw (IO.userError "alignment verification mismatch")
+    if i > 0 then
+      scalar := scalar.push t
+      wide := wide.push u
+      buffered := buffered.push v
+      batch := batch.push w
+  let n := (8 * count).toFloat
+  let m := xs.length.toFloat
+  IO.println s!"µs/permutation: scalar {median scalar / n}, eight-way {median wide / n}"
+  IO.println s!"µs/signature: buffered {median buffered / m}, batch {median batch / m}"
+
 private def benchBatch (file : String) : IO Unit := do
   let inputs ← verificationRows file
   checkBatch (inputs.map Prod.fst) (inputs.map Prod.snd)
@@ -893,6 +937,7 @@ def main (args : List String) : IO Unit := do
   if let ["--paths", file] := args then return ← benchPaths file
   if let ["--weights", file] := args then return ← benchWeights file
   if let ["--cached", file] := args then return ← benchCached file
+  if let ["--alignment", file] := args then return ← benchAlignment file
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
@@ -912,7 +957,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --digest-seed FILE, --seed FILE, --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --alignment FILE, --digest-seed FILE, --seed FILE, --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

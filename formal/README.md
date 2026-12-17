@@ -835,6 +835,69 @@ with the list decoder on 256 successive Keccak outputs.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Keccak function alignment
+
+[`bench_alignment.py`](scripts/bench_alignment.py) tests whether the
+address of one Keccak round function affects XMSS verification. Run
+from `formal/` on Linux x86-64 with Python 3.12 or later, GNU `readelf`
+and the Lean toolchain. Pick available CPU numbers. The linker experiment
+needs about 2 GB of temporary space and permission to run binaries there.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+python3 scripts/bench_alignment.py /tmp/xmss24.jsonl --cores 10 12 13 14
+python3 scripts/bench_alignment.py /tmp/xmss24.jsonl --native --cores 4 16 22 25
+```
+
+The script captures the benchmark link with `LLD_REPRODUCE` and checks
+that replaying it gives an identical executable. It then places the
+scalar `fourRounds` and the larger of the two eight-way round functions
+in a separate section. On this host the eight-way body was `pairRounds`
+for portable and `eightRounds` for native. The control aligns both to
+64 bytes. Each variant moves just one entry point by 16, 32 or 48 bytes.
+Padding keeps the next function fixed. The script checks the addresses
+and sizes of all defined ELF function symbols for each layout.
+The original executable (`stock`) is an additional comparison because
+moving the kernels to a new section also changes other addresses.
+
+[`--alignment FILE`](Runner/Bench.lean) times 256 consecutive permutations
+on each of eight inputs, first as independent scalar states and also as
+an interleaved group. It compares all 25 lanes of each result outside the
+timer. It also checks the fixture's expected results and times buffered
+and batch verification on the valid subset, which must contain a positive
+multiple of eight signatures. Each process reports medians of 51 samples
+after warm-up, alternating the execution order. Each `--pairs` iteration
+runs all layouts in shuffled order and then in reverse on the same core.
+The summary reports microseconds per permutation or signature and median
+percentage savings against the aligned control within each pass.
+
+On a shared AVX-512 VM, two sweeps per build gave 32 passes per layout
+with 24 valid signatures. The portable sweeps used CPUs 10, 12, 13, 14
+and 17, 19, 21, 23. The native sweeps used CPUs 2, 6, 9, 15 and
+4, 16, 22, 25. Rebuilding the native benchmark produced identical bytes.
+The table gives median paired time savings for the function moved and
+for buffered verification. Negative values mean slower execution.
+
+| Function moved | Offset | Native kernel | Native verify | Portable kernel | Portable verify |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scalar | 16 | −2.21% | +0.10% | −1.21% | +0.42% |
+| Scalar | 32 | −1.78% | −1.38% | −0.69% | +0.13% |
+| Scalar | 48 | −2.70% | −0.81% | +1.25% | +2.46% |
+| Eight-way | 16 | +0.39% | −2.12% | +1.73% | +0.51% |
+| Eight-way | 32 | −1.82% | −0.96% | −0.01% | +1.15% |
+| Eight-way | 48 | −0.60% | −0.54% | +3.08% | +3.21% |
+
+The aligned native scalar kernel beat offsets 16 and 48 in 24 of 32
+passes each. Buffered verification won only 16 and 19 of those passes.
+Against the original executable, aligning both kernels won 17 of 32
+native and 16 of 32 portable verification comparisons. Even the kernel
+that stayed in place showed timing variation.
+
+As a separate check, recompiling the scalar Keccak module with
+`-falign-functions=64` also moved other functions. Over 32 alternating
+pairs, buffered verification took 7.17% longer on native and 0.86% less
+time on portable. These results do not support changing the build flags.
+
 #### Sharing the seed between the digest and verification headers
 
 `--digest-seed` compares two buffered verifiers without a cache. The
