@@ -101,9 +101,18 @@ still allocate each leaf index only once. The runner does not track used indices
 The [cache proof](Proof/Fast/SigningBlock.lean) shows that the signature and attempt
 count agree with stateless signing for every incoming block and attempt limit.
 `Implementation.signCached_eq_reviewed`, pinned in `StatementsCheck.lean`, states the same
-against the reviewed bounded signing.
+against the reviewed bounded signing. `Implementation.signCachedUsing_eq_reviewed` and
+`Implementation.keygenUsing_eq_reviewed`, also pinned, cover the `--parallel` runner.
 The [session test](scripts/check_signing_cache.py) checks key changes, failed searches
-and the transition from leaf 1,023 to 1,024.
+and the transition from leaf 1,023 to 1,024 in all four combinations of cache and
+parallel settings. It also compares key generation at heights 9, 10 and 11.
+
+Both fast runners accept `--parallel` to distribute key generation and signing
+block construction across the Lean task pool. The default stays sequential.
+For example, to use eight worker threads and retain the last block, run
+`LEAN_NUM_THREADS=8 .lake/build/bin/fast-native --parallel --cache-block`.
+Omit `--cache-block` to discard each block after signing. The randomizer
+search and verification are unchanged. See the [scaling measurements](#parallel-tree-construction).
 
 `keygen` with a hex `seed` computes the full tree over 2³² leaves. The formal bound is over
 one trillion Keccak-f calls, so the corpus exercises reduced-tree keygen with `keygenReduced`.
@@ -430,8 +439,9 @@ eight words across the remaining steps. Digit 0 crosses two step
 boundaries, digit 1 crosses one, and digit 2 needs a single permutation.
 At each boundary `recoverTransition` finishes the last eight rounds,
 uses the first 18 bytes of each digest to rebuild a padded block with
-the next counter, and runs its first eight rounds. Key generation calls
-the same loop with consecutive indices starting at `j` and digit 0.
+the next counter, and runs its first eight rounds. Key generation and
+recovery share `runPacked`. Key generation starts at digit 0 and
+supplies precomputed address words for consecutive indices.
 
 [`runEight_eq`](Proof/Fast/Chains3.lean) proves equality to `Chain8.run`
 for all eight indices, all input nodes and every starting digit. For
@@ -732,6 +742,32 @@ the zero-seed fixture with message bytes 0–35. All paired outputs
 matched. The faster loop did not yield an end-to-end speedup. A first
 192-pair run also showed a small key generation slowdown (0.88%).
 
+#### Reusing the 72 WOTS chain indices
+
+Only the chain index goes into each of the eight words supplied to
+[`runPacked`](Fast/Chains3.lean). The leaf index and public seed stay
+in a separate header. For the nine groups starting at 0, 8, …, 64 the
+compiler emits nine constant records. All leaves and trees share them.
+Other starting indices still use the general conversion.
+[`consecutiveAddresses_eq`](Proof/Fast/Chains3.lean) proves that the
+lookup agrees with that conversion for every natural number.
+
+We compared height-10 key generation on CPUs 4, 16, 22 and 25 of the
+shared AVX-512 VM. We kept the round and transition functions fixed
+and placed `endpoints` at matching offsets of 0, 16, 32 and 48 bytes
+modulo 64. Each offset used 128 warmed pairs with the zero seed.
+The median paired time savings were 0.70%, 0.94%, 1.02% and 1.02%
+respectively. The lookup won 301 of the 512 pairs.
+
+With the regular native build, height-10 key generation saved 0.50%
+and stateless signing saved 0.83% across 192 pairs each. We alternated
+the runners on the same cores using the signing fixture and indices
+0–191 described above. All outputs matched. The isolated `--chains`
+benchmark was 0.77% slower, buffered verification was 1.06% slower and
+batch verification was 0.96% slower in 32 pairs on CPUs 10, 12, 13
+and 14. These small differences are sensitive to code placement and
+load on the shared VM.
+
 ### WOTS chain and leaf benchmarks
 
 The chain, leaf and block tables below predate fusion.
@@ -806,8 +842,9 @@ taskset -c 11 .lake/build/bin/benchVerify-native --block
 ```
 
 The [benchmark](Runner/Bench.lean) compares the original eight-leaf
-generator and four-way parent builder with the two fused modes. It checks
-every retained node and the ten siblings of the selected path. The warm-up
+generator and four-way parent builder with the two fused modes. Outside
+the timers it compares every retained node with the parallel result and
+checks the ten siblings of the selected path. The warm-up
 uses the final block in the height-32 tree. Additional tests exercise
 32-, 95-, 96- and 97-byte seeds at the last eight leaf indices.
 
@@ -830,6 +867,52 @@ For the native warm-up, Lean counted 859,667 heartbeats for the control,
 same three templates and the general chain loop the latter two counts
 were 412,879 and 411,162. Heartbeats count allocation events without
 weighting them by object size.
+
+### Parallel tree construction
+
+For complete trees of height 10 or more with an 18-byte public parameter,
+[`BlockTree.parallel`](Fast/BlockTree.lean) launches 32 tasks. Each builds
+a contiguous subtree using global leaf and parent addresses. For a signing
+block that means 32 leaves per task. The caller joins matching levels in
+index order and hashes the 32 roots into the top five levels. The task
+count stays fixed as the tree grows. The runner still materializes all
+levels, so full height-32 key generation has substantial memory costs.
+
+The [tree proof](Proof/Fast/BlockTree.lean) establishes equality of every
+level for arbitrary block origins and subtree heights. It uses Lean's
+logical semantics for `Task.spawn` and `Task.get`. The [key generation
+proof](Proof/Fast/Driver.lean) covers the public and secret keys, and
+the [signing proof](Proof/Fast/SigningBlock.lean) covers the signature
+and attempt count for every incoming cache and search limit. The compiled
+tests exercise the runtime scheduler.
+
+```sh
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+python3 scripts/check_signing_cache.py --runner fast-native
+python3 scripts/bench_parallel.py --runs 48
+```
+
+The [Linux benchmark](scripts/bench_parallel.py) pins the serial runner to
+one CPU and gives the parallel runner the indicated CPU count and matching
+`LEAN_NUM_THREADS`. On a shared AVX-512 VM each row used 48 pairs after
+one warm-up, alternating runner order. Height-10 key generation used a
+zero seed. Stateless signing used the first disposable signing fixture
+at indices 0–47. All keys, signatures and attempt counts matched, and
+the serial runner verified each signature outside the timers.
+
+| CPUs | Keygen serial / parallel (ms) | Speedup | Sign serial / parallel (ms) | Speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 21.53 / 23.55 | 0.92× | 33.84 / 34.92 | 0.95× |
+| 2 | 22.02 / 23.80 | 0.94× | 32.93 / 32.72 | 0.95× |
+| 4 | 22.51 / 9.40 | 2.48× | 33.20 / 21.04 | 1.64× |
+| 8 | 21.91 / 4.79 | 4.60× | 32.14 / 15.49 | 2.07× |
+| 16 | 21.68 / 3.27 | 6.78× | 33.48 / 14.14 | 2.34× |
+| 32 | 23.34 / 3.05 | 7.94× | 37.64 / 18.95 | 2.38× |
+
+Times are medians including JSON round trips. Speedups are medians of
+the paired time ratios. The lowest signing time was at 16 CPUs. One
+and two CPUs showed no reliable benefit. A signing cache hit skips tree
+construction entirely, so these speedups apply to block rebuilds.
 
 ### Key generation and signing benchmark
 

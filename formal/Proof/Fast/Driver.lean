@@ -532,10 +532,27 @@ theorem levels_eq (P S : Bytes) (first count height : Nat) :
   · change Gen.merkle (M := Id) (treeNodeWith (singleInit (treePrefix P).toArray) P) first height _ = _
     rw [leaves_eq, treeNode_function_eq]
 
+theorem levelsWith_eq (parallel : Bool) (P S : Bytes) (first count height : Nat) :
+    levelsWith parallel P S first count height = levels P S first count height := by
+  unfold levelsWith
+  split
+  · rename_i h
+    obtain ⟨_, hp, hh, rfl⟩ := h
+    unfold CACHED at hh
+    simp only [BlockTree.parallel_eq, levels, hp, packedLevels_eq, ↓reduceIte,
+      show height - 5 + 5 = height by omega]
+  · rfl
+
+theorem keygenUsing_eq (parallel : Bool) (count height cached : Nat) (S : Bytes) :
+    keygenUsing parallel count height cached S = keygenWith count height cached S := by
+  unfold keygenWith keygenUsing
+  simp only [levelsWith_eq]
+
 theorem keygenWith_eq (count height cached : Nat) (S : Bytes) :
     keygenWith count height cached S = Ref.keygenWith Keccak.keccakF1600 count height cached S := by
-  unfold keygenWith Ref.keygenWith Gen.keygenWith
+  unfold keygenWith keygenUsing Ref.keygenWith Gen.keygenWith
   rw [← keccak_eq, ← shakeRead_eq]
+  simp only [levelsWith_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure]
   rw [TreeLevels.read_eq, TreeLevels.upper_eq, levels_eq]
   simp only [mapM_id, Nat.zero_add]
