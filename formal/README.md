@@ -39,7 +39,7 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 The security model is leanSPHINCS's: the game with several users, the definition of bits of security and the
 multi-user theorems are explained in its
-[`SECURITYMODEL.md`](https://github.com/ethereum/lean-sphincs/blob/main/formal/SECURITYMODEL.md). For leanXMSS:
+[`SECURITYMODEL.md`](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md). For leanXMSS:
 
 - the signing oracle also takes a leaf index, and the adversary wins only for a user for which it never requested
   one leaf index twice; a key has `2^32` leaf indices, so the cap `maxSignings = 2^32` does not restrict it further;
