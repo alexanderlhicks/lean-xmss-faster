@@ -25,9 +25,13 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     let row ← Json.parse line
     let request ← row.getObjVal? "request"
     if (← request.getObjValAs? String "op") ≠ "verify" then return none
-    if !(← row.getObjValAs? Bool "expected") then return none
-    return some (← verificationInput request)
-  let .ok inputs := parsed | throw (IO.userError "invalid benchmark corpus row")
+    let input ← verificationInput request
+    if !(← row.getObjValAs? Bool "expected") then
+      let (pk, e, m, sig) := input
+      if Fast.verifyBuffer pk e m sig.toByteArray then throw "invalid buffer signature accepted"
+      return none
+    return some input
+  let inputs ← IO.ofExcept parsed
   let some (pk, e, m, sig) := inputs | return none
   let mut reference := #[]
   for _ in [:10] do
@@ -55,8 +59,14 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
       chains := chains.push c
       compress := compress.push w
       climb := climb.push a
+  let buffer := sig.toByteArray
+  let mut buffered := #[]
+  for i in [:201] do
+    let (accepted, wall) ← time fun _ ↦ Fast.verifyBuffer pk e m buffer
+    unless accepted do throw (IO.userError "benchmark signature failed buffer verification")
+    if i > 0 then buffered := buffered.push wall
   let fast := median total
-  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / baseline}× scalar baseline)"
+  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / baseline}× scalar baseline), buffered {median buffered} µs"
   IO.println s!"  digest {median digest} µs, chains {median chains} µs, compression {median compress} µs, path {median climb} µs"
   return some (fast ≤ regressionMultiplier * baseline)
 
@@ -256,9 +266,18 @@ private def checkRecovery : IO Unit := do
     check e ((List.range V).map fun i ↦ (i + e) % 4)
   check 0 []
   check 0 [0, 1, 2, 3, 4]
+  for expected in [0, 1, 7, 8, 9, 2 * N, MSG_LEN, SIG] do
+    for size in List.range 10 ++ List.range' (expected - 9) 20 ++ [2 * SIG] do
+      let xs := List.replicate size (0 : UInt8)
+      unless Fast.hasBytes expected xs == (size == expected) do
+        throw (IO.userError s!"size check mismatch at length {size}, expected {expected}")
   for size in [:N + 1] do
     let bytes := data.take size
     let (node, tail) := Fast.popNode bytes
+    for offset in [:N] do
+      let buf := ((data.take offset) ++ bytes).toByteArray
+      unless Fast.writeNode (Fast.Signature.node buf offset) == Fast.writeNode node do
+        throw (IO.userError s!"buffer reader mismatch at offset {offset}, length {size}")
     unless Fast.writeNode node == Fast.writeNode (Fast.readChainValue bytes) && tail == bytes.drop N do
       throw (IO.userError s!"node reader mismatch at length {size}")
   let path := data.drop (V * N)

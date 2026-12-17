@@ -30,6 +30,12 @@ theorem verify_eq_reviewed (pk : Bytes) (e : Nat) (m sig : Bytes) :
   rw [Fast.verify_eq]
   exact Forward.verify _ pk e m sig
 
+theorem verifyBuffer_eq_reviewed (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.verify pk e m sig.data.toList) =
+      .ok (Fast.verifyBuffer pk e m sig) := by
+  rw [Fast.verifyBuffer_eq]
+  exact verify_eq_reviewed _ _ _ _
+
 theorem keygenWith_eq (count height cached : Nat) (seed : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600)
       (Gen.keygenWith keccak256 oracleShake count height cached seed) =

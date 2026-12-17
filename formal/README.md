@@ -254,25 +254,41 @@ and counts, including zero.
 The proof covers the Lean definitions. Lean's compiler and LLVM generate the
 machine instructions and remain part of the trusted toolchain.
 
-The [verifier](Fast/Driver.lean) reads each of the 72 WOTS values once.
-The [node reader](Fast/VerifyPath.lean) returns the unread bytes along
-with the nodes, so verification can start reading the authentication path
-without walking past the WOTS values again. At each level the low bit of
-the current index selects the left or right child. Dividing by two gives
-the parent address and the index for the next iteration. The
-[path proof](Proof/Fast/VerifyPath.lean) relates the loop to the indexed
-fold for every starting level, path length and index.
+[Fast.verify](Fast/Driver.lean) checks list lengths in groups of eight
+bytes. It stops early on oversized inputs. The [node reader](Fast/VerifyPath.lean)
+borrows the signature list while decoding an 18-byte node, avoiding reference
+count updates on each byte. It returns the unread suffix so that verification
+can continue directly from the last WOTS value into the authentication path.
 
-[WOTS recovery](Fast/Recover.lean) collects three groups of chains by
-starting digit. Digit 3 already supplies the endpoint. The AVX-512 build
-runs eight chains of the same length at a time, then handles the remainder
-in fours and singles. Other builds use fours and singles throughout.
-Each value keeps its original chain address. The [recovery proof](Proof/Fast/Recover.lean)
-shows that restoring the endpoints to signature order agrees with the
+For an existing `ByteArray`, call `Fast.verifyBuffer pk index message signature`.
+As with the list API, pass the leaf index separately. The verifier checks the
+array size, copies the 18-byte randomizer for the digest and reads the 72 WOTS
+values and 32 siblings directly by offset. The [reader proof](Proof/Fast/VerifyPath.lean)
+shows that machine-word offsets cannot wrap on the fast path and that the
+decoded nodes agree with the list reader. Both entry points use the same
+verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
+relates the array API to the reviewed specification on arbitrary inputs.
+
+At each level the low bit of the current index selects the left or right
+child. Dividing by two gives the parent address and the index for the next
+iteration. The [path proof](Proof/Fast/VerifyPath.lean) relates the loop
+to the indexed fold for every starting level, path length and index.
+
+[WOTS recovery](Fast/Recover.lean) walks the digits and nodes together.
+It collects only unfinished chains, in three groups by starting digit.
+Digit 3 already supplies the endpoint. The AVX-512 build uses batches of
+eight for groups of five or more. Other builds use batches of four. For
+two to four remaining chains both builds use four lanes. An incomplete
+batch repeats its last input to fill unused lanes and discards the extra
+outputs. A lone chain runs on the scalar path.
+
+Each value keeps its original chain address. A second walk through the
+digits restores the results in signature order. The
+[recovery proof](Proof/Fast/Recover.lean) shows agreement with the
 [general chain algorithm](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
 for arbitrary digits and inputs, including incomplete batches. The
-[driver proof](Proof/Fast/Driver.lean) connects both changes to the reference
-verifier. Key generation starts all chains at zero and skips grouping.
+[driver proof](Proof/Fast/Driver.lean) connects both entry points to the
+reference verifier. Key generation starts all chains at zero and skips grouping.
 
 The single-leaf function `wotsPkNode` uses a
 [packed SHAKE256 reader](vendor/hashsig-tools/HashSigTools/Fast/ShakeChains.lean).
@@ -589,18 +605,56 @@ taskset -c 11 .lake/build/bin/benchVerify-native Tests/VerificationCorpus.jsonl 
 Use `lake build benchVerify` and `.lake/build/bin/benchVerify` for the portable build.
 Use an idle CPU available to the process. The report gives native reference and fast medians, the
 packed permutation time, and separate clocks for the digest, chain endpoints, WOTS compression,
-and authentication path. The fast measurements use the same phase functions as the runner.
+and authentication path. The `fast` column and phase clocks use the list
+functions called by the runner. The `buffered` column times `Fast.verifyBuffer`
+with the array prepared before timing. The benchmark checks both entry points
+on valid fixtures and checks the buffer entry point on negative verification
+fixtures. The `--check` budget still applies to the list API.
 
-A valid verification uses 112 permutations. The digest takes one, WOTS chains take 69,
-WOTS compression takes ten, and Merkle parents take 32.
+The scalar reference uses 112 permutations per valid signature. The digest
+takes one, WOTS chains take 69, WOTS compression takes ten, and Merkle
+parents take 32. The SIMD verifier also computes duplicate results in
+unused lanes of partial batches.
 
 The following commands check all partial batch sizes, signature node
-reads of lengths 0–18 and paths that exercise each of the 32 index bits.
+reads of lengths 0–18 at offsets 0–17, exact and oversized input lengths,
+and paths that exercise each of the 32 index bits.
 
 ```sh
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Borrowed input, SIMD tails and direct buffer reads
+
+We compared the previous and current builds on 24 signatures at indices
+0–23 from the zero-seed pruned key, using the signing benchmark's 36-byte
+message. Each measurement used one warm-up and 200 timed verifications.
+On a shared AVX-512 host, we rotated both native builds and leanVM 0.23.0
+over three rounds on each of CPUs 4, 16, 22 and 25. We alternated the
+portable builds over two rounds on the same cores. The table gives medians
+in microseconds across 288 native or 192 portable measurements.
+
+| Build | Previous list | Current list | Current buffer | leanVM |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 103.49 | 87.61 | 67.16 | 43.51 |
+| Portable | 124.00 | 114.47 | 95.85 | — |
+
+Pairing by CPU, round and signature, the median reduction for the list API
+was 15.4% native and 7.2% portable. Native WOTS recovery fell from 37.57
+to 25.37 µs. Using an existing signature buffer saved a further 23.3%
+native and 16.2% portable relative to the current list API. The list
+measurement runs alongside separate phase clocks, then the benchmark
+times the buffer API in its own loop. Lean excludes JSON and process
+startup. We called leanVM from Python through its C ABI with the four-byte
+index already attached. These comparisons depend on host load and the
+calling interfaces.
+
+The reference runner and both Lean builds rejected 2,496 one-bit changes
+across those 24 signatures and 216 additional length mutations of the
+verification fixtures. The buffer checks covered the same mutations.
+
+#### Earlier verification measurements
 
 Before the scalar Keccak and address changes above, we measured the new
 signature reader, path loop and WOTS recovery on a shared AVX-512 host. We rotated the four
@@ -614,9 +668,9 @@ prefix. The new chain clock includes returning the suffix to the caller.
 | Verifier | Full verification | Digest | WOTS chains | Compression | Path |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Previous portable | 154.98 | 5.64 | 77.44 | 14.29 | 45.72 |
-| Current portable | 123.61 | 5.73 | 60.74 | 14.46 | 30.27 |
+| After the earlier changes, portable | 123.61 | 5.73 | 60.74 | 14.46 | 30.27 |
 | Previous native | 132.77 | 5.66 | 54.68 | 14.39 | 46.42 |
-| Current native | 101.00 | 5.86 | 38.10 | 15.48 | 32.39 |
+| After the earlier changes, native | 101.00 | 5.86 | 38.10 | 15.48 | 32.39 |
 
 Pairing by CPU, round and signature, the median reduction in total
 verification time was 21.9% portable and 23.2% native. Each run passed
