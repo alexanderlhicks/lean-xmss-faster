@@ -58,8 +58,12 @@ def main():
     altered_upper = dict(key, upper=[])
     bounded = dict(original, op="signBounded", limit=2**32)
     requests = [
+        # This fixture first succeeds at trial 79. Exercise the bounded path
+        # on a miss before requesting the same block with the full budget.
+        ("cold exhaustion", dict(bounded, limit=78)),
         ("cold", original),
         ("exhaustion", dict(bounded, index=8, limit=0)),
+        ("different block exhaustion", dict(bounded, index=1024, limit=0)),
         ("invalid message", dict(original, message="")),
         ("out of range", dict(bounded, index=2**32)),
         ("warm", dict(bounded, index=8)),
@@ -68,6 +72,8 @@ def main():
         ("next block", dict(original, index=1024)),
         ("changed seed", dict(bounded, index=1025, key=new_seed)),
         ("changed parameter", dict(original, index=1026, key=new_param)),
+        ("short seed", dict(bounded, index=1027, key=dict(key, seed=key["seed"][:-2]))),
+        ("exact budget miss", dict(bounded, limit=79)),
         ("return to original block", dict(bounded, index=10)),
     ]
     with (
@@ -87,7 +93,7 @@ def main():
                 if session.request(request) != expected:
                     raise SystemExit(f"{name} {session.args}: signature or attempt count differs")
             signature = expected["signature"] if isinstance(expected, dict) else expected
-            failure = name in ("exhaustion", "invalid message", "out of range")
+            failure = name.endswith("exhaustion") or name in ("invalid message", "out of range")
             if (signature is None) != failure:
                 raise SystemExit(f"{name}: unexpected signing outcome")
     print(f"Matched keygen at heights 9–11 and {len(requests)} signing requests in all four modes")
