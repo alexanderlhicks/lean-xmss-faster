@@ -2,6 +2,7 @@ module
 
 public import Fast.VerifyPath
 public import Proof.Fast.Recover
+public import Proof.Fast.VerifyHeader
 
 @[expose] public section
 
@@ -24,7 +25,8 @@ theorem popNodes_eq (n : Nat) (data : Bytes) :
 theorem endpointsAndPath_eq (P : Bytes) (leaf : Nat) (sig : Bytes) (ds : List Nat) :
     endpointsAndPathWith popNode P leaf (sig.drop N) ds =
       (endpoints P leaf (sig.drop N) ds, sig.drop (N + V * N)) := by
-  simp only [endpointsAndPathWith, popNodes_eq, Recover.endpoints_eq, endpoints, List.drop_drop]
+  simp only [endpointsAndPathWith, popNodes_eq, Recover.endpoints_eq, endpoints, List.drop_drop,
+    verifyHeader_eq, chainHeader, chainHead]
 
 theorem climbLoop_eq (header : Packed) (e n z : Nat) (value : Node) (path : Bytes) :
     climbLoop popNode header n z (e / 2 ^ z) value path =

@@ -1,6 +1,7 @@
 module
 
 public import Fast.LeafBatch
+public import Fast.VerifyHeader
 
 @[expose] public section
 
@@ -32,7 +33,7 @@ def prepare (P : Bytes) (index : Nat) (ends : List Node) : Input :=
     let (g, r) := popGroup r
     let (h, r) := popGroup r
     let (i, _) := popGroup r
-    .inl (LeafBatch.compressionBlocks (P ++ adrs WOTS_PK index) a b c d e f g h i)
+    .inl (LeafBatch.compressionBlocksWith (verifyHeader P WOTS_PK index) a b c d e f g h i)
   else .inr (compress P index ends)
 
 def absorb : (n : Nat) → Packed → Blocks n → Packed

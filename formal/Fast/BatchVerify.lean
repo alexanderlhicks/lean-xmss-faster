@@ -29,7 +29,7 @@ structure Path where
 
 def prepare (x : Verification) : Option Path :=
   verifyBufferWith x.pk x.index x.message x.signature none fun root P ends offset ↦
-    some ⟨singleInit (treePrefix P).toArray, root, x.signature, x.index, offset,
+    some ⟨verifyHeader P TREE 0, root, x.signature, x.index, offset,
       VerifyCompression.prepare P x.index ends⟩
 
 def finish (x : Path) : Bool :=
