@@ -81,6 +81,15 @@ not use it. Only `benchVerify --mixed` links it. The measurements are in the
 [formal README](../README.md#mixed-length-wots-batches). Keep it compiling and checked in CI so the
 result stays reproducible, or delete the module, its proof and the `--mixed` mode together.
 
+[`scripts/bench_alignment.py`](../scripts/bench_alignment.py) relinks the benchmark with the scalar
+and eight-way Keccak round functions moved to different 64-byte offsets and times each layout with
+`benchVerify --alignment FIXTURE`. Moving them changed the kernels' timings but not verification's
+reliably, and `-falign-functions=64` made native verification slower, so the build flags are
+unchanged. The measurements are in the [formal README](../README.md#keccak-function-alignment).
+`--alignment` is not in CI: it needs a fixture with a positive multiple of eight valid signatures
+(`scripts/verification_inputs.py` writes 24; `Tests/VerificationCorpus.jsonl` has 29). Nothing
+the verifier runs depends on it.
+
 ## What the fast executable trusts
 
 The equalities are about Lean definitions. The executable runs their compiled code, so it also
