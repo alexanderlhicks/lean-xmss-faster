@@ -262,8 +262,8 @@ can continue directly from the last WOTS value into the authentication path.
 
 For an existing `ByteArray`, call `Fast.verifyBuffer pk index message signature`.
 As with the list API, pass the leaf index separately. The verifier checks the
-array size, copies the 18-byte randomizer for the digest and reads the 72 WOTS
-values and 32 siblings directly by offset. The [reader proof](Proof/Fast/VerifyPath.lean)
+array size and reads the 18-byte randomizer, 72 WOTS values and 32 siblings
+directly by offset. The [reader proof](Proof/Fast/VerifyPath.lean)
 shows that machine-word offsets cannot wrap on the fast path and that the
 decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
@@ -293,6 +293,14 @@ The packer combines the two, four or six remaining bytes with the start
 of the next field, avoiding a concatenated list and array. Nonstandard
 lengths use the general hash. The [packing proof](Proof/Fast/Driver.lean)
 covers the four-byte big-endian index, padding and both length branches.
+
+[`messageDigestBuffer`](Fast/Driver.lean) reads the first 16 signature
+bytes into two Keccak lanes. The last two randomizer bytes share the next
+lane with six public seed bytes. The buffer and list readers use the same
+code for the remaining lanes. [`messageBlockBuffer_eq`](Proof/Fast/Driver.lean)
+proves that the padded blocks agree. [`messageDigestBuffer_eq`](Proof/Fast/Driver.lean)
+proves that the digest agrees for every buffer, including the fallback
+for short buffers and nonstandard field lengths.
 
 Every verification path checks the digest weight before WOTS recovery.
 Buffered, cached and batch verification keep the digest packed. They
@@ -791,6 +799,49 @@ with the list decoder on 256 successive Keccak outputs.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Reading the randomizer directly from the signature
+
+`--randomizer` compares copying the randomizer into a byte list with
+reading it directly from the signature buffer. The digest measurement
+starts with the public seed and root already separated. The verification
+measurement includes input checks, key splitting, WOTS recovery and the
+authentication path, without a cache. Both verifiers check every expected
+result before timing valid signatures. `--weights` also tests changes to
+each randomizer byte and the first WOTS byte against the list hash.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --randomizer /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --randomizer /tmp/xmss24.jsonl
+```
+
+Each run alternated the readers over 200 timed pairs after warm-up on
+CPU 4, 16, 22 or 25 on a shared AVX-512 host. Times are medians in
+microseconds per signature. Savings are the median percentage saved
+within a run. Use `--count 120` for the larger fixture.
+
+| Operation | Signatures | Copied µs | Direct µs | Paired savings | Direct faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native digest | 24 | 2.13 | 1.70 | 20.01% | 16/16 |
+| Native verification | 24 | 50.91 | 50.11 | 1.02% | 14/16 |
+| Portable digest | 24 | 2.15 | 1.75 | 18.57% | 16/16 |
+| Portable verification | 24 | 81.65 | 80.86 | 0.46% | 15/16 |
+| Native digest | 120 | 2.32 | 1.84 | 22.19% | 4/4 |
+| Native verification | 120 | 55.43 | 55.28 | 0.99% | 3/4 |
+| Portable digest | 120 | 2.23 | 1.82 | 19.19% | 4/4 |
+| Portable verification | 120 | 88.88 | 88.55 | 0.36% | 2/4 |
+
+For 24 signatures the digest cost fell from 1,250 to 722 Lean heartbeats
+in both builds. Complete verification saved the same 22 allocation events
+per signature, dropping from 8,412 to 7,884 heartbeats in the native build
+and from 10,324 to 9,796 in the portable build.
+
+The digest improved more consistently than complete verification.
+Alternating the previous and current executables on the same core with
+24 signatures, the buffered column of `--cached` was 1.07% faster in
+the native build and 0.36% faster in the portable build. Both won 9 of
+16 pairs.
 
 #### Reading WOTS digits directly from the digest
 

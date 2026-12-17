@@ -634,11 +634,38 @@ private def benchBatch (file : String) : IO Unit := do
 private def listDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
   FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
 
+/-- The previous buffered verifier copied the first 18 bytes before hashing. -/
+@[inline] private def copiedDigest (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :=
+  Fast.messageDigest P root e m (sig.extract 0 N).data.toList
+
+private def verifyCopied (x : Fast.Verification) : Bool :=
+  Fast.verifyBufferDigestWith copiedDigest (Fast.VerifyCompression.recoveredDigest x.signature)
+    x.pk x.index x.message x.signature false (Fast.checkBuffer x.signature x.index)
+
+private def benchRandomizer (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  for (x, expected) in rows do
+    unless verifyCopied x == expected && x.verify == expected do
+      throw (IO.userError s!"randomizer verification disagreed at index {x.index}")
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  let inputs := valid.map fun x ↦ (x.pk.drop N, x.pk.take N, x.index, x.message, x.signature)
+  let copied := fun _ : Unit ↦ inputs.map fun (p, root, e, m, sig) ↦ copiedDigest p root e m sig
+  let direct := fun _ : Unit ↦ inputs.map fun (p, root, e, m, sig) ↦ Fast.messageDigestBuffer p root e m sig
+  comparePair "digest" valid.length copied direct id "direct" "copied"
+  comparePair "verification" valid.length (fun _ ↦ valid.map verifyCopied)
+    (fun _ ↦ valid.map Fast.Verification.verify) id "direct" "copied"
+
 private def benchDigest (valid : List Fast.Verification) : IO Unit := do
   let bytes := fun n ↦ (List.range n).map fun i ↦ (37 * i + 19).toUInt8
   let check := fun p root e m r ↦ (do
-    unless listDigest p root e m r == Fast.messageDigest p root e m r do
+    unless listDigest p root e m r == Fast.messageDigest p root e m r &&
+        listDigest p root e m (r.take N) == Fast.messageDigestBuffer p root e m r.toByteArray do
       throw (IO.userError s!"digest packing disagreed at index {e}") : IO Unit)
+  -- Check every randomizer byte and the first WOTS byte against the reference.
+  let sample := bytes (N + 1)
+  for i in [:N + 1] do
+    check (bytes N) (bytes N) 7 (bytes MSG_LEN) (sample.modify i (· ^^^ 0xff))
   -- Vary each byte of the index and check both sides of the layout guard.
   for e in [0, 0x01020304, 0x80000000, 0xffffffff, 2 ^ 32 + 1] do
     for n in [0, N - 1, N, N + 1] do
@@ -769,6 +796,7 @@ def main (args : List String) : IO Unit := do
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
+  if let ["--randomizer", file] := args then return ← benchRandomizer file
   if let ["--digits", file] := args then return ← benchDigits file
   if let ["--wots", file] := args then return ← benchWots file
   if let ["--fused", file] := args then return ← benchFusion file
@@ -781,7 +809,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0
