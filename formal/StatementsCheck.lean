@@ -52,6 +52,11 @@ example (count height cached : Nat) (seed : Bytes) :
       .ok (Fast.keygenWith count height cached seed) :=
   Implementation.keygenWith_eq count height cached seed
 
+example (parallel : Bool) (count height cached : Nat) (seed : Bytes) :
+    runReviewed (Gen.keygenWith keccak256 oracleShake count height cached seed) =
+      .ok (Fast.keygenUsing parallel count height cached seed) :=
+  Implementation.keygenUsing_eq_reviewed parallel count height cached seed
+
 example (seed : Bytes) : runReviewed (Spec.keygen seed) = .ok (Fast.keygen seed) :=
   Implementation.keygen_eq_reviewed seed
 
@@ -74,6 +79,12 @@ example (previous : Option Fast.SigningBlock) (limit : Nat) (key : SecretKey) (e
     runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e m) =
       .ok (Fast.signCached previous limit key e m).1 :=
   Implementation.signCached_eq_reviewed previous limit key e m
+
+example (parallel : Bool) (previous : Option Fast.SigningBlock) (limit : Nat) (key : SecretKey)
+    (e : Nat) (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e m) =
+      .ok (Fast.signCachedUsing parallel previous limit key e m).1 :=
+  Implementation.signCachedUsing_eq_reviewed parallel previous limit key e m
 
 example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
   Implementation.keccak_eq_reviewed data

@@ -73,20 +73,38 @@ for the whole chain, including both boundaries of a three-step chain. -/
 
 /-- The starting digit determines which step boundaries remain. Verification
 groups equal digits but keeps the original chain indices in every lane. -/
-@[inline] def runEight (header : Packed) (indices : Eight Nat) (xs : Eight Node)
+@[inline] def runPacked (header : Packed) (words : Addresses) (xs : Eight Node)
     (start : Nat) : Eight Node :=
   if start < 3 then
-    let words := addresses indices
     let w := Eight.firstEight Eight.eightRounds (recoveryInputs header words xs start)
     let w := if start = 0 then recoverTransition header words 1 (Eight.middleEight w) else w
     let w := if start < 2 then recoverTransition header words 2 (Eight.middleEight w) else w
     Chain8.digests (Eight.lastEight Eight.eightRounds (Eight.middleEight w))
   else xs
 
+@[inline] def runEight (header : Packed) (indices : Eight Nat) (xs : Eight Node)
+    (start : Nat) : Eight Node :=
+  runPacked header (addresses indices) xs start
+
+/-- All leaves use the same nine groups of eight chain indices. Keep each
+group's address words as a closed value, shared across leaves and trees. -/
+@[noinline] def consecutiveAddresses (j : Nat) : Addresses :=
+  match j with
+  | 0 => addresses (consecutive 0)
+  | 8 => addresses (consecutive 8)
+  | 16 => addresses (consecutive 16)
+  | 24 => addresses (consecutive 24)
+  | 32 => addresses (consecutive 32)
+  | 40 => addresses (consecutive 40)
+  | 48 => addresses (consecutive 48)
+  | 56 => addresses (consecutive 56)
+  | 64 => addresses (consecutive 64)
+  | _ => addresses (consecutive j)
+
 /-- Use the same packed addresses and step boundaries for the consecutive
 chain indices in key generation as for the selected indices in recovery. -/
 @[inline] def eight (header : Packed) (j : Nat) (xs : Eight Node) : Eight Node :=
-  runEight header (consecutive j) xs 0
+  runPacked header (consecutiveAddresses j) xs 0
 
 /-- The compiler sees one common header and eight chain indices. Pack
 the final digests in each branch so no intermediate node array escapes. -/

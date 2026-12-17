@@ -31,6 +31,35 @@ def full (P S : Bytes) (first : Nat) : List (Array Node) :=
   Tree8.build true (block header first) (fun _ ↦ 0) retain (rows header first 3 7)
     7 0 (LeafBatch.treeSource P S first)
 
+/-- For a signing block each worker gets 32 leaves. Fuse its first two
+levels as in the serial builder. Larger keys use the general tree builder. -/
+def subtree (P S : Bytes) (header : Packed) (first h : Nat) : List (Array Node) :=
+  if h = 5 then
+    Tree8.build true (block header first) (fun _ ↦ 0) retain (rows header first 3 2)
+      2 0 (LeafBatch.treeSource P S first)
+  else
+    rows header first h 0 (LeafBatch.generateTree P S first (2^h)).toArray
+
+/-- Launch all subtrees before waiting for any result. The last subtree
+is at the head so collection can grow each level from left to right. -/
+def schedule (P S : Bytes) (header : Packed) (first h : Nat) :
+    Nat → List (Task (List (Array Node)))
+  | 0 => []
+  | n+1 =>
+    let job := Task.spawn fun _ ↦ subtree P S header (first + n * 2^h) h
+    job :: schedule P S header first h n
+
+def collect (h : Nat) : List (Task (List (Array Node))) → List (Array Node)
+  | [] => List.replicate (h+1) #[]
+  | job :: rest => List.zipWith (· ++ ·) (collect h rest) job.get
+
+/-- Concatenate corresponding levels in address order, then hash the
+32 subtree roots together. Only the caller builds the top five levels. -/
+def parallel (P S : Bytes) (first h : Nat) : List (Array Node) :=
+  let header := singleInit (treePrefix P).toArray
+  let low := collect h (schedule P S header first h 32)
+  low.dropLast ++ rows header first 5 h (low.getLastD #[])
+
 def path (pick : Nat → Nat) (h z : Nat) (levels : List (Array Node)) : List Bytes :=
   (List.range h).map fun i ↦ nodeAt levels i (pick (i + z))
 

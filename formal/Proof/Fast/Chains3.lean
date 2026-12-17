@@ -19,13 +19,20 @@ theorem runEight_eq (header : Packed) (indices : Eight Nat) (xs : Eight Node) (s
   match start with
   | 0 | 1 | 2 => rfl
   | n + 3 =>
-    rw [runEight, ite_eq_right (by omega), show 3 - (n + 3) = 0 by omega, Chain8.run]
+    rw [runEight, runPacked, ite_eq_right (by omega), show 3 - (n + 3) = 0 by omega, Chain8.run]
+
+theorem consecutiveAddresses_eq (j : Nat) :
+    consecutiveAddresses j = addresses (consecutive j) := by
+  unfold consecutiveAddresses
+  split <;> rfl
 
 theorem eight_eq (header : Packed) (j : Nat) (xs : Eight Node) :
     eight header j xs = Chain8.run
       ⟨Chain8.templates (withHeight header) j, Chain8.templates (withHeight header) (j + 4)⟩
       xs 0 3 := by
-  rw [eight, runEight_eq]
+  rw [eight, consecutiveAddresses_eq]
+  change runEight header (consecutive j) xs 0 = _
+  rw [runEight_eq]
   rfl
 
 theorem endpoints_eq (header : Packed) :

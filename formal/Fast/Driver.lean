@@ -352,13 +352,22 @@ def levels (P S : Bytes) (first count height : Nat) : TreeLevels :=
     let leaves := LeafBatch.generate P S first count
     .inr (Id.run (Gen.merkle (treeNode P) first height (leaves.map writeNode)))
 
-def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
+/-- Parallelize the complete trees of height ten or more. Preserve the general length and height fallbacks. -/
+def levelsWith (parallel : Bool) (P S : Bytes) (first count height : Nat) : TreeLevels :=
+  if parallel ∧ P.length = N ∧ CACHED ≤ height ∧ count = 2 ^ height then
+    .inl (BlockTree.parallel P S first (height - 5))
+  else levels P S first count height
+
+def keygenUsing (parallel : Bool) (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
   let material := shakeRead (Gen.keysInput S) .keys
   let P := material.take N
   let prf := material.drop N
-  let tree := levels P S 0 count height
+  let tree := levelsWith parallel P S 0 count height
   let root := tree.read height 0
   (root ++ P, ⟨S, P, prf, root, tree.upper cached⟩)
+
+def keygenWith (count height cached : Nat) (S : Bytes) : Bytes × SecretKey :=
+  keygenUsing false count height cached S
 
 def keygen (S : Bytes) : Bytes × SecretKey :=
   keygenWith (2 ^ H) H CACHED S

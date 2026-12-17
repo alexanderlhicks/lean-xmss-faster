@@ -223,7 +223,7 @@ private def benchBlock : IO Unit := do
   for i in [:17] do
     let count := 2 ^ CACHED
     let first := if i == 0 then 2 ^ H - count else (i-1) * count
-    let e := first + ([1023, 0, 7, 8, 15, 16, 511, 512].getD (i % 8) 0)
+    let e := first + ([1023, 0, 7, 8, 15, 16, 31, 32, 511, 512].getD (i % 10) 0)
     let pick := fun z ↦ (e / 2 ^ z).xor 1 - first / 2 ^ z
     let old := fun _ : Unit ↦ Fast.merkleNodes header first CACHED
       (Fast.LeafBatch.generate P S first count).toArray
@@ -241,7 +241,9 @@ private def benchBlock : IO Unit := do
         let a ← measureBlock old
         pure (a, b, c)
     let encode := fun (xs : List (Array Fast.Node)) ↦ xs.map fun level ↦ level.map Fast.writeNode
-    unless encode a == encode b && path == Fast.BlockTree.path pick CACHED 0 a do
+    let par := Fast.BlockTree.parallel P S first 5
+    unless encode a == encode b && encode b == encode par &&
+        path == Fast.BlockTree.path pick CACHED 0 a do
       throw (IO.userError s!"WOTS tree mismatch at {e}")
     if i == 0 then
       IO.println s!"Block heartbeats: previous {x}, retained {y}, single {w}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a single cached XMSS session with the ordinary runner across state changes."""
+"""Compare serial and parallel XMSS runners across cache and block changes."""
 
 import argparse
 import json
@@ -36,17 +36,26 @@ def main():
         ("changed parameter", dict(original, index=1026, key=new_param)),
         ("return to original block", dict(bounded, index=10)),
     ]
-    with RunnerSession(binary) as ordinary, RunnerSession(binary, "--cache-block") as cached:
+    with (
+        RunnerSession(binary) as ordinary,
+        RunnerSession(binary, "--cache-block") as cached,
+        RunnerSession(binary, "--parallel") as parallel,
+        RunnerSession(binary, "--parallel", "--cache-block") as parallel_cached,
+    ):
+        for height in (9, 10, 11):
+            request = dict(op="keygenReduced", height=height, seed=key["seed"])
+            if ordinary.request(request) != parallel.request(request):
+                raise SystemExit(f"Key generation mismatch at height {height}")
         for name, request in requests:
             expected = fixture["expected"] if name == "cold" else ordinary.request(request)
-            actual = cached.request(request)
-            if actual != expected:
-                raise SystemExit(f"{name}: cached signature or attempt count differs")
-            signature = actual["signature"] if isinstance(actual, dict) else actual
+            for session in (cached, parallel, parallel_cached):
+                if session.request(request) != expected:
+                    raise SystemExit(f"{name} {session.args}: signature or attempt count differs")
+            signature = expected["signature"] if isinstance(expected, dict) else expected
             failure = name in ("exhaustion", "invalid message", "out of range")
             if (signature is None) != failure:
                 raise SystemExit(f"{name}: unexpected signing outcome")
-    print(f"Cached signing matched all {len(requests)} requests")
+    print(f"Matched keygen at heights 9–11 and {len(requests)} signing requests in all four modes")
 
 
 if __name__ == "__main__":

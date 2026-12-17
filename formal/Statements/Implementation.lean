@@ -58,6 +58,15 @@ theorem keygenWith_eq (count height cached : Nat) (seed : Bytes) :
   rw [Fast.keygenWith_eq]
   exact Forward.keygenWith _ count height cached seed
 
+/-- The `--parallel` runner generates keys with `keygenUsing true`, building the 32 subtrees
+of each complete tree of height ten or more as separate tasks. -/
+theorem keygenUsing_eq_reviewed (parallel : Bool) (count height cached : Nat) (seed : Bytes) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.keygenWith keccak256 oracleShake count height cached seed) =
+        .ok (Fast.keygenUsing parallel count height cached seed) := by
+  rw [Fast.keygenUsing_eq]
+  exact keygenWith_eq count height cached seed
+
 theorem keygen_eq_reviewed (seed : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.keygen seed) =
       .ok (Fast.keygen seed) :=
@@ -92,6 +101,16 @@ theorem signCached_eq_reviewed (previous : Option Fast.SigningBlock) (limit : Na
       (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e message) =
         .ok (Fast.signCached previous limit key e message).1 := by
   rw [Fast.signCached_eq]
+  exact signTriesWith_eq_reviewed limit CACHED H (2 ^ H) key e message
+
+/-- The `--parallel` runner signs with `signCachedUsing true`, with a retained block under
+`--cache-block` and without one otherwise. -/
+theorem signCachedUsing_eq_reviewed (parallel : Bool) (previous : Option Fast.SigningBlock)
+    (limit : Nat) (key : SecretKey) (e : Nat) (message : Bytes) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ H) key e message) =
+        .ok (Fast.signCachedUsing parallel previous limit key e message).1 := by
+  rw [Fast.signCachedUsing_eq]
   exact signTriesWith_eq_reviewed limit CACHED H (2 ^ H) key e message
 
 theorem keccak_eq_reviewed (data : Bytes) :
