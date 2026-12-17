@@ -43,6 +43,10 @@ def main():
                     source = Path(arg.strip('"').removesuffix(".o.export"))
                     obj = Path(tmp) / f"{kernel}.o"
                     flags = ["-march=native" if x86 else "-mcpu=native"]
+                    # Avoid 512-bit zero stores at the end of permuteThree.
+                    # Keep SLP tuning confined to parallel kernels.
+                    if avx512 and kernel == "Keccak":
+                        flags.append("-mprefer-vector-width=256")
                     if width is not None:
                         if x86:
                             flags.append(f"-mprefer-vector-width={width}")

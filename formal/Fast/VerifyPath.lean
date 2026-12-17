@@ -86,7 +86,8 @@ Its quotient by two is both the parent address and the next index. -/
 /-- Feed the low 18 bytes of each permutation into the next parent.
 The header remains fixed. Reconstruct the entire padded input before
 every permutation so no other output lanes carry over. -/
-@[specialize] def climbPacked {α : Type} (pop : α → Node × α) (header : @& Packed) :
+@[specialize] def climbPackedUsing {α : Type} (finish : Packed → Packed)
+    (pop : α → Node × α) (header : @& Packed) :
     Nat → Nat → Nat → Packed → α → Node
   | 0, _, _, state, _ => digestNode state
   | n + 1, z, index, state, path =>
@@ -96,7 +97,11 @@ every permutation so no other output lanes carry over. -/
     let value := digestNode state
     let block := if index % 2 = 0 then parentBlock template parent value sibling
       else parentBlock template parent sibling value
-    climbPacked pop header n (z + 1) parent (permute block) rest
+    climbPackedUsing finish pop header n (z + 1) parent (finish block) rest
+
+/-- Only the digest is consumed at the next level. The three-lane output
+is never used as an intermediate sponge state. -/
+abbrev climbPacked {α : Type} := climbPackedUsing (α := α) permuteThree
 
 @[inline] def climbPath {α : Type} (pop : α → Node × α) (header : Packed)
     (n z index : Nat) (value : Node) (path : α) : Node :=

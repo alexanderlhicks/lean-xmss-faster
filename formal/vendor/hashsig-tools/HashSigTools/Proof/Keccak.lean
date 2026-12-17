@@ -16,7 +16,10 @@ theorem fold_round_eq (constants : List UInt64) (a : Packed) :
 
 theorem permute_eq_fold (a : Packed) :
     permute a = Keccak.keccakRC.foldl round a := by
-  simp only [permute, fourRounds, Keccak.keccakRC, List.foldl_cons, List.foldl_nil]
+  simp only [permute, permuteWith, fourRounds, Keccak.keccakRC, List.foldl_cons, List.foldl_nil]
+
+theorem permuteThree_eq (a : Packed) :
+    permuteThree a = firstThree (permute a) := rfl
 
 theorem keccakF1600_eq : @keccakF1600 = @Keccak.keccakF1600 := by
   funext a
