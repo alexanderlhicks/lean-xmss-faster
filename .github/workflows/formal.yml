@@ -39,7 +39,9 @@ jobs:
           .lake/build/bin/benchVerify --recovery Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --recovery Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --root Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify --seed Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --root Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify-native --seed Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --randomizer Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --randomizer Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --digits Tests/VerificationCorpus.jsonl

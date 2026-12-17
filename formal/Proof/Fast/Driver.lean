@@ -80,12 +80,14 @@ theorem VerifyCompression.recoveredDigest_eq (sig : ByteArray) (P : Bytes) (inde
       VerifyCompression.recoveredBuffer sig P index offset (digestDigits d) := by
   unfold VerifyCompression.recoveredDigest
   split
-  · rename_i h
-    have bounds : offset + V / 2 * 36 ≤ sig.size ∧ offset + V / 2 * 36 ≤ USize.size :=
-      ⟨h.1, h.2.1⟩
+  · rename_i hp
+    unfold VerifyCompression.recoveredWithHeaders
+    split
+    case isFalse => rfl
+    rename_i bounds
     simp only [VerifyCompression.recoveredBuffer, Signature.readWots, dite_eq_left bounds,
       Signature.readPairsWith_eq, show V / 2 * 2 = V by decide, digestDigit_eq,
-      VerifyCompression.fromGroups, ite_eq_left h.2.2, VerifyCompression.blocks,
+      VerifyCompression.fromGroups, ite_eq_left hp, VerifyCompression.blocks,
       VerifyCompression.blocksWith, VerifyCompression.gatherWith_eq]
   · rfl
 
@@ -335,7 +337,7 @@ theorem checkPackedRoot_eq (sig : ByteArray) (e : Nat) (root : Node) (P : Bytes)
     (input : VerifyCompression.Input) (siblings : Nat) :
     checkPackedRoot sig e root P input siblings = checkBuffer sig e (writeNode root) P input siblings := by
   have h := writeNode_length root
-  simp only [checkPackedRoot, checkBuffer, matchesRoot, (hasBytes_iff _ _).mpr h, ↓reduceIte,
+  simp only [checkPackedRoot, checkTree, checkBuffer, matchesRoot, (hasBytes_iff _ _).mpr h, ↓reduceIte,
     popNode_eq, readChainValue_eq _ h, readNode_writeNode]
 
 theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
@@ -372,12 +374,33 @@ theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
     verifyBufferPrepared pk e m sig reject finish =
       verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
-  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey
+  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest
   simp only [VerifyCompression.recoveredDigest_eq, VerifyCompression.recoveredBuffer_eq]
+
+theorem verifyHeaders_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : Node → (P : Bytes) → (tree : Packed) →
+      tree = verifyHeader P TREE 0 → VerifyCompression.Input → Nat → β) :
+    verifyHeaders pk e m sig reject finish =
+      verifyPacked pk e m sig reject (fun root P ↦ finish root P (verifyHeader P TREE 0) rfl) := by
+  unfold verifyHeaders verifyPacked verifyWithKey verifyAfterDigest
+  split
+  · rfl
+  · rename_i h
+    have hpk : pk.length = 2 * N := (hasBytes_iff _ _).mp (by by_contra hn; exact h (.inl hn))
+    have hp : (pk.drop N).length = N := by rw [List.length_drop, hpk]; omega
+    simp only [popNode_eq, dite_eq_left hp, VerifyCompression.recoveredDigest, ite_eq_left hp,
+      verifyHeader]
+
+theorem verifyBuffer_headers_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    verifyBuffer pk e m sig = verifyPacked pk e m sig false (checkPackedRoot sig e) := by
+  unfold verifyBuffer
+  rw [verifyHeaders_eq]
+  rfl
 
 theorem verifyBuffer_split_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verifyBufferPrepared pk e m sig false (checkBuffer sig e) := by
-  unfold verifyBuffer verifyPacked verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith verifyWithKey
+  rw [verifyBuffer_headers_eq]
+  unfold verifyPacked verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest
   simp only [ne_eq, hasBytes_iff]
   split
   · rfl
@@ -390,7 +413,7 @@ theorem verifyBuffer_split_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArra
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
   rw [verifyBuffer_split_eq, verifyBufferPrepared_eq]
-  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verify
+  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl

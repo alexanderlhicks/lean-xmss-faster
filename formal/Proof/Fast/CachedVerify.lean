@@ -32,16 +32,16 @@ theorem checkPacked_eq (p : UpperPath) (expected : Node) (cache : PathCache) :
 
 theorem check_eq (p : UpperPath) (expected : Bytes) (cache : PathCache) :
     (check p expected cache).1 = (p.root == expected) := by
-  unfold check
+  unfold check checkWith
   have store_eq (c : PathCache) :
-      (checkWith.store p (· == expected) c).1 = (p.root == expected) := by
-    unfold checkWith.store
+      (checkHeader.store p (verifyHeader p.seed TREE 0) rfl (· == expected) c).1 = (p.root == expected) := by
+    unfold checkHeader.store UpperPath.root
     dsimp only
     split <;> simp_all
   cases cache with
   | none => exact store_eq _
   | some old =>
-    rw [checkWith]
+    rw [checkHeader]
     split
     · rename_i h
       rw [UpperPath.same_iff] at h
@@ -50,16 +50,17 @@ theorem check_eq (p : UpperPath) (expected : Bytes) (cache : PathCache) :
 
 theorem check_reject (p : UpperPath) (expected : Bytes) (cache : PathCache) :
     (check p expected cache).1 = false → (check p expected cache).2 = cache := by
-  unfold check
+  unfold check checkWith
   have store_reject (c : PathCache) :
-      (checkWith.store p (· == expected) c).1 = false → (checkWith.store p (· == expected) c).2 = c := by
-    unfold checkWith.store
+      (checkHeader.store p (verifyHeader p.seed TREE 0) rfl (· == expected) c).1 = false →
+        (checkHeader.store p (verifyHeader p.seed TREE 0) rfl (· == expected) c).2 = c := by
+    unfold checkHeader.store
     dsimp only
     split <;> simp
   cases cache with
   | none => exact store_reject _
   | some old =>
-    rw [checkWith]
+    rw [checkHeader]
     split
     · exact fun _ ↦ rfl
     · exact store_reject _
@@ -84,7 +85,7 @@ theorem split_climb (sig : ByteArray) (header : Packed) (lower upper z index : N
 theorem upper_eq (seed : Bytes) (index : Nat) (leaf : Node) (sig : ByteArray) (offset : Nat) :
     (upper seed index leaf sig offset).root =
       climbWith (Signature.pop sig) seed leaf index offset := by
-  unfold upper UpperPath.root climbWith
+  unfold upper upperWith UpperPath.root UpperPath.rootWith climbWith
   dsimp only
   simp only [climbBuffer_eq, climbPath_eq]
   rw [show H = CACHED + (H - CACHED) by decide, split_climb]
@@ -94,9 +95,20 @@ theorem upper_eq (seed : Bytes) (index : Nat) (leaf : Node) (sig : ByteArray) (o
 
 end CachedVerify
 
+theorem verifyCached_headers_eq (x : Verification) (cache : PathCache) :
+    verifyCached x cache =
+      verifyPacked x.pk x.index x.message x.signature (false, cache) fun expected seed input offset ↦
+        let leaf := VerifyCompression.digest input
+        CachedVerify.checkPacked (CachedVerify.upper seed x.index leaf x.signature offset) expected cache := by
+  unfold verifyCached
+  rw [verifyHeaders_eq]
+  rfl
+
 theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = x.verify := by
-  unfold verifyCached Verification.verify verifyBuffer verifyPacked verifyWithKey
+  unfold Verification.verify
+  rw [verifyCached_headers_eq, verifyBuffer_headers_eq]
+  unfold verifyPacked verifyWithKey verifyAfterDigest
   split
   · rfl
   · dsimp only
@@ -108,7 +120,8 @@ theorem verifyCached_eq (x : Verification) (cache : PathCache) :
 /-- Invalid requests cannot evict a previously verified path. -/
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :
     (verifyCached x cache).1 = false → (verifyCached x cache).2 = cache := by
-  unfold verifyCached verifyPacked verifyWithKey
+  rw [verifyCached_headers_eq]
+  unfold verifyPacked verifyWithKey verifyAfterDigest
   split
   · exact fun _ ↦ rfl
   · dsimp only
