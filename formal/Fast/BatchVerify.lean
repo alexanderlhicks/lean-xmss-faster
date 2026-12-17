@@ -21,19 +21,21 @@ namespace BatchVerify
 
 structure Path where
   header : Packed
-  expected : Bytes
+  expectedRoot : Node
   signature : ByteArray
   index : Nat
   offset : Nat
   leaf : VerifyCompression.Input
 
+def Path.expected (x : Path) : Bytes := writeNode x.expectedRoot
+
 def prepare (x : Verification) : Option Path :=
-  verifyBufferPrepared x.pk x.index x.message x.signature none fun root P input offset ↦
+  verifyPacked x.pk x.index x.message x.signature none fun root P input offset ↦
     some ⟨verifyHeader P TREE 0, root, x.signature, x.index, offset, input⟩
 
 def finish (x : Path) : Bool :=
   let v := VerifyCompression.digest x.leaf
-  matchesRoot (climbBuffer x.signature x.header H 0 x.index v x.offset) x.expected
+  sameNode (climbBuffer x.signature x.header H 0 x.index v x.offset) x.expectedRoot
 
 /-- Each lane has its own public seed, address, child order and sibling. -/
 def block (z : Nat) (x : Path) (v : Node) : Packed :=
@@ -49,7 +51,7 @@ def loop (xs : Eight Path) : Nat → Nat → Eight Node → Eight Node
 
 def finish8 (xs : Eight Path) : Eight Bool :=
   let vs := VerifyCompression.digest8 (xs.map Path.leaf)
-  xs.zipWith (fun x v ↦ matchesRoot v x.expected) (loop xs H 0 vs)
+  xs.zipWith (fun x v ↦ sameNode v x.expectedRoot) (loop xs H 0 vs)
 
 /-- If any lane failed early, reuse the recovered leaves in the other lanes. -/
 def batch (xs : Eight (Option Path)) : Eight Bool :=

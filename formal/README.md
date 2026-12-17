@@ -287,6 +287,21 @@ node directly with the decoded public root. The [root comparison proof](Proof/Fa
 also covers wrong lengths, including short roots that would otherwise
 match after zero padding.
 
+After checking the public key length, [`verifyPacked`](Fast/Driver.lean)
+uses `popNode` to decode the first 18 bytes once. The unread suffix is
+the public seed. Buffered, cached and batch verification reuse the packed
+root for the message digest and final comparison, avoiding a copy of the
+root list. The cache format is unchanged. Code constructing a
+[`BatchVerify.Path`](Fast/BatchVerify.lean) directly now supplies
+`expectedRoot : Node`. Reading `path.expected` still returns the bytes.
+
+The root starts at byte offset 36 in the digest input, halfway through
+lane 4. [`finishRootBlock_eq`](Proof/Fast/Driver.lean) proves that the
+shifts across lanes 4–6 give the same block as the byte reader.
+`messageDigestRoot_eq` covers the digest including the length fallback,
+and `verifyBuffer_split_eq` proves agreement with splitting the key by
+`take` and `drop` for every input.
+
 [Fast.messageDigest](Fast/Driver.lean) packs the 122-byte message hash
 input directly into Keccak lanes. Five lanes cross field boundaries.
 The packer combines the two, four or six remaining bytes with the start
@@ -799,6 +814,49 @@ with the list decoder on 256 successive Keccak outputs.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Decoding the public root once
+
+`--root` includes public key decoding in both the digest and full
+uncached verification times. The control splits the key with `take` and
+`drop`. Both versions read the randomizer from the signature buffer.
+Before timing valid signatures, the benchmark checks all expected results
+and compares both readers after changing each of the 36 public key bytes
+individually in the first valid input.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --root /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --root /tmp/xmss24.jsonl
+```
+
+Use `--count 120` when generating the larger fixture. Each run alternated
+the two readers over 200 timed pairs after warm-up, pinned to CPU 4, 16,
+22 or 25 on a shared AVX-512 host. Times are medians per signature across
+runs. Savings are the median of the percentage reductions calculated
+within each run, so they can differ from the ratio of the two medians.
+
+| Operation | Signatures | Split µs | Packed µs | Paired savings | Packed faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native digest | 24 | 2.20 | 1.60 | 27.46% | 16/16 |
+| Native verification | 24 | 48.63 | 47.64 | 2.04% | 15/16 |
+| Portable digest | 24 | 2.29 | 1.64 | 27.88% | 16/16 |
+| Portable verification | 24 | 87.11 | 84.76 | 1.63% | 14/16 |
+| Native digest | 120 | 2.51 | 1.77 | 29.62% | 4/4 |
+| Native verification | 120 | 52.10 | 50.90 | 2.31% | 4/4 |
+| Portable digest | 120 | 2.42 | 1.73 | 28.56% | 4/4 |
+| Portable verification | 120 | 88.17 | 87.44 | 1.17% | 4/4 |
+
+For 24 signatures the digest cost fell from 1,178 to 626 Lean heartbeats
+in both builds. Full verification fell from 7,932 to 7,308 in the native
+build and from 9,844 to 9,220 in the portable build, saving 26 allocation
+events per signature against the split control.
+
+Separate processes gave noisier results. Alternating the previous and
+current executables on the same core with 24 signatures, the buffered
+column of `--cached` improved by a median 0.30% in the native build
+(9 of 16 pairs) and 1.43% in the portable build (10 of 16 pairs).
+The small full-verification savings are sensitive to host load.
 
 #### Reading the randomizer directly from the signature
 

@@ -65,12 +65,8 @@ def joinWord (tail next : Bytes) : UInt64 × Bytes :=
   | xs, ys => FastKeccak.popWord (xs ++ ys)
 
 open FastKeccak in
-/-- Finish the message block after the randomizer and six public seed bytes. -/
-@[inline] def finishMessageBlock (w0 w1 w2 : UInt64) (p root : Bytes) (e : Nat) (m : Bytes) : Packed :=
-  let (w3, p) := popWord p
-  let (w4, t) := joinWord p root
-  let (w5, t) := popWord t
-  let (w6, f) := joinWord t FRAME
+@[inline] def finishMessageTail (w0 w1 w2 w3 w4 w5 w6 : UInt64) (f : Bytes) (e : Nat) (m : Bytes) :
+    Packed :=
   let (w7, f) := popWord f
   let (w8, f) := popWord f
   let (w9, f) := popWord f
@@ -84,6 +80,30 @@ open FastKeccak in
     0x8000000000000000, 0, 0, 0, 0, 0, 0, 0, 0⟩
 
 open FastKeccak in
+/-- Finish the message block after the randomizer and six public seed bytes. -/
+@[inline] def finishMessageBlock (w0 w1 w2 : UInt64) (p root : Bytes) (e : Nat) (m : Bytes) : Packed :=
+  let (w3, p) := popWord p
+  let (w4, t) := joinWord p root
+  let (w5, t) := popWord t
+  let (w6, f) := joinWord t FRAME
+  finishMessageTail w0 w1 w2 w3 w4 w5 w6 f e m
+
+open FastKeccak in
+/-- The root starts at byte 36. Split its two full words across lane
+boundaries and end lane 6 with the first two frame bytes (00 1a). -/
+@[inline] def finishRootBlock (w0 w1 w2 : UInt64) (p : Bytes) (root : Node) (e : Nat) (m : Bytes) :
+    Packed :=
+  let (w3, tail) := popWord p
+  match tail with
+  | [a, b, c, d] =>
+    let w4 := a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
+      (root.lo <<< 32)
+    let w5 := (root.lo >>> 32) ||| (root.mid <<< 32)
+    let w6 := (root.mid >>> 32) ||| (root.hi.toUInt64 <<< 32) ||| ((0x1a00 : UInt64) <<< 48)
+    finishMessageTail w0 w1 w2 w3 w4 w5 w6 (FRAME.drop 2) e m
+  | _ => finishMessageBlock w0 w1 w2 p (writeNode root) e m
+
+open FastKeccak in
 /-- Pack the 122-byte digest input in order. Read fields directly
 from their lists, including unaligned boundaries and the index. -/
 def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
@@ -92,11 +112,15 @@ def messageBlock (P root : Bytes) (e : Nat) (m R : Bytes) : Packed :=
   let (w2, p) := joinWord r P
   finishMessageBlock w0 w1 w2 p root e m
 
-def messageBlockBuffer (P root : Bytes) (e : Nat) (m : Bytes) (sig : @& ByteArray)
+@[inline] def messageBlockBufferWith {α : Type}
+    (finish : UInt64 → UInt64 → UInt64 → Bytes → α → Nat → Bytes → FastKeccak.Packed)
+    (P : Bytes) (root : α) (e : Nat) (m : Bytes) (sig : @& ByteArray)
     (h : 18 ≤ sig.size) : FastKeccak.Packed :=
   let r := Signature.packNode fun j ↦ (sig[j.val]'(by omega)).toUInt64
   let (w2, p) := joinSeed (sig[16]'(by omega)) (sig[17]'(by omega)) P
-  finishMessageBlock r.lo r.mid w2 p root e m
+  finish r.lo r.mid w2 p root e m
+
+abbrev messageBlockBuffer := messageBlockBufferWith finishMessageBlock
 
 open FastKeccak in
 def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
@@ -111,6 +135,13 @@ def messageDigestBuffer (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
   if h : 18 ≤ sig.size ∧ P.length = N ∧ root.length = N ∧ FRAME.length = 28 ∧ m.length = MSG_LEN then
     packedDigest (permute (messageBlockBuffer P root e m sig h.1))
   else messageDigest P root e m (sig.extract 0 N).data.toList
+
+open FastKeccak in
+def messageDigestRoot (P : Bytes) (root : Node) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    Keccak.Digest256 :=
+  if h : 18 ≤ sig.size ∧ P.length = N ∧ FRAME.length = 28 ∧ m.length = MSG_LEN then
+    packedDigest (permute (messageBlockBufferWith finishRootBlock P root e m sig h.1))
+  else messageDigestBuffer P (writeNode root) e m sig
 
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   digestDigits (messageDigest P root e m R)
@@ -150,12 +181,14 @@ The continuation receives the expected root, public seed, recovery result and pa
 abbrev verifyPartsWith {α β : Type} (pop : α → Node × α) :=
   verifyPartsUsing (β := β) pop endpointsAndPathWith
 
+@[inline] def sameNode (value root : Node) : Bool :=
+  value.lo == root.lo && value.mid == root.mid && value.hi == root.hi
+
 /-- Compare the three parts of a root without serializing the computed node.
 Check the length before decoding because the node reader zero-fills short inputs. -/
 def matchesRoot (value : Node) (expected : Bytes) : Bool :=
   if hasBytes N expected then
-    let root := (popNode expected).1
-    value.lo == root.lo && value.mid == root.mid && value.hi == root.hi
+    sameNode value (popNode expected).1
   else false
 
 @[inline] def checkPrepared {α : Type} (pop : α → Node × α) (e : Nat)
@@ -167,6 +200,11 @@ def matchesRoot (value : Node) (expected : Bytes) : Bool :=
     (root P : Bytes) (input : VerifyCompression.Input) (siblings : Nat) : Bool :=
   let value := VerifyCompression.digest input
   matchesRoot (climbBuffer sig (verifyHeader P TREE 0) H 0 e value siblings) root
+
+@[inline] def checkPackedRoot (sig : ByteArray) (e : Nat)
+    (root : Node) (P : Bytes) (input : VerifyCompression.Input) (siblings : Nat) : Bool :=
+  let value := VerifyCompression.digest input
+  sameNode (climbBuffer sig (verifyHeader P TREE 0) H 0 e value siblings) root
 
 @[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
@@ -181,21 +219,23 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
-@[inline] def verifyBufferDigestWith {β γ : Type}
-    (digest : Bytes → Bytes → Nat → Bytes → ByteArray → Keccak.Digest256)
+@[inline] def verifyWithKey {α β γ : Type} (decode : Bytes → α × Bytes)
+    (digest : Bytes → α → Nat → Bytes → ByteArray → Keccak.Digest256)
     (recover : Bytes → Nat → Nat → Keccak.Digest256 → γ × Nat)
     (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
-    (reject : β) (finish : Bytes → Bytes → γ → Nat → β) : β :=
+    (reject : β) (finish : α → Bytes → γ → Nat → β) : β :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
     reject
   else
-    let root := pk.take N
-    let P := pk.drop N
+    let (root, P) := decode pk
     match checkWeight (digest P root e m sig) with
     | none => reject
     | some d =>
       let (input, offset) := recover P e N d
       finish root P input offset
+
+abbrev verifyBufferDigestWith {β γ : Type} :=
+  verifyWithKey (β := β) (γ := γ) (fun pk ↦ (pk.take N, pk.drop N))
 
 abbrev verifyBufferDigest {β γ : Type} :=
   verifyBufferDigestWith (β := β) (γ := γ) messageDigestBuffer
@@ -213,10 +253,16 @@ abbrev verifyBufferWith {β : Type} := verifyBufferUsing (β := β) endpointsAnd
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) : β :=
   verifyBufferDigest (VerifyCompression.recoveredDigest sig) pk e m sig reject finish
 
+/-- Decode the root once and keep it packed through the final comparison.
+The unread suffix of the public key is the seed. -/
+@[inline] def verifyPacked {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
+    (sig : ByteArray) (reject : β) (finish : Node → Bytes → VerifyCompression.Input → Nat → β) : β :=
+  verifyWithKey popNode messageDigestRoot (VerifyCompression.recoveredDigest sig) pk e m sig reject finish
+
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyBufferPrepared pk e m sig false (checkBuffer sig e)
+  verifyPacked pk e m sig false (checkPackedRoot sig e)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/

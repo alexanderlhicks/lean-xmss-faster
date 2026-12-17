@@ -438,6 +438,33 @@ private def verifyPerWotsNode (x : Fast.Verification) : Bool :=
   Fast.verifyBufferUsing Fast.VerifyCompression.recovered x.pk x.index x.message x.signature false
     (Fast.checkBuffer x.signature x.index)
 
+/-- Control for the root benchmark and older experiments on split keys. -/
+private def verifySplit (x : Fast.Verification) : Bool :=
+  Fast.verifyBufferPrepared x.pk x.index x.message x.signature false (Fast.checkBuffer x.signature x.index)
+
+private def benchRoot (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  for (x, expected) in rows do
+    unless verifySplit x == expected && x.verify == expected do
+      throw (IO.userError s!"packed root verification disagreed at index {x.index}")
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  let x :: _ := valid | throw (IO.userError "no valid verification inputs")
+  let splitDigest := fun (v : Fast.Verification) ↦
+    Fast.messageDigestBuffer (v.pk.drop N) (v.pk.take N) v.index v.message v.signature
+  let packedDigest := fun (v : Fast.Verification) ↦
+    let (root, seed) := Fast.popNode v.pk
+    Fast.messageDigestRoot seed root v.index v.message v.signature
+  -- Vary both sides of the root/seed boundary, even when the new digest
+  -- would reject the signature before reaching the final comparison.
+  for i in [:2 * N] do
+    let changed := { x with pk := x.pk.modify i (· ^^^ 0xff) }
+    unless splitDigest changed == packedDigest changed && verifySplit changed == changed.verify do
+      throw (IO.userError s!"public key mismatch at byte {i}")
+  comparePair "digest" valid.length (fun _ ↦ valid.map splitDigest)
+    (fun _ ↦ valid.map packedDigest) id "packed" "split"
+  comparePair "verification" valid.length (fun _ ↦ valid.map verifySplit)
+    (fun _ ↦ valid.map Fast.Verification.verify) id "packed" "split"
+
 private def verifyDigitList (x : Fast.Verification) : Bool :=
   Fast.verifyBufferUsing (fun _ ↦ Fast.VerifyCompression.recoveredBuffer x.signature)
     x.pk x.index x.message x.signature false (Fast.checkBuffer x.signature x.index)
@@ -457,7 +484,7 @@ private def benchDigits (file : String) : IO Unit := do
   let xs := inputs.map Prod.fst
   unless (xs.map verifyDigitList).all id do throw (IO.userError "valid signature rejected")
   comparePair "verification" xs.length (fun _ ↦ xs.map verifyDigitList)
-    (fun _ ↦ xs.map Fast.Verification.verify) id "packed" "list"
+    (fun _ ↦ xs.map verifySplit) id "packed" "list"
 
 private def benchWots (file : String) : IO Unit := do
   let inputs ← wotsInputs file
@@ -570,7 +597,7 @@ private def benchPaths (file : String) (finalRound := false) (siblings := false)
     comparePair "path" paths.length perNode whole Fast.writeNode "whole" "per-node"
     unless (valid.map verifyPerNode).all id do throw (IO.userError "valid signature rejected")
     return ← comparePair "verification" valid.length (fun _ ↦ valid.map verifyPerNode)
-      (fun _ ↦ valid.map Fast.Verification.verify) id "whole" "per-node"
+      (fun _ ↦ valid.map verifySplit) id "whole" "per-node"
   if finalRound then
     let full := fun _ : Unit ↦ paths.map fun (p, leaf) ↦
       fullPath (Fast.Signature.pop p.signature) p.header p.index leaf p.offset
@@ -645,7 +672,7 @@ private def verifyCopied (x : Fast.Verification) : Bool :=
 private def benchRandomizer (file : String) : IO Unit := do
   let rows ← verificationRows file
   for (x, expected) in rows do
-    unless verifyCopied x == expected && x.verify == expected do
+    unless verifyCopied x == expected && verifySplit x == expected do
       throw (IO.userError s!"randomizer verification disagreed at index {x.index}")
   let valid := (rows.filter Prod.snd).map Prod.fst
   if valid.isEmpty then throw (IO.userError "no valid verification inputs")
@@ -654,12 +681,14 @@ private def benchRandomizer (file : String) : IO Unit := do
   let direct := fun _ : Unit ↦ inputs.map fun (p, root, e, m, sig) ↦ Fast.messageDigestBuffer p root e m sig
   comparePair "digest" valid.length copied direct id "direct" "copied"
   comparePair "verification" valid.length (fun _ ↦ valid.map verifyCopied)
-    (fun _ ↦ valid.map Fast.Verification.verify) id "direct" "copied"
+    (fun _ ↦ valid.map verifySplit) id "direct" "copied"
 
 private def benchDigest (valid : List Fast.Verification) : IO Unit := do
   let bytes := fun n ↦ (List.range n).map fun i ↦ (37 * i + 19).toUInt8
   let check := fun p root e m r ↦ (do
+    let packed := Fast.readChainValue root
     unless listDigest p root e m r == Fast.messageDigest p root e m r &&
+        listDigest p (Fast.writeNode packed) e m (r.take N) == Fast.messageDigestRoot p packed e m r.toByteArray &&
         listDigest p root e m (r.take N) == Fast.messageDigestBuffer p root e m r.toByteArray do
       throw (IO.userError s!"digest packing disagreed at index {e}") : IO Unit)
   -- Check every randomizer byte and the first WOTS byte against the reference.
@@ -796,6 +825,7 @@ def main (args : List String) : IO Unit := do
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
+  if let ["--root", file] := args then return ← benchRoot file
   if let ["--randomizer", file] := args then return ← benchRandomizer file
   if let ["--digits", file] := args then return ← benchDigits file
   if let ["--wots", file] := args then return ← benchWots file
@@ -809,7 +839,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

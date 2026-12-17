@@ -9,6 +9,7 @@ public import Proof.Fast.Wots
 public import Proof.Fast.LeafBatch
 public import Proof.Fast.Keccak
 public import HashSigTools.Proof.Shake
+import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
 
@@ -117,7 +118,7 @@ theorem messageBlock_eq (P root : Bytes) (e : Nat) (m R : Bytes)
     (hr : R.length = N) (hp : P.length = N) (ht : root.length = N)
     (hf : FRAME.length = 28) (hm : m.length = MSG_LEN) :
     messageBlock P root e m R = sparseInit (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
-  unfold messageBlock finishMessageBlock
+  unfold messageBlock finishMessageBlock finishMessageTail
   generalize FRAME = frame at hf ⊢
   have push (xs : Bytes) : xs.toArray.push Keccak.padFirst = (xs ++ [Keccak.padFirst]).toArray := by
     apply Array.toList_inj.mp
@@ -146,7 +147,7 @@ private theorem randomizer_tail (sig : ByteArray) (h : 18 ≤ sig.size) :
 theorem messageBlockBuffer_eq (P root : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
     (h : 18 ≤ sig.size) :
     messageBlockBuffer P root e m sig h = messageBlock P root e m (sig.data.toList.take N) := by
-  simp only [messageBlockBuffer, messageBlock, popWord_eq, randomizer_tail sig h, joinWord.eq_1]
+  simp only [messageBlockBuffer, messageBlockBufferWith, messageBlock, popWord_eq, randomizer_tail sig h, joinWord.eq_1]
   have atByte (i : Nat) (hi : i < 18) :
       (sig.data.toList.take N)[i]?.getD 0 = sig[i]'(by omega) := by
     have lt : i < (sig.data.toList.take N).length := by
@@ -168,6 +169,61 @@ theorem messageDigestBuffer_eq (P root : Bytes) (e : Nat) (m : Bytes) (sig : Byt
       omega
     rw [messageBlockBuffer_eq, messageDigest, ite_eq_left ⟨hr, h.2⟩]
   · simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
+
+set_option maxHeartbeats 1500000 in
+private theorem rootStart (a b c d : UInt8) (lo : UInt64) :
+    a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) ||| (lo <<< 32) =
+    a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
+      (lo.toUInt8.toUInt64 <<< 32) ||| ((lo >>> 8).toUInt8.toUInt64 <<< 40) |||
+      ((lo >>> 16).toUInt8.toUInt64 <<< 48) ||| ((lo >>> 24).toUInt8.toUInt64 <<< 56) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  interval_cases i <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt64.toUInt64_toUInt8]
+
+set_option maxHeartbeats 1500000 in
+private theorem rootMiddle (lo mid : UInt64) :
+    (lo >>> 32) ||| (mid <<< 32) =
+    (lo >>> 32).toUInt8.toUInt64 ||| ((lo >>> 40).toUInt8.toUInt64 <<< 8) |||
+      ((lo >>> 48).toUInt8.toUInt64 <<< 16) ||| ((lo >>> 56).toUInt8.toUInt64 <<< 24) |||
+      (mid.toUInt8.toUInt64 <<< 32) ||| ((mid >>> 8).toUInt8.toUInt64 <<< 40) |||
+      ((mid >>> 16).toUInt8.toUInt64 <<< 48) ||| ((mid >>> 24).toUInt8.toUInt64 <<< 56) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  interval_cases i <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt64.toUInt64_toUInt8]
+
+set_option maxHeartbeats 1500000 in
+private theorem rootEnd (mid : UInt64) (hi : UInt16) :
+    (mid >>> 32) ||| (hi.toUInt64 <<< 32) ||| ((0x1a00 : UInt64) <<< 48) =
+    (mid >>> 32).toUInt8.toUInt64 ||| ((mid >>> 40).toUInt8.toUInt64 <<< 8) |||
+      ((mid >>> 48).toUInt8.toUInt64 <<< 16) ||| ((mid >>> 56).toUInt8.toUInt64 <<< 24) |||
+      (hi.toUInt8.toUInt64 <<< 32) ||| ((hi >>> 8).toUInt8.toUInt64 <<< 40) |||
+      ((0 : UInt8).toUInt64 <<< 48) ||| ((0x1a : UInt8).toUInt64 <<< 56) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i h
+  interval_cases i <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt64.toUInt64_toUInt8,
+    -UInt16.toUInt64_toUInt8, -UInt64.toUInt64_toUInt16]
+
+theorem finishRootBlock_eq (w0 w1 w2 : UInt64) (p : Bytes) (root : Node) (e : Nat) (m : Bytes) :
+    finishRootBlock w0 w1 w2 p root e m = finishMessageBlock w0 w1 w2 p (writeNode root) e m := by
+  unfold finishRootBlock finishMessageBlock
+  cases popWord p
+  dsimp only
+  split
+  · rw [rootStart, rootMiddle, rootEnd]
+    rfl
+  · rfl
+
+theorem messageDigestRoot_eq (P : Bytes) (root : Node) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    messageDigestRoot P root e m sig = messageDigestBuffer P (writeNode root) e m sig := by
+  unfold messageDigestRoot
+  split
+  · rename_i h
+    rw [messageDigestBuffer, dite_eq_left ⟨h.1, h.2.1, writeNode_length root, h.2.2⟩]
+    simp only [messageBlockBuffer, messageBlockBufferWith, finishRootBlock_eq]
+  · rfl
 
 theorem messageDigest_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     messageDigest P root e m R = keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
@@ -247,7 +303,7 @@ theorem matchesRoot_eq (value : Node) (expected : Bytes) :
   split
   · rename_i h
     rw [hasBytes_iff] at h
-    simp only [popNode_eq, readChainValue_eq expected h, Bool.and_eq_true, beq_iff_eq]
+    simp only [sameNode, popNode_eq, readChainValue_eq expected h, Bool.and_eq_true, beq_iff_eq]
     constructor
     · rintro ⟨⟨lo, mid⟩, hi⟩
       have he : value = readNode expected := by
@@ -274,6 +330,13 @@ theorem checkBuffer_eq (sig : ByteArray) (e : Nat) (root P : Bytes)
       checkPrepared (Signature.pop sig) e root P input siblings := by
   unfold checkBuffer checkPrepared
   simp only [climbBuffer_eq]
+
+theorem checkPackedRoot_eq (sig : ByteArray) (e : Nat) (root : Node) (P : Bytes)
+    (input : VerifyCompression.Input) (siblings : Nat) :
+    checkPackedRoot sig e root P input siblings = checkBuffer sig e (writeNode root) P input siblings := by
+  have h := writeNode_length root
+  simp only [checkPackedRoot, checkBuffer, matchesRoot, (hasBytes_iff _ _).mpr h, ↓reduceIte,
+    popNode_eq, readChainValue_eq _ h, readNode_writeNode]
 
 theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) :
@@ -309,13 +372,25 @@ theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
     verifyBufferPrepared pk e m sig reject finish =
       verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
-  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith
+  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey
   simp only [VerifyCompression.recoveredDigest_eq, VerifyCompression.recoveredBuffer_eq]
+
+theorem verifyBuffer_split_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
+    verifyBuffer pk e m sig = verifyBufferPrepared pk e m sig false (checkBuffer sig e) := by
+  unfold verifyBuffer verifyPacked verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith verifyWithKey
+  simp only [ne_eq, hasBytes_iff]
+  split
+  · rfl
+  · rename_i h
+    have hr : (pk.take N).length = N := by rw [List.length_take]; omega
+    have key : popNode pk = (readNode (pk.take N), pk.drop N) := by
+      rw [popNode_eq, readChainValue_take pk, readChainValue_eq _ hr]
+    simp only [key, messageDigestRoot_eq, checkPackedRoot_eq, writeNode_readNode _ hr]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
-  rw [verifyBuffer, verifyBufferPrepared_eq]
-  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verify
+  rw [verifyBuffer_split_eq, verifyBufferPrepared_eq]
+  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
