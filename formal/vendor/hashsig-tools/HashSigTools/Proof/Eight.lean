@@ -18,6 +18,6 @@ private theorem wideRounds_interleave (x : Eight Packed) (r0 r1 r2 r3 : UInt64) 
   simp only [wideRounds, pairRounds, round8_interleave, fourRounds, map, Four.map]
 
 theorem permute8_eq (x : Eight Packed) : permute8 x = x.map permute := by
-  simp only [permute8, permuteWide, eightRounds, wideRounds_interleave, unpack_interleave, map, Four.map, permute]
+  simp only [permute8, permuteWide, eightRounds, wideRounds_interleave, unpack_interleave, map, Four.map, permute, permuteWith]
 
 end FastKeccak.Eight

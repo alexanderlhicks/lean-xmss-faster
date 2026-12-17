@@ -478,8 +478,9 @@ python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.j
 
 The helper builds `fast`, targets the scalar, four-way and eight-way Keccak
 kernels to the host CPU and links `.lake/build/bin/fast-native` separately.
-The scalar kernel uses the compiler's normal vectorization settings. Only
-the parallel kernels receive aggressive lane vectorization flags.
+Only the parallel kernels receive aggressive lane vectorization flags.
+On AVX-512 hosts the scalar Keccak module requests a 256-bit vector width
+to avoid 512-bit stores when clearing unused output lanes.
 On x86-64 with AVX-512F the helper
 enables `hashsig.eightChains` and raises the inlining threshold for the
 eight-way permutation so eight rounds can share one function body. Other
@@ -819,6 +820,52 @@ of `--cached` showed only a 0.4% paired reduction over 12 runs and varied
 widely with host load. The isolated recovery improvement was more
 consistent than the end-to-end change. The older measurements below
 predate direct WOTS grouping.
+
+#### Three-lane output for authentication paths
+
+Each scalar [path step](Fast/VerifyPath.lean) consumes the first 18 bytes
+of a Keccak output. It rebuilds the next padded input from the header,
+address, node and sibling. The [terminal permutation](vendor/hashsig-tools/HashSigTools/Fast/Keccak.lean)
+runs all 24 rounds and keeps three lanes, clearing the other 22. In the
+last round, all five column parities are still needed. Projecting the
+output inside the last four rounds lets Lean omit 20 rotations and 22
+chi outputs in the generated C. Intermediate sponge states and the
+eight-way path kernel still use full permutations.
+
+[`permuteThree_eq`](vendor/hashsig-tools/HashSigTools/Proof/Keccak.lean)
+proves equality to the first three lanes of the full permutation with
+the rest zeroed. [`climbPacked_eq`](Proof/Fast/VerifyPath.lean) proves
+that the loop computes the same node at every path length.
+
+`--recovery` checks the projection on 256 successive states. The
+`--final` benchmark compares the same packed path loop with the full
+and three-lane output, checking roots outside the timed interval. It
+then compares complete buffered verification without a path cache.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --final /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --final /tmp/xmss24.jsonl
+```
+
+On a shared AVX-512 host, each run was pinned to CPU 4, 16, 22 or 25.
+The benchmark alternated the two methods for 200 timed samples after
+warm-up. Times are medians in microseconds per signature. The paired
+reduction is the median percentage saved within a run. Negative values
+indicate a slowdown. The larger input set uses `--count 120`.
+
+| Operation | Signatures | Full µs | Three lanes µs | Paired reduction | Three lanes faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native path | 24 | 22.86 | 22.19 | +2.24% | 30/32 |
+| Native verification | 24 | 65.26 | 63.64 | +0.05% | 18/32 |
+| Portable path | 24 | 24.02 | 23.50 | +1.82% | 11/12 |
+| Portable verification | 24 | 93.24 | 93.12 | +0.34% | 7/12 |
+| Native path | 120 | 24.14 | 23.75 | +1.64% | 3/4 |
+| Native verification | 120 | 68.84 | 67.89 | +1.85% | 3/4 |
+
+The path improvement was more consistent than the change in complete
+verification. The earlier node-versus-packed measurements below predate
+this specialization.
 
 #### Packed authentication paths
 

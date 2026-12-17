@@ -86,10 +86,11 @@ theorem climbPacked_eq {α : Type} (pop : α → Node × α) (header : Packed)
   induction n generalizing z index state path with
   | zero => rfl
   | succ n ih =>
-    rw [climbPacked, climbLoop]
+    unfold climbPacked at ih ⊢
+    rw [climbPackedUsing, climbLoop]
     cases pop path
     dsimp only
-    rw [ih]
+    rw [ih, permuteThree_eq]
     split <;> rfl
 
 theorem climbPath_eq {α : Type} (pop : α → Node × α) (header : Packed)

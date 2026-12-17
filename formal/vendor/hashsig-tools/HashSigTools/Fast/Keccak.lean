@@ -159,13 +159,30 @@ round bodies in the generated code. -/
 @[noinline] def fourRounds (a : Packed) (r0 r1 r2 r3 : UInt64) : Packed :=
   round (round (round (round a r0) r1) r2) r3
 
-def permute (a : Packed) : Packed :=
+/-- Keep the round constants shared between the full permutation and the
+three-lane output used for 18-byte nodes. -/
+@[inline] def permuteWith (finish : Packed → UInt64 → UInt64 → UInt64 → UInt64 → Packed)
+    (a : Packed) : Packed :=
   let a := fourRounds a 0x0000000000000001 0x0000000000008082 0x800000000000808A 0x8000000080008000
   let a := fourRounds a 0x000000000000808B 0x0000000080000001 0x8000000080008081 0x8000000000008009
   let a := fourRounds a 0x000000000000008A 0x0000000000000088 0x0000000080008009 0x000000008000000A
   let a := fourRounds a 0x000000008000808B 0x800000000000008B 0x8000000000008089 0x8000000000008003
   let a := fourRounds a 0x8000000000008002 0x8000000000000080 0x000000000000800A 0x800000008000000A
-  fourRounds a 0x8000000080008081 0x8000000000008080 0x0000000080000001 0x8000000080008008
+  finish a 0x8000000080008081 0x8000000000008080 0x0000000080000001 0x8000000080008008
+
+def permute (a : Packed) : Packed := permuteWith fourRounds a
+
+/-- Only the first three lanes are meaningful. Clear the rest so a caller
+can reuse the packed storage without retaining intermediate words. -/
+@[inline] def firstThree (a : Packed) : Packed :=
+  ⟨a.a00, a.a01, a.a02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+
+/-- Terminal output only. Inlining the last four rounds under the projection
+lets the compiler discard the unused final rotations and chi outputs.
+Intermediate sponge states must still use `permute`. -/
+def permuteThree (a : Packed) : Packed :=
+  permuteWith (fun s r0 r1 r2 r3 ↦
+    firstThree (round (round (round (round s r0) r1) r2) r3)) a
 
 def keccakF1600 (a : KeccakState) : KeccakState :=
   unpack (permute (pack a))
