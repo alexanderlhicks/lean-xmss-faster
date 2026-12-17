@@ -72,6 +72,15 @@ from a definition.
 
 The differential campaigns therefore compare two separately compiled programs.
 
+## Experiments kept out of the verifier
+
+[MixedRecover.lean](MixedRecover.lean) finishes leftover three-step WOTS chains in spare lanes of a
+shorter group's batch. It is proved equal to the default schedule (`MixedRecover.mixed_eq`,
+`MixedRecover.verify_eq`) but measured within 1% of it in either direction, so `Fast.verify` does
+not use it. Only `benchVerify --mixed` links it. The measurements are in the
+[formal README](../README.md#mixed-length-wots-batches). Keep it compiling and checked in CI so the
+result stays reproducible, or delete the module, its proof and the `--mixed` mode together.
+
 ## What the fast executable trusts
 
 The equalities are about Lean definitions. The executable runs their compiled code, so it also
@@ -93,6 +102,7 @@ trusts the following:
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree on a corpus request, or a cached session differs from stateless signing. `Tests/RetainedLevels.jsonl` has `fast` and `fast-native` reproduce a height-11 key's retained upper levels, computed by `evm/xmss.py` |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
+| `benchVerify --mixed`, `benchVerify-native --mixed` | `Formal` | the experimental mixed-length WOTS schedule (`MixedRecover.recovered`, not used by the verifier) gives different compression blocks or path offset from the default schedule for any of the 512 combinations of group sizes modulo eight |
 | `benchVerify --fused CORPUS`, `benchVerify-native --fused CORPUS` | `Formal` | fused WOTS preparation (`recovered`) gives different compression blocks (every lane of all ten) or a different path offset from recovering the ordered endpoints and then preparing them, or the current verifier rejects a valid corpus signature or disagrees with the previous one |
 | `benchVerify --recovery CORPUS`, `benchVerify-native --recovery CORPUS` | `Formal` | reading WOTS values straight into digit groups (`readEndpoints`) gives different endpoints or a different path offset from reading them first and grouping them afterwards, on the corpus's valid signatures |
 | `benchVerify --recovery`, `benchVerify-native --recovery` | `Formal` | `endpointsAndPath` differs from `Fast.endpoints` and the path suffix for 0–16 unfinished chains of each digit, digit patterns at eight leaf indices, or short digit lists; `popNode` differs from `readChainValue` on inputs of 0–18 bytes; or `climb` differs from the indexed fold at 4 + H leaf indices; `hasBytes` misjudges a length near 0, 8, 2N, MSG_LEN or SIG; `Signature.node` differs from the list reader at any offset; `matchesRoot` rejects a matching root, accepts a root with any one byte flipped, or misjudges a root of length 0 to N + 1; or fused preparation (`recovered`) differs from `prepare` for a standard or a one-byte-short public seed |

@@ -42,6 +42,8 @@ jobs:
           .lake/build/bin/benchVerify-native --paths Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --weights Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --weights Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify --mixed
+          .lake/build/bin/benchVerify-native --mixed
           .lake/build/bin/benchVerify --fused Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --fused Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --cached Tests/VerificationCorpus.jsonl
