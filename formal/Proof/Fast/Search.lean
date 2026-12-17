@@ -16,15 +16,19 @@ private theorem byteWeight_eq (b : UInt8) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-theorem digestWeight_eq (s : Packed) :
-    digestWeight s = (Gen.digitsOf (digestBytes (packedDigest s))).sum := by
-  simp only [digestWeight, laneWeight, wordWeight, byteWeight_eq, ← UInt16.ofNat_add,
+theorem laneWeight_eq (a b c d : UInt64) :
+    laneWeight a b c = (Gen.digitsOf (digestBytes #v[a, b, c, d])).sum := by
+  simp only [laneWeight, wordWeight, byteWeight_eq, ← UInt16.ofNat_add,
     UInt16.toNat_ofNat', Nat.add_assoc]
   rw [Nat.mod_eq_of_lt (by
     apply Nat.lt_of_le_of_lt
     · repeat' first | apply Nat.add_le_add | exact Nat.le_of_lt (Nat.mod_lt _ (by decide))
     · decide)]
   rfl
+
+theorem digestWeight_eq (s : Packed) :
+    digestWeight s = (Gen.digitsOf (digestBytes (packedDigest s))).sum := by
+  exact laneWeight_eq s.a00 s.a01 s.a02 s.a03
 
 private theorem be_split (x : Nat) :
     be N x = be 16 (x / 65536) ++ be 2 (x % 65536) := by

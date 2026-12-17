@@ -3,7 +3,7 @@ module
 public import Proof.Spec.Forward
 public import Proof.Spec.ForwardQueries
 public import Proof.Fast.SigningBlock
-public import Proof.Fast.BatchVerify
+public import Proof.Fast.CachedVerify
 
 @[expose] public section
 
@@ -36,6 +36,13 @@ theorem verifyBuffer_eq_reviewed (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteA
       .ok (Fast.verifyBuffer pk e m sig) := by
   rw [Fast.verifyBuffer_eq]
   exact verify_eq_reviewed _ _ _ _
+
+theorem verifyCached_eq_reviewed (x : Fast.Verification) (cache : Fast.PathCache) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+      (Spec.verify x.pk x.index x.message x.signature.data.toList) =
+      .ok (Fast.verifyCached x cache).1 := by
+  rw [Fast.verifyCached_eq]
+  exact verifyBuffer_eq_reviewed _ _ _ _
 
 theorem verifyMany_eq_reviewed (xs : List Fast.Verification) :
     (xs.map fun x ↦ simulateQ (Forward.forwardOnly Keccak.keccakF1600)

@@ -13,6 +13,8 @@
 | `scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl` | `Formal` | the retained upper levels of a height-11 key differ from `evm/xmss.py`'s |
 | `benchVerify --parents` and `benchVerify-native --parents` | `Formal` | the four-way Merkle levels differ from the scalar control |
 | `benchVerify --recovery` and `benchVerify-native --recovery` | `Formal` | the one-pass signature reader, grouped WOTS recovery, authentication path climb, length check or buffer node reader differs from the indexed versions |
+| `benchVerify --weights` and `benchVerify-native --weights`, on `Tests/VerificationCorpus.jsonl` | `Formal` | the early digit-weight check disagrees with the decoded digit sum |
+| `benchVerify --cached` and `benchVerify-native --cached`, on `Tests/VerificationCorpus.jsonl` | `Formal` | cached verification disagrees with uncached verification, or the cache changes on a hit or a rejection |
 | `benchVerify --batch` and `benchVerify-native --batch`, on `Tests/VerificationCorpus.jsonl` | `Formal` | batch verification disagrees with individual verification or the expected verdicts |
 | `benchVerify --chains` and `benchVerify-native --chains` | `Formal` | the three-step WOTS chains differ from the general chain schedule |
 | `benchVerify --block` and `benchVerify-native --block` | `Formal` | the shared-input leaf source, or the retained or single-path block tree, differs from the four-way block builder |

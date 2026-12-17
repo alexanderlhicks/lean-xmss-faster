@@ -53,26 +53,32 @@ private theorem chains_eq (P : Bytes) (e : Nat) (values : List Bytes) (ds : List
 private theorem prependDigits_eq (b : UInt8) (tail : List Nat) :
     prependDigits b tail =
       b.toNat / 64 % 4 :: b.toNat / 16 % 4 :: b.toNat / 4 % 4 :: b.toNat / 1 % 4 :: tail := by
-  simp [prependDigits]
-
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1500000 in
-private theorem digestDigits_eq (d : Keccak.Digest256) :
-    wordDigits d[0] (wordDigits d[1]
-      (prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 []))) =
-    Gen.digitsOf (digestBytes d) := by
-  have hd : #v[d[0], d[1], d[2], d[3]] = d := by
-    apply Vector.ext
-    intro i hi
-    have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-    rcases this with rfl | rfl | rfl | rfl <;> rfl
-  conv => rhs; rw [← hd]
-  simp only [wordDigits, prependDigits_eq]
+  simp only [prependDigits, UInt8.toNat_mod, UInt8.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.div_one]
   rfl
+
+private theorem digest_eta (d : Keccak.Digest256) : #v[d[0], d[1], d[2], d[3]] = d := by
+  apply Vector.ext
+  intro i hi
+  have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases this with rfl | rfl | rfl | rfl <;> rfl
+
+private theorem digestDigits_eq (d : Keccak.Digest256) :
+    digestDigits d = Gen.digitsOf (digestBytes d) := by
+  conv => rhs; rw [← digest_eta d]
+  simp only [digestDigits, wordDigits, prependDigits_eq]
+  rfl
+
+theorem checkedDigits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
+    checkedDigits P root e m R =
+      if (digits P root e m R).sum ≠ T then none else some (digits P root e m R) := by
+  unfold checkedDigits digits
+  dsimp only
+  generalize messageDigest P root e m R = d
+  rw [laneWeight_eq _ _ _ d[3], digest_eta, digestDigits_eq]
 
 theorem digits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     digits P root e m R = Gen.digits (M := Id) keccak P root e m R := by
-  unfold digits
+  unfold digits messageDigest
   rw [digestDigits_eq]
   unfold Gen.digits keccak
   simp only [Gen.digestInput, List.append_assoc]
@@ -143,12 +149,13 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     have hd : V * N ≤ (sig.drop N).length := by
       rw [List.length_drop]; unfold SIG at h; omega
     unfold Gen.wotsPkFromSig
-    rw [digits_eq]
+    rw [checkedDigits_eq, digits_eq]
     dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
-    split
-    · rfl
-    · rw [VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
+    by_cases hw : List.sum ds ≠ T
+    · simp only [ite_eq_left hw]
+    · simp only [ite_eq_right hw]
+      rw [VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
         compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
@@ -157,9 +164,17 @@ theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
-  · simp only [verifyParts, verifyPartsWith, checkRoot, ByteArray.data_extract, Array.toList_extract,
-      List.extract, List.drop_zero, Nat.sub_zero, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq, climbWith,
-      Signature.climbLoop_eq, List.drop_drop]
+  · have hr : (sig.extract 0 N).data.toList = sig.data.toList.take N := by
+      simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
+    rw [hr]
+    unfold verifyParts verifyPartsWith
+    dsimp only
+    cases checkedDigits (pk.drop N) (pk.take N) e m (sig.data.toList.take N) with
+    | none => rfl
+    | some ds =>
+      dsimp only
+      simp only [checkRoot, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq,
+        climbWith, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

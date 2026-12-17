@@ -36,6 +36,10 @@ jobs:
           .lake/build/bin/benchVerify-native --parents
           .lake/build/bin/benchVerify --recovery
           .lake/build/bin/benchVerify-native --recovery
+          .lake/build/bin/benchVerify --weights Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify-native --weights Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify --cached Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify-native --cached Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --batch Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify-native --batch Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --chains

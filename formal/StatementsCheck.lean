@@ -37,6 +37,11 @@ example (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     runReviewed (Spec.verify pk e m sig.data.toList) = .ok (Fast.verifyBuffer pk e m sig) :=
   Implementation.verifyBuffer_eq_reviewed pk e m sig
 
+example (x : Fast.Verification) (cache : Fast.PathCache) :
+    runReviewed (Spec.verify x.pk x.index x.message x.signature.data.toList) =
+      .ok (Fast.verifyCached x cache).1 :=
+  Implementation.verifyCached_eq_reviewed x cache
+
 example (xs : List Fast.Verification) :
     (xs.map fun x ↦ runReviewed (Spec.verify x.pk x.index x.message x.signature.data.toList)) =
       (Fast.verifyMany xs).map (fun b ↦ .ok b) :=

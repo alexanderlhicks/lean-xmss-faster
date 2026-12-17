@@ -13,7 +13,7 @@ open Spec
 
 /-- Unpack one digest byte in the most-significant-digit-first order of WOTS+C. -/
 @[inline] def prependDigits (b : UInt8) (tail : List Nat) : List Nat :=
-  b.toNat / 64 % 4 :: b.toNat / 16 % 4 :: b.toNat / 4 % 4 :: b.toNat % 4 :: tail
+  ((b >>> 6) % 4).toNat :: ((b >>> 4) % 4).toNat :: ((b >>> 2) % 4).toNat :: (b % 4).toNat :: tail
 
 def wordDigits (w : UInt64) (tail : List Nat) : List Nat :=
   prependDigits w.toUInt8 <| prependDigits (w >>> 8).toUInt8 <|
@@ -21,10 +21,20 @@ def wordDigits (w : UInt64) (tail : List Nat) : List Nat :=
   prependDigits (w >>> 32).toUInt8 <| prependDigits (w >>> 40).toUInt8 <|
   prependDigits (w >>> 48).toUInt8 <| prependDigits (w >>> 56).toUInt8 tail
 
-def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
-  let d := FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
+def digestDigits (d : Keccak.Digest256) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
+
+def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
+  FastKeccak.keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e)))))
+
+def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
+  digestDigits (messageDigest P root e m R)
+
+/-- Test the same digit sum as the signer before allocating the WOTS list. -/
+def checkedDigits (P root : Bytes) (e : Nat) (m R : Bytes) : Option (List Nat) :=
+  let d := messageDigest P root e m R
+  if laneWeight d[0] d[1] d[2] ≠ T then none else some (digestDigits d)
 
 /-- Test the exact size without traversing an oversized suffix. Most
 iterations only inspect the list constructors of one eight-byte group. -/
@@ -41,8 +51,9 @@ The continuation receives the expected root, public seed, endpoints and path cur
     (finish : Bytes → Bytes → List Node → α → β) : β :=
   let root := pk.take N
   let P := pk.drop N
-  let ds := digits P root e m R
-  if ds.sum ≠ T then reject else
+  match checkedDigits P root e m R with
+  | none => reject
+  | some ds =>
     let (ends, siblings) := endpointsAndPathWith pop P e data ds
     finish root P ends siblings
 

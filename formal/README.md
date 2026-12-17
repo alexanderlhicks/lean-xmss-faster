@@ -269,6 +269,34 @@ decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
 relates the array API to the reviewed specification on arbitrary inputs.
 
+Every verification path checks the digest weight before allocating the 72
+base-four digits. The [digit proof](Proof/Fast/Driver.lean) equates this
+check to summing the full list and shows that byte shifts recover the
+specification's digit order.
+
+For signatures arriving one at a time from the same 1,024-leaf block,
+import `Fast.CachedVerify` and open `leanXMSS`. Start with `none` and pass the returned
+`Fast.PathCache` to the next call.
+
+```lean
+def checkPair (x y : Fast.Verification) : Bool × Bool :=
+  let (a, cache) := Fast.verifyCached x none
+  let (b, _) := Fast.verifyCached y cache
+  (a, b)
+```
+
+[Fast.verifyCached](Fast/CachedVerify.lean) always checks the inputs and
+digit weight. It recovers the WOTS endpoints, compresses them and computes
+the first ten parents before testing for a hit. It skips the remaining 22
+hashes only if the public seed, subtree index, computed node and all 396
+bytes of the upper siblings match. It still compares the result with the
+current public key's root. The single entry contains public data and an
+equality proof that Lean erases at runtime.
+[`Implementation.verifyCached_eq_reviewed`](Statements/Implementation.lean)
+covers every request and cache. [`Fast.verifyCached_reject`](Proof/Fast/CachedVerify.lean)
+shows that a rejection preserves the previous entry. The JSON runner
+remains stateless for verification.
+
 For multiple checks, import `Fast.BatchVerify` and pass a list of
 `Fast.Verification` records to [`Fast.verifyMany`](Fast/BatchVerify.lean).
 Each record carries its own `pk`, `index`, `message` and `signature` buffer.
@@ -650,6 +678,53 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Single checks with a shared upper path
+
+Use the zero-seed fixture below with PyCryptodome installed. The generator
+signs the same 36-byte message at indices 0–23. The benchmark checks the
+entire file before timing valid rows. It also primes the cache and changes
+the randomizer, each WOTS value and each sibling in turn. It checks the
+expected root separately on a cache hit.
+
+```sh
+python3 scripts/verification_inputs.py --mutations > /tmp/xmss-stream.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --cached /tmp/xmss-stream.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --weights /tmp/xmss-stream.jsonl
+```
+
+With `--cached`, each sample verifies 24 prepared requests in order.
+The buffered method calls `Fast.verifyBuffer`. Cold starts with `none`
+for every signature. Stream starts with `none` once per sample and passes
+the cache between calls, giving one miss and 23 hits. Each call returns
+immediately. The benchmark rotates the three methods and takes the median
+of 201 samples after a warm-up. It excludes JSON and buffer preparation.
+
+On a shared AVX-512 host, we ran 12 pairs of native Lean and leanVM 0.23.0
+measurements, alternating order and pinning one process at a time to CPUs
+4, 16, 22 and 25. The C harness passed the same 24 inputs to
+`lpq_xmss_verify` individually with the four-byte little-endian index
+already prepended. It used the same warm-up and sample count.
+
+| Method | Median µs per signature |
+| --- | ---: |
+| Lean buffered | 82.51 |
+| Lean cold | 82.11 |
+| Lean stream | 60.81 |
+| leanVM individual | 51.37 |
+
+Host load varied. Taking the percentage change within each run before
+computing the median, the stream saved 26.7% against buffered verification
+and cold added 0.8%. The stream took 18.7% longer than leanVM. Unrelated
+keys or blocks generally miss, so use the buffered API for isolated checks.
+
+`--weights` times digest preparation and the weight test, including digit
+expansion when required. It compares summing the list to checking the
+packed digest first. Flipping the first randomizer bit gave 24 wrong
+weights. In a separate set of 20 paired runs per build on the same cores,
+the native median time fell by 9.0% for valid digests and 22.9% for wrong
+weights. The portable reductions were 8.8% and 23.1%. These percentages
+apply only to this phase.
 
 #### Direct address packing
 
