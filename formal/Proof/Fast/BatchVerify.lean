@@ -15,7 +15,7 @@ namespace BatchVerify
 theorem prepare_eq (x : Verification) : (prepare x).any finish = x.verify := by
   unfold prepare Verification.verify
   rw [verifyHeaders_eq, verifyBuffer_headers_eq]
-  unfold verifyPacked verifyWithKey verifyAfterDigest
+  unfold verifyPacked verifyWithKey verifyAfterDigest verifyRequest
   split
   · rfl
   · dsimp only

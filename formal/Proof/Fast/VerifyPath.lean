@@ -12,7 +12,7 @@ open Spec FastKeccak
 
 theorem popNode_eq (data : Bytes) :
     popNode data = (readChainValue data, data.drop N) := by
-  unfold popNode
+  unfold popNode readPrefix
   split <;> rfl
 
 theorem popNodes_eq (n : Nat) (data : Bytes) :

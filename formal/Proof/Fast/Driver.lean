@@ -214,7 +214,8 @@ theorem finishRootBlock_eq (w0 w1 w2 : UInt64) (p : Bytes) (root : Node) (e : Na
   cases popWord p
   dsimp only
   split
-  · rw [rootStart, rootMiddle, rootEnd]
+  · unfold finishPackedRoot
+    rw [rootStart, rootMiddle, rootEnd]
     rfl
   · rfl
 
@@ -226,6 +227,61 @@ theorem messageDigestRoot_eq (P : Bytes) (root : Node) (e : Nat) (m : Bytes) (si
     rw [messageDigestBuffer, dite_eq_left ⟨h.1, h.2.1, writeNode_length root, h.2.2⟩]
     simp only [messageBlockBuffer, messageBlockBufferWith, finishRootBlock_eq]
   · rfl
+
+set_option maxHeartbeats 2000000 in
+private theorem seedStart (x y a b c d e f g h : UInt8) :
+    x.toUInt64 ||| (y.toUInt64 <<< 8) |||
+      ((a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) |||
+      (d.toUInt64 <<< 24) ||| (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) |||
+      (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56)) <<< 16) =
+    x.toUInt64 ||| (y.toUInt64 <<< 8) ||| (a.toUInt64 <<< 16) |||
+      (b.toUInt64 <<< 24) ||| (c.toUInt64 <<< 32) ||| (d.toUInt64 <<< 40) |||
+      (e.toUInt64 <<< 48) ||| (f.toUInt64 <<< 56) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  interval_cases i <;> simp [BitVec.shiftLeft_eq']
+
+set_option maxHeartbeats 2000000 in
+private theorem seedHigh (a b c d e f g h : UInt8) :
+    (a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) |||
+      (d.toUInt64 <<< 24) ||| (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) |||
+      (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56)) >>> 48 =
+    g.toUInt64 ||| (h.toUInt64 <<< 8) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  interval_cases i <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq']
+
+set_option maxHeartbeats 2000000 in
+private theorem seedTail (a b c d : UInt8) :
+    (a.toUInt64 ||| (b.toUInt64 <<< 8)) ||| ((c.toUInt64 ||| (d.toUInt64 <<< 8)) <<< 16) =
+    a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) |||
+      (d.toUInt64 <<< 24) := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  interval_cases i <;> simp [BitVec.shiftLeft_eq']
+
+theorem messageBlockSeed_eq (P : Bytes) (root : Node) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (h : 18 ≤ sig.size) (hp : P.length = N) :
+    messageBlockSeed (readVerifySeed P) root e m sig h =
+      messageBlockBufferWith finishRootBlock P root e m sig h := by
+  iterate 18
+    cases P
+    · simp [N] at hp
+    rename_i P
+  cases P
+  · simp only [messageBlockSeed, readVerifySeed, popWord, messageBlockBufferWith, joinSeed,
+      finishRootBlock, List.getD_eq_getElem?_getD, List.getElem?_cons_succ,
+      List.getElem?_cons_zero, Option.getD_some, seedHigh, seedStart, seedTail]
+  · simp [N] at hp
+
+theorem messageDigestSeed_eq (P : Bytes) (root : Node) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (h : 18 ≤ sig.size) (hp : P.length = N) (hm : m.length = MSG_LEN) :
+    messageDigestSeed (readVerifySeed P) root e m sig h = messageDigestRoot P root e m sig := by
+  rw [messageDigestSeed, messageBlockSeed_eq _ _ _ _ _ h hp, messageDigestRoot,
+    dite_eq_left ⟨h, hp, by decide +kernel, hm⟩]
 
 theorem messageDigest_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     messageDigest P root e m R = keccak256Short (R ++ (P ++ (root ++ (FRAME ++ (m ++ be 4 e))))) := by
@@ -374,7 +430,7 @@ theorem verifyBufferPrepared_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) :
     verifyBufferPrepared pk e m sig reject finish =
       verifyBufferUsing VerifyCompression.recovered pk e m sig reject finish := by
-  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest
+  unfold verifyBufferPrepared verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest verifyRequest
   simp only [VerifyCompression.recoveredDigest_eq, VerifyCompression.recoveredBuffer_eq]
 
 theorem verifyHeaders_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
@@ -382,13 +438,15 @@ theorem verifyHeaders_eq {β : Type} (pk : Bytes) (e : Nat) (m : Bytes) (sig : B
       tree = verifyHeader P TREE 0 → VerifyCompression.Input → Nat → β) :
     verifyHeaders pk e m sig reject finish =
       verifyPacked pk e m sig reject (fun root P ↦ finish root P (verifyHeader P TREE 0) rfl) := by
-  unfold verifyHeaders verifyPacked verifyWithKey verifyAfterDigest
+  unfold verifyHeaders verifyPacked verifyWithKey verifyAfterDigest verifyRequest
   split
   · rfl
   · rename_i h
     have hpk : pk.length = 2 * N := (hasBytes_iff _ _).mp (by by_contra hn; exact h (.inl hn))
     have hp : (pk.drop N).length = N := by rw [List.length_drop, hpk]; omega
-    simp only [popNode_eq, dite_eq_left hp, VerifyCompression.recoveredDigest, ite_eq_left hp,
+    have hm : m.length = MSG_LEN := (hasBytes_iff _ _).mp (by by_contra hn; exact h (.inr (.inr (.inl hn))))
+    simp only [popNode_eq, readPackedSeed_eq, messageDigestSeed_eq _ _ _ _ _ _ hp hm, dite_eq_left hp,
+      VerifyCompression.recoveredDigest, ite_eq_left hp,
       verifyHeader]
 
 theorem verifyBuffer_headers_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
@@ -400,7 +458,7 @@ theorem verifyBuffer_headers_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteAr
 theorem verifyBuffer_split_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verifyBufferPrepared pk e m sig false (checkBuffer sig e) := by
   rw [verifyBuffer_headers_eq]
-  unfold verifyPacked verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest
+  unfold verifyPacked verifyBufferPrepared verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest verifyRequest
   simp only [ne_eq, hasBytes_iff]
   split
   · rfl
@@ -413,7 +471,7 @@ theorem verifyBuffer_split_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArra
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
   rw [verifyBuffer_split_eq, verifyBufferPrepared_eq]
-  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest verify
+  unfold verifyBufferUsing verifyBufferDigest verifyBufferDigestWith verifyWithKey verifyAfterDigest verifyRequest verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl

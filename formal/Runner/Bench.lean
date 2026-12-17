@@ -446,10 +446,51 @@ private def verifySplit (x : Fast.Verification) : Bool :=
 private def verifySeparate (x : Fast.Verification) : Bool :=
   Fast.verifyPacked x.pk x.index x.message x.signature false (Fast.checkPackedRoot x.signature x.index)
 
+/-- The previous verifier shares the seed only after accepting the weight. -/
+private def verifyHeaderOnly (x : Fast.Verification) : Bool :=
+  Fast.verifyAfterDigest Fast.popNode Fast.messageDigestRoot x.pk x.index x.message x.signature false
+    fun root P d ↦
+      if P.length = N then
+        let seed := Fast.readVerifySeed P
+        let (input, offset) := Fast.VerifyCompression.recoveredWithHeaders x.signature P x.index N d
+          (seed.header CHAIN x.index) (seed.header WOTS_PK x.index)
+        Fast.checkTree x.signature x.index root (seed.header TREE 0) input offset
+      else false
+
+private def benchDigestSeed (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  for (x, expected) in rows do
+    unless verifyHeaderOnly x == expected && x.verify == expected do
+      throw (IO.userError s!"seed digest verification disagreed at index {x.index}")
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  let x :: _ := valid | throw (IO.userError "no valid verification inputs")
+  let check := fun (v : Fast.Verification) ↦ do
+    let (root, p) := Fast.popNode v.pk
+    if h : 18 ≤ v.signature.size then
+      let d := Fast.messageDigestSeed (Fast.readPackedSeed p) root v.index v.message v.signature h
+      unless d == Fast.messageDigestRoot p root v.index v.message v.signature do
+        throw (IO.userError s!"packed seed digest disagreed at index {v.index}")
+    else throw (IO.userError "short signature in valid verification inputs")
+  for v in valid do check v
+  for i in [:2 * N] do check { x with pk := x.pk.modify i (· ^^^ 0xff) }
+  for i in [:N] do
+    check { x with signature := x.signature.set! i (x.signature[i]! ^^^ 0xff) }
+  let changed := valid.map fun v ↦
+    { v with signature := v.signature.set! 0 (v.signature[0]! ^^^ 1) }
+  let rejected := changed.filter fun v ↦
+    let (root, p) := Fast.popNode v.pk
+    (Fast.checkWeight (Fast.messageDigestRoot p root v.index v.message v.signature)).isNone
+  unless rejected.all (fun v ↦ !verifyHeaderOnly v && !v.verify) do
+    throw (IO.userError "wrong digest weight accepted")
+  for (label, xs) in [("wrong weight", rejected), ("verification", valid)] do
+    if xs.isEmpty then continue
+    comparePair label xs.length (fun _ ↦ xs.map verifyHeaderOnly)
+      (fun _ ↦ xs.map Fast.Verification.verify) id "shared" "reread"
+
 private def benchSeed (file : String) : IO Unit := do
   let rows ← verificationRows file
   for (x, expected) in rows do
-    unless verifySeparate x == expected && x.verify == expected do
+    unless verifySeparate x == expected && verifyHeaderOnly x == expected do
       throw (IO.userError s!"shared seed verification disagreed at index {x.index}")
   let valid := (rows.filter Prod.snd).map Prod.fst
   if valid.isEmpty then throw (IO.userError "no valid verification inputs")
@@ -470,7 +511,7 @@ private def benchSeed (file : String) : IO Unit := do
   comparePair "headers" inputs.length (fun _ ↦ inputs.map separate)
     (fun _ ↦ inputs.map shared) encode "shared" "separate"
   comparePair "verification" valid.length (fun _ ↦ valid.map verifySeparate)
-    (fun _ ↦ valid.map Fast.Verification.verify) id "shared" "separate"
+    (fun _ ↦ valid.map verifyHeaderOnly) id "shared" "separate"
 
 private def benchRoot (file : String) : IO Unit := do
   let rows ← verificationRows file
@@ -855,6 +896,7 @@ def main (args : List String) : IO Unit := do
   if let ["--batch", file] := args then return ← benchBatch file
   if args == ["--mixed"] then return ← checkMixed
   if let ["--mixed", file] := args then return ← benchMixed file
+  if let ["--digest-seed", file] := args then return ← benchDigestSeed file
   if let ["--seed", file] := args then return ← benchSeed file
   if let ["--root", file] := args then return ← benchRoot file
   if let ["--randomizer", file] := args then return ← benchRandomizer file
@@ -870,7 +912,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --seed FILE, --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --digest-seed FILE, --seed FILE, --root FILE, --randomizer FILE, --digits FILE, --wots FILE, --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

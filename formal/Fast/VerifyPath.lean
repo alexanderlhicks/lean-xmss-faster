@@ -9,17 +9,29 @@ namespace leanXMSS.Fast
 
 open Spec FastKeccak
 
-/-- Decode one complete signature node and keep the unread suffix. A short
-input follows the general reader's zero-fill convention. -/
-def popNode (data : @& Bytes) : Node × Bytes :=
+/-- The public seed and the root share the 18-byte prefix layout. Read
+both full words and the final two bytes without intermediate word pairs. -/
+@[inline] def readPrefix {α : Type} (data : @& Bytes) (use : VerifySeed → Bytes → α) : α :=
   match data with
   | a :: b :: c :: d :: e :: f :: g :: h :: i :: j :: k :: l :: m :: n :: o :: p :: q :: r :: rest =>
     let lo := a.toUInt64 ||| (b.toUInt64 <<< 8) ||| (c.toUInt64 <<< 16) ||| (d.toUInt64 <<< 24) |||
       (e.toUInt64 <<< 32) ||| (f.toUInt64 <<< 40) ||| (g.toUInt64 <<< 48) ||| (h.toUInt64 <<< 56)
     let mid := i.toUInt64 ||| (j.toUInt64 <<< 8) ||| (k.toUInt64 <<< 16) ||| (l.toUInt64 <<< 24) |||
       (m.toUInt64 <<< 32) ||| (n.toUInt64 <<< 40) ||| (o.toUInt64 <<< 48) ||| (p.toUInt64 <<< 56)
-    (⟨lo, mid, (q.toUInt64 ||| (r.toUInt64 <<< 8)).toUInt16⟩, rest)
-  | data => (readChainValue data, data.drop N)
+    use ⟨lo, mid, q.toUInt64 ||| (r.toUInt64 <<< 8)⟩ rest
+  | data => use (readVerifySeed data) (data.drop N)
+
+def readPackedSeed (data : @& Bytes) : VerifySeed :=
+  readPrefix data fun seed _ ↦ seed
+
+theorem readPackedSeed_eq (data : Bytes) : readPackedSeed data = readVerifySeed data := by
+  unfold readPackedSeed readPrefix
+  split <;> rfl
+
+/-- Decode one complete signature node and keep the unread suffix. A short
+input follows the general reader's zero-fill convention. -/
+def popNode (data : @& Bytes) : Node × Bytes :=
+  readPrefix data fun v rest ↦ (⟨v.lo, v.mid, v.tail.toUInt16⟩, rest)
 
 namespace Signature
 

@@ -287,7 +287,7 @@ node directly with the decoded public root. The [root comparison proof](Proof/Fa
 also covers wrong lengths, including short roots that would otherwise
 match after zero padding.
 
-After checking the public key length, [`verifyPacked`](Fast/Driver.lean)
+After checking the public key length, [`verifyHeaders`](Fast/Driver.lean)
 uses `popNode` to decode the first 18 bytes once. The unread suffix is
 the public seed. Buffered, cached and batch verification reuse the packed
 root for the message digest and final comparison, avoiding a copy of the
@@ -302,12 +302,19 @@ shifts across lanes 4–6 give the same block as the byte reader.
 and `verifyBuffer_split_eq` proves agreement with splitting the key by
 `take` and `drop` for every input.
 
-After the digest weight check, [`verifyHeaders`](Fast/Driver.lean) packs
-the 18-byte public seed once for WOTS recovery, WOTS compression and the
-Merkle path. [`VerifySeed.header`](Fast/VerifyHeader.lean) reuses the first
-three lanes and fills in the fourth with the domain and key-pair index.
-The earlier message digest still reads the seed separately because it
-starts at a different byte offset.
+[`readPackedSeed`](Fast/VerifyPath.lean) decodes the remaining 18 bytes
+using the same prefix reader as the root. The seed starts at byte 18 of
+the digest input. Its first six bytes follow the randomizer in lane 2,
+the next eight fill lane 3 and the last four share lane 4 with the root.
+[`messageBlockSeed_eq`](Proof/Fast/Driver.lean) proves that shifting the
+packed words gives exactly the block assembled from the seed bytes.
+`messageDigestSeed_eq` proves digest equality for the lengths checked by
+the verifier. The standalone byte readers retain their length fallbacks.
+
+Only after the digest passes the weight check does the verifier build
+the WOTS recovery, WOTS compression and Merkle path headers.
+[`VerifySeed.header`](Fast/VerifyHeader.lean) puts the same packed seed
+in the first three lanes and the domain and key-pair index in the fourth.
 
 [`verifyHeaders_eq`](Proof/Fast/Driver.lean) proves agreement with
 constructing the three headers separately for every request. On a
@@ -828,13 +835,63 @@ with the list decoder on 256 successive Keccak outputs.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Sharing the seed between the digest and verification headers
+
+`--digest-seed` compares two buffered verifiers without a cache. The
+control reads the seed bytes for the digest and packs them again for
+the headers. The new verifier decodes the seed once. The benchmark checks
+both against every expected result, then compares the digests after
+changing each public key byte and each randomizer byte individually.
+For the early rejection measurement it flips the low bit of the first
+randomizer byte and keeps only signatures that fail the digest weight check.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --digest-seed /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --digest-seed /tmp/xmss24.jsonl
+```
+
+Use `--count 120` for the larger fixture. Each run alternated the two
+verifiers over 200 timed pairs after warm-up, pinned to CPU 4, 16, 22
+or 25 on a shared AVX-512 host. Times are medians per signature across
+runs. Savings are the median of the percentage reductions calculated
+within each run.
+
+| Operation | Signatures | Reread µs | Shared µs | Paired savings | Shared faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native wrong weight | 24 | 1.947 | 1.765 | 9.72% | 16/16 |
+| Native valid | 24 | 49.35 | 49.24 | 0.55% | 11/16 |
+| Portable wrong weight | 24 | 1.925 | 1.741 | 9.22% | 16/16 |
+| Portable valid | 24 | 81.31 | 81.12 | 0.76% | 14/16 |
+| Native wrong weight | 120 | 2.012 | 1.798 | 9.70% | 8/8 |
+| Native valid | 120 | 50.58 | 50.09 | 0.81% | 7/8 |
+| Portable wrong weight | 120 | 2.052 | 1.844 | 9.39% | 8/8 |
+| Portable valid | 120 | 86.66 | 86.36 | 0.35% | 5/8 |
+
+For 24 signatures with the wrong weight, both builds dropped from
+626 to 554 Lean heartbeats. For 24 valid signatures the native build
+dropped from 7,020 to 6,804 and the portable build from 8,932 to 8,716.
+This saves three allocation events per wrong-weight rejection and nine
+per valid verification.
+
+The early rejection gain was consistent. Full verification showed
+mixed results. In 44 pairs of separate processes running the previous
+and current executables on the same core, the buffered column of
+`--cached` with 24 valid signatures was 1.34% slower in the native build
+(16/44 faster) and 0.40% slower in the portable build (21/44 faster).
+For comparison, the previous verification path in `--seed` was flat
+in native runs and 0.75% slower in portable runs across 28 pairs.
+Some runs overlapped other benchmarks on this shared host. These
+measurements do not establish a speedup for valid signatures across builds.
+
 #### Sharing the seed across verification headers
 
 `--seed` compares three separate calls to `verifyHeader` with one
 `readVerifySeed` and three calls to `VerifySeed.header`. The header
 measurement starts with the seed and index. The full verification
 measurement starts with the public key, index, message and signature
-buffer and uses no cache. Both versions use the packed root.
+buffer and uses no cache. Both versions use the packed root and read
+the seed separately for the digest to isolate header construction.
 
 ```sh
 python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
