@@ -12,6 +12,7 @@
 | `scripts/check_runners.py` on `Tests/VerificationCorpus.jsonl`, `SigningCorpus.jsonl` and `SigningSearches.jsonl` | `Formal` | either native runner gives a different answer |
 | `scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl` | `Formal` | the retained upper levels of a height-11 key differ from `evm/xmss.py`'s |
 | `benchVerify --parents` and `benchVerify-native --parents` | `Formal` | the four-way Merkle levels differ from the scalar control |
+| `benchVerify --fused` and `benchVerify-native --fused`, on `Tests/VerificationCorpus.jsonl` | `Formal` | fused WOTS preparation gives different compression blocks or path offset from preparing the ordered endpoints, or verification disagrees with the previous verifier |
 | `benchVerify --recovery` and `benchVerify-native --recovery`, on `Tests/VerificationCorpus.jsonl` | `Formal` | WOTS recovery that groups chains while reading differs from reading first and grouping afterwards |
 | `benchVerify --recovery` and `benchVerify-native --recovery` | `Formal` | the one-pass signature reader, grouped WOTS recovery, authentication path climb, length check or buffer node reader differs from the indexed versions, or the packed root comparison misjudges a root |
 | `benchVerify --weights` and `benchVerify-native --weights`, on `Tests/VerificationCorpus.jsonl` | `Formal` | the early digit-weight check disagrees with the decoded digit sum, or direct message packing disagrees with the list-based digest (including inputs on both sides of the length guard) |

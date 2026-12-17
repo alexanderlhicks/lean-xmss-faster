@@ -194,6 +194,12 @@ theorem matchesRoot_eq (value : Node) (expected : Bytes) :
     rw [hasBytes_iff] at h
     exact iff_of_false (by decide) (fun he ↦ h (he ▸ writeNode_length value))
 
+theorem checkPrepared_eq {α : Type} (pop : α → Node × α) (e : Nat)
+    (root P : Bytes) (input : VerifyCompression.Input) (siblings : α) :
+    checkPrepared pop e root P input siblings =
+      (climbWith pop P (VerifyCompression.digest input) e siblings == root) :=
+  matchesRoot_eq _ _
+
 theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) :
     checkRoot pop e root P ends siblings =
@@ -202,7 +208,7 @@ theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
 
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     verify pk e m sig = Ref.verify Keccak.keccakF1600 pk e m sig := by
-  unfold verify verifyParts verifyPartsWith Ref.verify Gen.verify
+  unfold verify verifyParts verifyPartsUsing Ref.verify Gen.verify
   simp only [ne_eq, hasBytes_iff]
   rw [← keccak_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
@@ -220,26 +226,26 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     generalize Gen.digits (M := Id) keccak (pk.drop N) (pk.take N) e m (sig.take N) = ds
     by_cases hw : List.sum ds ≠ T
     · simp only [ite_eq_left hw]
-    · simp only [ite_eq_right hw]
-      rw [checkRoot_eq, VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
+    · simp only [ite_eq_right hw, VerifyCompression.recovered_eq]
+      rw [checkPrepared_eq, VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
         compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     verifyBuffer pk e m sig = verify pk e m sig.data.toList := by
-  unfold verifyBuffer verifyBufferWith verify
+  unfold verifyBuffer verifyBufferUsing verify
   simp only [ne_eq, hasBytes_iff, Array.length_toList, ByteArray.size_data]
   split
   · rfl
   · have hr : (sig.extract 0 N).data.toList = sig.data.toList.take N := by
       simp only [ByteArray.data_extract, Array.toList_extract, List.extract, List.drop_zero, Nat.sub_zero]
     rw [hr]
-    unfold verifyParts verifyPartsWith
+    unfold verifyParts verifyPartsUsing
     dsimp only
     cases checkedDigits (pk.drop N) (pk.take N) e m (sig.data.toList.take N) with
     | none => rfl
     | some ds =>
       dsimp only
-      simp only [checkRoot_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
+      simp only [checkPrepared_eq, VerifyCompression.recovered_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
         climbWith, climbPath_eq, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors

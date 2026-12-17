@@ -323,11 +323,13 @@ The returned list contains one Boolean per input, in the same order.
 proves agreement with separate calls to the reviewed verifier for every
 list, including malformed inputs.
 
-Both single and batch verification pack 72 recovered WOTS endpoints into
-nine groups of eight. They reuse the key generator's layout for ten
+Single, cached and batch verification pack 72 WOTS endpoints into nine
+groups of eight. They reuse the key generator's layout for ten
 [compression blocks](Fast/VerifyCompression.lean). The
-[compression proof](Proof/Fast/VerifyCompression.lean) checks that this
-layout produces the same digest as the general compressor.
+[compression proof](Proof/Fast/VerifyCompression.lean) shows that the
+fused reader produces the same blocks and path cursor as the list reader
+(`recovered_eq`), and that the blocks give the general compressor's digest
+(`digest_prepare`).
 
 For each group of eight signatures, the [batch loop](Fast/BatchVerify.lean)
 runs the ten compression permutations and the 32 path levels across
@@ -355,8 +357,10 @@ batch repeats its last input to fill unused lanes and discards the extra
 outputs. A lone chain runs on the scalar path.
 
 A second pass through the digits restores signature order by taking
-one result at a time from the four lists. If the digits run out, the
-remaining inputs all belong to group zero. The [reader proof](Proof/Fast/VerifyPath.lean)
+one result at a time from the four lists. The loop borrows the lists and
+keeps the previous seven nodes. At every eighth node it packs the group
+directly, skipping the ordered endpoint list and its length check.
+If the digits run out, the remaining inputs all belong to group zero. The [reader proof](Proof/Fast/VerifyPath.lean)
 shows that this produces both the same endpoints and the same cursor as
 reading the nodes separately, for arbitrary inputs and digit lists.
 It uses the [chain proof](Proof/Fast/Recover.lean) for the four- and
@@ -679,8 +683,9 @@ taskset -c 11 .lake/build/bin/benchVerify-native Tests/VerificationCorpus.jsonl 
 Use `lake build benchVerify` and `.lake/build/bin/benchVerify` for the portable build.
 Use an idle CPU available to the process. The report gives native reference and fast medians, the
 packed permutation time, and separate clocks for the digest, chain endpoints, WOTS compression,
-and authentication path. The `fast` column and phase clocks use the list
-functions called by the runner. The `buffered` column times `Fast.verifyBuffer`
+and authentication path. The `fast` column times the runner's list API.
+The phase clocks keep recovery and compression separate for diagnosis.
+Both end-to-end columns use fused preparation. The `buffered` column times `Fast.verifyBuffer`
 with the array prepared before timing. The benchmark checks both entry points
 on valid fixtures and checks the buffer entry point on negative verification
 fixtures. The `--check` budget still applies to the list API.
@@ -698,6 +703,36 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Packing endpoints during recovery
+
+`--fused` compares the ordered list with direct packing on the same valid
+signatures. Preparation starts with precomputed digits and ends when all
+ten blocks are ready. The benchmark checks every lane and the path offset
+outside the timer. The second pair measures complete buffered verification
+without a cache, including the digest, compression and path hashes.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify --fused /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --fused /tmp/xmss24.jsonl
+```
+
+On a shared AVX-512 host, each build ran six times on each of CPUs 4, 16,
+22 and 25. Each run alternated the methods for 200 timed samples after
+warm-up. Times are medians per signature over batches of 24. Reductions
+are medians of the percentage change within each run.
+
+| Operation | Ordered list µs | Fused µs | Paired reduction | Fused faster |
+| --- | ---: | ---: | ---: | ---: |
+| Native WOTS preparation | 20.84 | 19.76 | 5.1% | 24/24 |
+| Native buffered verification | 66.42 | 65.60 | 1.8% | 20/24 |
+| Portable WOTS preparation | 63.00 | 61.71 | 2.3% | 22/24 |
+| Portable buffered verification | 116.96 | 114.72 | 0.7% | 20/24 |
+
+Full verification used the same number of Lean heartbeats with both
+methods. Lean can reuse list cells when merging the groups. The timing
+gain is small and varies with host load.
 
 #### Grouping WOTS values while reading
 

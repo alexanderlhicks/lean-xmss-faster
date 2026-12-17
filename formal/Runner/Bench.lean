@@ -250,6 +250,12 @@ private def benchBlock : IO Unit := do
       pathTimes := pathTimes.push v
   IO.println s!"WOTS block (µs): previous {median oldTimes}, retained {median fullTimes}, single {median pathTimes}"
 
+/-- Compare every lane of all ten compression blocks outside the timer. -/
+private def compressionWords : Fast.VerifyCompression.Input → List (Vector UInt64 25) × Bytes
+  | .inl (a, b, c, d, e, f, g, h, i, j) =>
+    ([a, b, c, d, e, f, g, h, i, j].map FastKeccak.unpack, [])
+  | .inr v => ([], Fast.writeNode v)
+
 /-- Check each residue modulo eight for all three unfinished chain groups.
 Use a nonconstant signature so an ordering error changes the output. -/
 private def checkRecovery : IO Unit := do
@@ -263,6 +269,12 @@ private def checkRecovery : IO Unit := do
     unless ends.map Fast.writeNode == expected.map Fast.writeNode && path == data.drop (V * N) &&
         nodes.map Fast.writeNode == expected.map Fast.writeNode && offset == V * N do
       throw (IO.userError s!"WOTS recovery mismatch at {e}")
+    for seed in [P, P.drop 1] do
+      let (input, pos) := Fast.VerifyCompression.recovered (Fast.Signature.pop buf) seed e 0 ds
+      let reference := Fast.VerifyCompression.prepare seed e
+        (Fast.endpointsAndPath seed e data ds).1
+      unless pos == offset && compressionWords input == compressionWords reference do
+        throw (IO.userError s!"WOTS compression mismatch at {e}")
   for digit in [:3] do
     for count in [:17] do
       let ds := (List.range V).map fun i ↦ if i % 4 == 1 && i / 4 < count then digit else 3
@@ -322,9 +334,7 @@ private def verificationRows (file : String) : IO (List (Fast.Verification × Bo
     rows := rows.push ((⟨pk, e, m, sig.toByteArray⟩ : Fast.Verification), expected)
   return rows.toList
 
-/-- Time recovery from the first signature node through the last WOTS endpoint.
-Headers and digits are prepared before timing. Both methods return the path offset. -/
-private def benchRecovery (file : String) : IO Unit := do
+private def wotsInputs (file : String) : IO (List (Fast.Verification × Bytes × List Nat)) := do
   let rows ← verificationRows file
   let mut entries := #[]
   for (x, valid) in rows do
@@ -332,31 +342,60 @@ private def benchRecovery (file : String) : IO Unit := do
     let seed := x.pk.drop N
     let some ds := Fast.checkedDigits seed (x.pk.take N) x.index x.message (x.signature.extract 0 N).data.toList
       | throw (IO.userError "unexpected digit weight")
-    entries := entries.push (Fast.verifyHeader seed CHAIN x.index, ds, x.signature)
+    entries := entries.push (x, seed, ds)
   if entries.isEmpty then throw (IO.userError "no valid verification inputs")
-  let inputs := entries.toList
-  let separate := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
-    let (vs, offset) := Fast.popNodes (Fast.Signature.pop buf) V N
-    (Fast.Recover.endpoints header ds vs, offset)
-  let direct := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
-    Fast.Recover.readEndpoints (Fast.Signature.pop buf) header V ds N
+  return entries.toList
+
+private def compareWots {α β : Type} [BEq β] (label : String) (count : Nat)
+    (separate direct : Unit → List α) (encode : α → β) : IO Unit := do
   let (a, _, oldCount) ← measureBlock separate
   let (b, _, newCount) ← measureBlock direct
-  let encode := fun (x : List Fast.Node × Nat) ↦ (x.1.map Fast.writeNode, x.2)
   let expected := a.map encode
-  unless b.map encode == expected do throw (IO.userError "WOTS recovery disagreed")
+  unless b.map encode == expected do throw (IO.userError s!"{label} disagreed")
   let mut old := #[]
   let mut new := #[]
   for i in [:201] do
     let ((x, t), (y, u)) ← timePair i separate direct
     unless x.map encode == expected && y.map encode == expected do
-      throw (IO.userError "WOTS recovery changed during timing")
+      throw (IO.userError s!"{label} changed during timing")
     if i > 0 then
       old := old.push t
       new := new.push u
-  let n := entries.size.toFloat
-  IO.println s!"{entries.size} signatures, recovery heartbeats: separate {oldCount}, direct {newCount}"
-  IO.println s!"µs/signature for recovery: separate {median old / n}, direct {median new / n}"
+  let n := count.toFloat
+  IO.println s!"{count} signatures, {label} heartbeats: separate {oldCount}, direct {newCount}"
+  IO.println s!"µs/signature for {label}: separate {median old / n}, direct {median new / n}"
+
+/-- Time recovery from the first signature node through the last WOTS endpoint.
+Headers and digits are prepared before timing. Both methods return the path offset. -/
+private def benchRecovery (file : String) : IO Unit := do
+  let inputs := (← wotsInputs file).map fun (x, seed, ds) ↦
+    (Fast.verifyHeader seed CHAIN x.index, ds, x.signature)
+  let separate := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
+    let (vs, offset) := Fast.popNodes (Fast.Signature.pop buf) V N
+    (Fast.Recover.endpoints header ds vs, offset)
+  let direct := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
+    Fast.Recover.readEndpoints (Fast.Signature.pop buf) header V ds N
+  compareWots "recovery" inputs.length separate direct fun (ends, offset) ↦
+    (ends.map Fast.writeNode, offset)
+
+/-- Precompute digits only for the preparation measurement. Full verification
+includes all input checks, the message digest and the authentication path. -/
+private def benchFusion (file : String) : IO Unit := do
+  let inputs ← wotsInputs file
+  let separate := fun _ : Unit ↦ inputs.map fun (x, seed, ds) ↦
+    let (ends, offset) := Fast.endpointsAndPathWith (Fast.Signature.pop x.signature) seed x.index N ds
+    (Fast.VerifyCompression.prepare seed x.index ends, offset)
+  let direct := fun _ : Unit ↦ inputs.map fun (x, seed, ds) ↦
+    Fast.VerifyCompression.recovered (Fast.Signature.pop x.signature) seed x.index N ds
+  compareWots "preparation" inputs.length separate direct fun (leaf, offset) ↦
+    (compressionWords leaf, offset)
+  let xs := inputs.map Prod.fst
+  let previous := fun _ : Unit ↦ xs.map fun x ↦
+    Fast.verifyBufferWith x.pk x.index x.message x.signature false
+      (Fast.checkRoot (Fast.Signature.pop x.signature) x.index)
+  let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
+  unless (current ()).all id do throw (IO.userError "valid signature rejected")
+  compareWots "verification" xs.length previous current id
 
 /-- Compare the node-by-node loop with the packed loop on the same buffers.
 Use distinct paths and indices and check each result outside the timed region. -/
@@ -555,6 +594,7 @@ def main (args : List String) : IO Unit := do
   if let ["--weights", file] := args then return ← benchWeights file
   if let ["--cached", file] := args then return ← benchCached file
   if let ["--batch", file] := args then return ← benchBatch file
+  if let ["--fused", file] := args then return ← benchFusion file
   if let ["--recovery", file] := args then return ← benchRecovery file
   if args == ["--recovery"] then return ← checkRecovery
   if args == ["--chains"] then return ← benchChains
@@ -564,7 +604,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

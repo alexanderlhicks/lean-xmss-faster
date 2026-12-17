@@ -55,8 +55,8 @@ end CachedVerify
 /-- Start with none and thread the returned cache through successive checks.
 Rejections preserve the previous entry. No pending batch or secret key is needed. -/
 def verifyCached (x : Verification) (cache : PathCache) : Bool × PathCache :=
-  verifyBufferWith x.pk x.index x.message x.signature (false, cache) fun expected seed ends offset ↦
-    let leaf := VerifyCompression.digest (VerifyCompression.prepare seed x.index ends)
+  verifyBufferUsing VerifyCompression.recovered x.pk x.index x.message x.signature (false, cache) fun expected seed input offset ↦
+    let leaf := VerifyCompression.digest input
     CachedVerify.check (CachedVerify.upper seed x.index leaf x.signature offset) expected cache
 
 end leanXMSS.Fast
