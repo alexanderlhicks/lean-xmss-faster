@@ -14,10 +14,10 @@ are byte strings.
 
 One Merkle tree of height 32 over WOTS+C one-time keys, pruned to the leaf indices below `2^b`
 (`b ≤ 32`): the key hashes the one-time keys of those leaf indices, and the subtree above the leaf
-indices `2^z..2^(z+1) - 1`, for each level `z ≥ b`, is replaced by a surrogate, a value derived from
-the seed. With `b = 32` the key is the whole tree, over `2^32` one-time keys. The signer signs with
-the key at the leaf index its caller gives, below `2^b`, and the caller must never give one leaf
-index twice. The verifier does not depend on `b`.
+indices `2^z..2^(z+1) - 1`, for each level `z` from `b` to `31`, is replaced by a surrogate, a value
+derived from the seed. With `b = 32` the key is the whole tree, over `2^32` one-time keys. The
+signer signs with the key at the leaf index its caller gives, below `2^b`, and the caller must never
+give one leaf index twice. The verifier does not depend on `b`.
 -/
 
 open OracleComp OracleSpec
@@ -165,7 +165,8 @@ def spine (P S : Bytes) (z : ℕ) (top : Bytes) : (k : ℕ) → Perm (List (List
 
 /-- The secret key: the seed, the public parameter, the randomizer's secret, the root, `b` (the key
 signs at the leaf indices below `2^b`), and the levels `min CACHED b` to `H` of the tree, level
-`min CACHED b + k` at `upper[k]`: from level `b` up, the node at `0` and the surrogate at `1`. -/
+`min CACHED b + k` at `upper[k]`: from level `b` to `H - 1`, the node at `0` and the surrogate at
+`1`, and at level `H` the root. -/
 structure SecretKey where
   S : Bytes
   P : Bytes
@@ -210,8 +211,8 @@ def path (sk : SecretKey) (e : ℕ) : Perm (List Bytes) := do
     if z < c then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
     else (sk.upper.getD (z - c) []).getD ((e / 2 ^ z).xor 1) [])
 
-/-- The signature of `m` at leaf index `e < 2^b`: `e` on 4 bytes, big-endian, the least randomizer
-from `R0` on whose digits sum to `T`, the chains opened at its digits, the path. -/
+/-- The signature of `m` at leaf index `e`, none from `e = 2^b` on: `e` on 4 bytes, big-endian, the
+least randomizer from `R0` on whose digits sum to `T`, the chains opened at its digits, the path. -/
 def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
   if m.length ≠ MSG_LEN ∨ 2 ^ sk.b ≤ e then pure none else do
     let o ← keccak256 (sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e)

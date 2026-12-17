@@ -48,15 +48,8 @@ The verifier is the same for every `b`.
 The security game (with several users and leaf indices), the definition of bits of security, the multi-user theorem
 and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). It follows the model of
 leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the adversary
-requested one leaf index twice does not win.
-
-### Users with different prunings
-
-If every user picks their own pruning `b`, the users of each pruning are covered by the theorems for that `b`, and users of
-`m` different prunings sharing the permutation by the argument of
-[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices):
-one reduction per pruning, adding their advantages. This gives `158 − ⌈log₂ m⌉` bits for up to `2^40` users of each
-pruning: 157 bits for two prunings, and with free choice of `b` (all 33 prunings) the worst case is 152 bits.
+requested one leaf index twice does not win. The theorems are for every pruning `b`, with all users pruned at the
+same `b`; for users with different prunings, see its section *Users with different prunings*.
 
 ## Check
 

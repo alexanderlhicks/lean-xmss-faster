@@ -26,8 +26,9 @@ index of each signing request to the adversary and checks this obligation only f
 forgery for a user to which the adversary requested one leaf index twice does not win. The adversary may repeat
 leaf indices for the other users, and a forgery for a user whose leaf indices it never repeated still wins.
 
-A key has `2^32` leaf indices, so a winning run makes at most `2^32` signing requests for the user of the forgery.
-The theorems set the cap `maxSignings` on these requests to `2^32`, which restricts nothing further.
+A key pruned to the leaf indices below `2^b` (`Spec.scheme b`, `b ≤ 32`; `b = 32` is the whole tree) has `2^b`
+leaf indices, so a winning run makes at most `2^b ≤ 2^32` signing requests for the user of the forgery. The theorems
+set the cap `maxSignings` on these requests to `2^32`, which restricts nothing further.
 
 `signTarget` counts every signing request for the user of the forgery, including requests that return no
 signature. It does not count distinct messages or returned signatures. The reference signer and verifier do not
@@ -60,13 +61,30 @@ issue: the proof replaces the hash function with random oracles, and this step l
 number of `π` calls of all parties. If we did not count the signing requests, the adversary could use them to bloat
 up that term and reduce security.
 
-There is one parameter set, so all users use the same scheme.
+The theorems hold for every pruning `b`, with all users pruned at the same `b`.
+
+### Users with different prunings
+
+If the users choose different prunings, a generic reduction would give security from the theorems for each `b`,
+as in leanSPHINCS's
+[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices):
+for each pruning, a reduction plays the game for that pruning alone and simulates the users of the other prunings
+honestly, generating their keys and answering their signing requests with the shared permutation. The adversary's
+advantage is at most the sum of the reductions' advantages.
+
+This holds only if the mixed game charges the adversary for that simulation, i.e. if its counting mode also counts
+the calls of `π` of key generation and of the signer (`{direct, sign, keygen, signer, verifier}`). Then each
+reduction does at most the adversary's work, and users of `m` prunings, up to `2^40` users of each, get
+`158 − ⌈log₂ m⌉` bits. In the mode of the multi-user theorem, `{direct, sign, verifier}`, the reductions do more
+work than the adversary (a key pruned at `b` takes up to `266 · 2^b + 2 · (32 − b)` calls of `π` to generate, a
+signature up to 9,627,535 except with negligible probability), and the bound loses accordingly. This is a sketch:
+the composition lemma is not formalized.
 
 ## Not covered
 
-The theorems do not cover: pruned keys (a range of leaf indices, the subtrees outside it replaced by surrogates);
-quantum adversaries; messages of other than 40 bytes; a signer other than the deterministic one of
-`Scheme/Spec.lean`; a seed that is not uniformly random; the link between this model and an implementation.
+The theorems do not cover: users with different prunings (a sketch above); keys pruned to a range of leaf indices
+other than `0..2^b - 1`; quantum adversaries; messages of other than 40 bytes; a signer other than the deterministic
+one of `Scheme/Spec.lean`; a seed that is not uniformly random; the link between this model and an implementation.
 
 ### BUFF properties
 

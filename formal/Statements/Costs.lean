@@ -9,10 +9,10 @@ public import Proof.Spec.Costs
 # leanXMSS: the costs of the honest parties
 
 Keys are pruned to the leaf indices below `2^b`, `b ≤ 32` (`b = 32` the whole tree). Key generation
-and verification make a fixed number of calls of `π` (`fixedCosts`). Signing is
-bounded at a leaf index and for a message chosen by an adversary that sees the public key, makes its
-own calls of `π` and `π⁻¹` and asks for earlier signatures, never twice at one leaf index, except
-with a probability linear in those calls (`signingCost`).
+and verification make a fixed number of calls of `π` (`fixedCosts`). Signing is bounded at a leaf
+index and for a message chosen by an adversary that sees the public key, makes its own calls of `π`
+and `π⁻¹` and asks for earlier signatures, never twice at one leaf index, except with a probability
+linear in those calls (`signingCost`).
 
 The signer of `Scheme/Spec.lean` searches for a randomizer whose digest is a codeword (its 80 digits
 sum to 160, probability about `2^-16.4` per attempt), stopping after `2^32` attempts. Outside its
