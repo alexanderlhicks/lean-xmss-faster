@@ -704,6 +704,52 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify-native --recovery
 ```
 
+#### Mixed-length WOTS batches
+
+The default verifier keeps the three unfinished chain groups separate.
+The [experimental scheduler](Fast/MixedRecover.lean) checks whether the
+three-step group has one to three chains left over modulo eight. It takes
+that many chains from the front, advances them by one or two steps, and
+finishes them in spare lanes of the corresponding shorter group. It only
+moves chains when the receiving batch can keep its width. The
+[Lean proof](Proof/Fast/MixedRecover.lean) establishes equality of all
+three endpoint lists, the prepared blocks and path cursor, and the final
+verification result. The experiment is linked only into the benchmark.
+
+Run `--mixed` alone to check all 512 combinations of group sizes modulo
+eight. With a corpus it checks the expected results, then times just the
+valid inputs. Preparation includes reading the signature nodes, running
+the chains and packing the compression blocks. Complete verification
+also includes the input checks, message digest, compression and path.
+
+```sh
+python3 scripts/verification_inputs.py --count 120 > /tmp/xmss120.jsonl
+for b in .lake/build/bin/benchVerify .lake/build/bin/benchVerify-native; do
+  "$b" --mixed
+  taskset -c 16 "$b" --mixed /tmp/xmss120.jsonl
+done
+```
+
+On leaves 0–119 of the disposable key, 19 signatures moved chains to the
+two-step group and nine moved them to the one-step group. Counting the
+active batch widths, including padding and scalar work, the eight-lane
+schedule processed 8,998 chain hashes versus 9,057 for separate groups.
+Both require 8,280 useful hashes. The reduction in total work was under 1%.
+
+We pinned each run to one of CPUs 4, 16, 22 and 25 on a shared AVX-512
+host. Each run alternated the schedules for 200 timed samples after
+warm-up. The table gives the median percentage change in elapsed time
+within pairs. Negative values mean the mixed schedule took less time.
+
+| Build | Runs | Preparation | Buffered verification | Mixed verification faster |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 8 | −0.24% | −0.38% | 6/8 |
+| Portable | 4 | +0.83% | +0.75% | 0/4 |
+
+The small native difference varied with host load and the portable build
+slowed down in every run. These results do not justify switching the
+default verifier.
+
 #### Packing endpoints during recovery
 
 `--fused` compares the ordered list with direct packing on the same valid

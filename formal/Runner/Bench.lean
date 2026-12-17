@@ -1,5 +1,6 @@
 import Runner.Protocol
 import Fast.CachedVerify
+import Fast.MixedRecover
 
 open Lean leanXMSS leanXMSS.Spec leanXMSS.Runner
 
@@ -347,7 +348,7 @@ private def wotsInputs (file : String) : IO (List (Fast.Verification × Bytes ×
   return entries.toList
 
 private def compareWots {α β : Type} [BEq β] (label : String) (count : Nat)
-    (separate direct : Unit → List α) (encode : α → β) : IO Unit := do
+    (separate direct : Unit → List α) (encode : α → β) (name := "direct") : IO Unit := do
   let (a, _, oldCount) ← measureBlock separate
   let (b, _, newCount) ← measureBlock direct
   let expected := a.map encode
@@ -362,8 +363,8 @@ private def compareWots {α β : Type} [BEq β] (label : String) (count : Nat)
       old := old.push t
       new := new.push u
   let n := count.toFloat
-  IO.println s!"{count} signatures, {label} heartbeats: separate {oldCount}, direct {newCount}"
-  IO.println s!"µs/signature for {label}: separate {median old / n}, direct {median new / n}"
+  IO.println s!"{count} signatures, {label} heartbeats: separate {oldCount}, {name} {newCount}"
+  IO.println s!"µs/signature for {label}: separate {median old / n}, {name} {median new / n}"
 
 /-- Time recovery from the first signature node through the last WOTS endpoint.
 Headers and digits are prepared before timing. Both methods return the path offset. -/
@@ -396,6 +397,45 @@ private def benchFusion (file : String) : IO Unit := do
   let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
   unless (current ()).all id do throw (IO.userError "valid signature rejected")
   compareWots "verification" xs.length previous current id
+
+/-- Test all residues of the three unfinished groups. Permute the
+digits so the chain addresses do not coincide with group positions. -/
+private def checkMixed : IO Unit := do
+  let seed := (List.range N).map Nat.toUInt8
+  let buf := ((List.range (V * N)).map fun i ↦ (i * 73 + i / N).toUInt8).toByteArray
+  for i in [:512] do
+    let a := 8 + i % 8
+    let b := a + 8 + i / 8 % 8
+    let c := b + 8 + i / 64
+    let ds := (List.range V).map fun j ↦
+      let k := (j * 17) % V
+      if k < a then 0 else if k < b then 1 else if k < c then 2 else 3
+    let pop := Fast.Signature.pop buf
+    let (left, p) := Fast.VerifyCompression.recovered pop seed i 0 ds
+    let (right, q) := Fast.MixedRecover.recovered pop seed i 0 ds
+    unless p == V * N && p == q && compressionWords left == compressionWords right do
+      throw (IO.userError s!"mixed WOTS mismatch at {i}")
+  IO.println "All 512 WOTS group residues passed"
+
+/-- The first comparison ends before compression. The second runs the
+complete buffered verifier on the same inputs, including the path. -/
+private def benchMixed (file : String) : IO Unit := do
+  for (x, expected) in ← verificationRows file do
+    unless Fast.MixedRecover.verify x.pk x.index x.message x.signature == expected do
+      throw (IO.userError s!"mixed verification disagreed at index {x.index}")
+  let inputs ← wotsInputs file
+  let separate := fun _ : Unit ↦ inputs.map fun (x, seed, ds) ↦
+    Fast.VerifyCompression.recovered (Fast.Signature.pop x.signature) seed x.index N ds
+  let mixed := fun _ : Unit ↦ inputs.map fun (x, seed, ds) ↦
+    Fast.MixedRecover.recovered (Fast.Signature.pop x.signature) seed x.index N ds
+  compareWots "preparation" inputs.length separate mixed (fun (leaf, offset) ↦
+    (compressionWords leaf, offset)) "mixed"
+  let xs := inputs.map Prod.fst
+  let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
+  let trial := fun _ : Unit ↦ xs.map fun x ↦
+    Fast.MixedRecover.verify x.pk x.index x.message x.signature
+  unless (current ()).all id do throw (IO.userError "valid signature rejected")
+  compareWots "verification" xs.length current trial id "mixed"
 
 /-- Compare the node-by-node loop with the packed loop on the same buffers.
 Use distinct paths and indices and check each result outside the timed region. -/
@@ -594,6 +634,8 @@ def main (args : List String) : IO Unit := do
   if let ["--weights", file] := args then return ← benchWeights file
   if let ["--cached", file] := args then return ← benchCached file
   if let ["--batch", file] := args then return ← benchBatch file
+  if args == ["--mixed"] then return ← checkMixed
+  if let ["--mixed", file] := args then return ← benchMixed file
   if let ["--fused", file] := args then return ← benchFusion file
   if let ["--recovery", file] := args then return ← benchRecovery file
   if args == ["--recovery"] then return ← checkRecovery
@@ -604,7 +646,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

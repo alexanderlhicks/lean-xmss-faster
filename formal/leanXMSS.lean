@@ -63,6 +63,7 @@ public import Proof.Correctness.Main
 public import Proof.Correctness.Numbers
 public import Proof.Correctness.Rom
 public import Proof.Correctness.Transfer
+public import Proof.Fast.MixedRecover
 public import Proof.FirstLane.Bound
 public import Proof.FirstLane.Coupling
 public import Proof.FirstLane.Eager

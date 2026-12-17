@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emit the 24 XMSS verification benchmark inputs as JSONL."""
+"""Emit XMSS verification benchmark inputs as JSONL (24 by default)."""
 
 import argparse
 import json
@@ -15,13 +15,17 @@ from hashsig_tools.session import RunnerSession
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--count", type=int, default=24,
+                        help="number of consecutive leaves from the disposable key (1 to 1024)")
     parser.add_argument("--mutations", action="store_true",
                         help="also flip one bit in each WOTS value and each sibling in turn")
     args = parser.parse_args()
+    if not 1 <= args.count <= 1024:
+        parser.error("--count must be between 1 and 1024")
     os.chdir(FORMAL)  # The shared pruned fixture imports ../evm/xmss.py.
     pk, key = pruned_key()
     with RunnerSession(FORMAL / ".lake/build/bin/fast-native", "--cache-block") as runner:
-        for index in range(24):
+        for index in range(args.count):
             fields = dict(index=index, message=MESSAGE.hex())
             signed = runner.request(dict(op="signBounded", key=key, limit=2**32, **fields))
             request = dict(op="verify", pk=pk.hex(), **fields, signature=signed["signature"])
