@@ -54,9 +54,11 @@ most `keygenCalls b` calls of `π` (`266 · 2^32` for `b = H`) and a verificatio
 theorem costsAtMost : CostsAtMost (scheme b) (keygenCalls b) 126 := by
   refine ⟨fun seed ↦ ?_, fun pk m sig ↦ ?_⟩
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
+    change ¬keygenCalls b < out.2
     rw [(runs_keygen seed.toList b (by simp) out hout).2]
     exact lt_irrefl _
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
+    change ¬126 < out.2
     have := (runs_verify pk m.toList sig out hout).1
     rw [verifyCalls_eq] at this
     exact Nat.not_lt.mpr this

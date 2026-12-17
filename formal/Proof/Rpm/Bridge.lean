@@ -25,12 +25,12 @@ attribute [local instance] leanXMSS.Generic.fullTree
 namespace leanXMSS.Security
 
 /- A weight bound of a concrete game must not be unfolded: it recurses through the whole game. -/
-attribute [local irreducible] leanXMSS.Model.QueryCostAtMost
+attribute [local irreducible] leanXMSS.Transfer.QueryCostAtMost
 
 /-- A bound on a `0/1` weight is a bound on the number of queries it counts. -/
 theorem isQueryBoundP_of_costAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type}
     (p : ι → Prop) [DecidablePred p] (w : ι → ℕ) (hw : ∀ t, w t = if p t then 1 else 0) :
-    ∀ {oa : OracleComp spec α} {n : ℕ}, leanXMSS.Model.QueryCostAtMost oa w n → IsQueryBoundP oa p n := by
+    ∀ {oa : OracleComp spec α} {n : ℕ}, leanXMSS.Transfer.QueryCostAtMost oa w n → IsQueryBoundP oa p n := by
   intro oa
   induction oa using OracleComp.inductionOn with
   | pure x => intro n _; trivial

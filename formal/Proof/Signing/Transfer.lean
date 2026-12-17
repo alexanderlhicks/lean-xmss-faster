@@ -4,6 +4,7 @@ public import Proof.Signing.Adaptive
 public import Proof.Spec.Costs
 public import Proof.Transfer.Truncate
 public import Proof.Transfer.SingleUser
+public import Proof.Transfer.BudgetsOnPaths
 
 @[expose] public section
 
@@ -171,7 +172,7 @@ theorem signingCostGame_eq {Seed PK SK Index M Sig : Type} [DecidableEq Index]
     (S : SignatureScheme Seed PK SK Index M Sig)
     (adversary : PK →
       OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index M Sig) (Index × M)) :
-    signingCostGame S adversary =
+    Transfer.plainSigningCostGame S adversary =
       liftM S.sampleSeed >>= fun seed ↦ S.generateKeys seed >>= fun keys ↦
         (simulateQ (signingOracles S keys.2) (adversary keys.1)).run [] >>= fun z ↦
           withQueryCost permutationCallCost (S.sign keys.2 z.1.1 z.1.2) >>= fun r ↦
@@ -225,7 +226,7 @@ than `signFixed + X` calls at the adversary's unused leaf index at most as often
 ignoring the secret key, wins the game of `adaptiveOver b X`. -/
 theorem prEvent_signingCostGame_le (X : ℕ)
     (A : Bytes → OracleComp (RandomPermutationOracles + ((Line b) →ₒ Option Bytes)) (Line b)) :
-    Pr{let out ← runWithRandomPermutation (signingCostGame (scheme b) A)}[
+    Pr{let out ← runWithRandomPermutation (Transfer.plainSigningCostGame (scheme b) A)}[
         out.1 = true ∧ (out.2.1 = none ∨ signFixed + X < out.2.2)] ≤
       Pr{let w ← runWithRandomPermutation (forgeryGame (adaptiveOver b X) fun pk ↦ A pk.1)}[
         w = true] := by
@@ -282,7 +283,7 @@ theorem ownCalls_eq : (ownCalls : RandomPermutationOracles.Domain ⊕ (Line b) �
 except with probability `(q + 1) · rho ^ X` and the sponges' term for the game of at most `2^b`
 signatures. -/
 theorem signsWithin_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) :
-    SignsWithin (scheme b) (signFixed + X) fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X +
+    Transfer.SignsWithinOnPaths (scheme b) (signFixed + X) fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X +
       ((keygenCalls b + (q + signCalls * 2 ^ b.val) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
   intro q A hA
   refine (prEvent_signingCostGame_le b X A).trans
