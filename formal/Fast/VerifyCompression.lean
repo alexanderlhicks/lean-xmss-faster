@@ -46,11 +46,10 @@ structure Cursor where
 
 /-- Each iteration selects a single endpoint. The continuation takes the four
 lists separately so we can reuse the loop variables between endpoints. -/
-@[inline] def takeNext {β : Type} (ds : List Nat) (zero one two done : List Node)
-    (k : Node → List Nat → List Node → List Node → List Node → List Node → β) : β :=
-  let rest := ds.tail
+@[inline] def takeNext {α β : Type} (digit : Nat) (rest : α) (zero one two done : List Node)
+    (k : Node → α → List Node → List Node → List Node → List Node → β) : β :=
   let empty : Node := ⟨0, 0, 0⟩
-  match ds.headD 0 with
+  match digit with
   | 0 => k (zero.headD empty) rest zero.tail one two done
   | 1 => k (one.headD empty) rest zero one.tail two done
   | 2 => k (two.headD empty) rest zero one two.tail done
@@ -58,21 +57,28 @@ lists separately so we can reuse the loop variables between endpoints. -/
 
 /-- Hold seven previous endpoints and shift a packed group into the
 schedule every eighth step. After 72 reads all nine groups are filled. -/
-def gather (ds : @& List Nat) (zero one two done : @& List Node) (a b c d e f g : @& Node)
+@[specialize] def gatherWith {α : Type} (head : α → Nat) (next : α → α) (ds : @& α)
+    (zero one two done : @& List Node) (a b c d e f g : @& Node)
     (header p0 p1 p2 p3 p4 p5 p6 p7 p8 : Packed) : Nat → Input
   | 0 => .inl (LeafBatch.compressionBlocksWith header p0 p1 p2 p3 p4 p5 p6 p7 p8)
   | n + 1 =>
-    takeNext ds zero one two done fun h ds zero one two done ↦
+    takeNext (head ds) (next ds) zero one two done fun h ds zero one two done ↦
       if n % 8 = 0 then
         let group := packEndpoints ⟨⟨a, b, c, d⟩, ⟨e, f, g, h⟩⟩
-        gather ds zero one two done b c d e f g h header p1 p2 p3 p4 p5 p6 p7 p8 group n
-      else gather ds zero one two done b c d e f g h header p0 p1 p2 p3 p4 p5 p6 p7 p8 n
+        gatherWith head next ds zero one two done b c d e f g h header p1 p2 p3 p4 p5 p6 p7 p8 group n
+      else gatherWith head next ds zero one two done b c d e f g h header p0 p1 p2 p3 p4 p5 p6 p7 p8 n
 
-def blocks (header : Packed) (s : Cursor) : Input :=
+abbrev gather := gatherWith (fun ds : List Nat ↦ ds.headD 0) List.tail
+
+@[inline] def blocksWith {α : Type} (head : α → Nat) (next : α → α) (ds : α)
+    (header : Packed) (zero one two done : List Node) : Input :=
   let v : Node := ⟨0, 0, 0⟩
   -- The initial slots are overwritten before use.
-  gather s.ds s.zero s.one s.two s.done v v v v v v v
+  gatherWith head next ds zero one two done v v v v v v v
     header header header header header header header header header header V
+
+def blocks (header : Packed) (s : Cursor) : Input :=
+  blocksWith (fun ds : List Nat ↦ ds.headD 0) List.tail s.ds header s.zero s.one s.two s.done
 
 def Cursor.ends (s : Cursor) : List Node :=
   Recover.merge s.ds s.zero s.one s.two s.done

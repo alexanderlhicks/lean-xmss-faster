@@ -25,6 +25,27 @@ def digestDigits (d : Keccak.Digest256) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 (prependDigits (d[2] >>> 8).toUInt8 [])
 
+/-- The first 72 digits occupy two full lanes and the first two bytes
+of the third. Bits 3–5 of twice the index select the byte in the lane.
+Reverse the four two-bit positions within that byte for WOTS+C. -/
+@[inline] def digestDigit (d : Keccak.Digest256) (i : Nat) : Nat :=
+  let w := if i < 32 then d[0] else if i < 64 then d[1] else d[2]
+  let b := (w >>> ((i.toUInt64 <<< 1) &&& 56)).toUInt8
+  ((b >>> (((i.toUInt8 <<< 1) &&& 6) ^^^ 6)) % 4).toNat
+
+/-- Reuse the digest for grouping and for selecting each recovered endpoint.
+Unusual seed lengths and truncated buffers retain the list reader. -/
+def VerifyCompression.recoveredDigest (sig : ByteArray) (P : Bytes) (index offset : Nat)
+    (d : Keccak.Digest256) : VerifyCompression.Input × Nat :=
+  if h : offset + (V / 2) * 36 ≤ sig.size ∧ offset + (V / 2) * 36 ≤ USize.size ∧ P.length = N then
+    let digit := digestDigit d
+    let g := Signature.readPairsWith digit Nat.succ sig (V / 2) 0 0 offset h.1 h.2.1
+    let header := verifyHeader P CHAIN index
+    let input := VerifyCompression.blocksWith digit Nat.succ 0 (verifyHeader P WOTS_PK index)
+      (Recover.run header 0 g.zero) (Recover.run header 1 g.one) (Recover.run header 2 g.two) g.done
+    (input, g.path)
+  else VerifyCompression.recoveredBuffer sig P index offset (digestDigits d)
+
 /-- Finish one little-endian lane from the end of one field and the
 start of the next. The fixed layout uses two, four or six tail bytes. -/
 def joinWord (tail next : Bytes) : UInt64 × Bytes :=
@@ -68,10 +89,13 @@ def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   digestDigits (messageDigest P root e m R)
 
-/-- Test the same digit sum as the signer before allocating the WOTS list. -/
-def checkedDigits (P root : Bytes) (e : Nat) (m R : Bytes) : Option (List Nat) :=
+/-- Reject the wrong digit sum before starting any chains. -/
+@[inline] def checkedDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Option Keccak.Digest256 :=
   let d := messageDigest P root e m R
-  if laneWeight d[0] d[1] d[2] ≠ T then none else some (digestDigits d)
+  if laneWeight d[0] d[1] d[2] ≠ T then none else some d
+
+def checkedDigits (P root : Bytes) (e : Nat) (m R : Bytes) : Option (List Nat) :=
+  (checkedDigest P root e m R).map digestDigits
 
 /-- Test the exact size without traversing an oversized suffix. Most
 iterations only inspect the list constructors of one eight-byte group. -/
@@ -129,19 +153,33 @@ def verify (pk : Bytes) (e : Nat) (m sig : Bytes) : Bool :=
     false
   else verifyParts popNode pk e m (sig.take N) (sig.drop N)
 
-@[inline] def verifyBufferUsing {β γ : Type}
-    (recover : (Nat → Node × Nat) → Bytes → Nat → Nat → List Nat → γ × Nat)
+@[inline] def verifyBufferDigest {β γ : Type}
+    (recover : Bytes → Nat → Nat → Keccak.Digest256 → γ × Nat)
     (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
     (reject : β) (finish : Bytes → Bytes → γ → Nat → β) : β :=
   if hasBytes (2 * N) pk ≠ true ∨ 2 ^ H ≤ e ∨ hasBytes MSG_LEN m ≠ true ∨ sig.size ≠ SIG then
     reject
-  else verifyPartsUsing (Signature.pop sig) recover pk e m (sig.extract 0 N).data.toList N reject finish
+  else
+    let root := pk.take N
+    let P := pk.drop N
+    match checkedDigest P root e m (sig.extract 0 N).data.toList with
+    | none => reject
+    | some d =>
+      let (input, offset) := recover P e N d
+      finish root P input offset
+
+@[inline] def verifyBufferUsing {β γ : Type}
+    (recover : (Nat → Node × Nat) → Bytes → Nat → Nat → List Nat → γ × Nat)
+    (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray)
+    (reject : β) (finish : Bytes → Bytes → γ → Nat → β) : β :=
+  verifyBufferDigest (fun P index offset d ↦ recover (Signature.pop sig) P index offset (digestDigits d))
+    pk e m sig reject finish
 
 abbrev verifyBufferWith {β : Type} := verifyBufferUsing (β := β) endpointsAndPathWith
 
 @[inline] def verifyBufferPrepared {β : Type} (pk : Bytes) (e : Nat) (m : Bytes)
     (sig : ByteArray) (reject : β) (finish : Bytes → Bytes → VerifyCompression.Input → Nat → β) : β :=
-  verifyBufferUsing (fun _ ↦ VerifyCompression.recoveredBuffer sig) pk e m sig reject finish
+  verifyBufferDigest (VerifyCompression.recoveredDigest sig) pk e m sig reject finish
 
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/

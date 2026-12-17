@@ -22,7 +22,22 @@ theorem popNodes_eq (n : Nat) (data : Bytes) :
   | succ n ih =>
     simp only [popNodes, popNode_eq, ih, readNodes, List.drop_drop, Nat.succ_mul, Nat.add_comm]
 
+/-- List view of the next n digits, used only in the equivalence proofs. -/
+def digitsFrom (f : Nat → Nat) (i : Nat) : Nat → List Nat
+  | 0 => []
+  | n + 1 => f i :: digitsFrom f (i + 1) n
+
 namespace Signature
+
+theorem readPairsWith_eq (f : Nat → Nat) (buf : ByteArray) (n j pos i : Nat)
+    (h : i + n * 36 ≤ buf.size) (k : i + n * 36 ≤ USize.size) :
+    readPairsWith f Nat.succ buf n j pos i h k =
+      readPairs buf n j (digitsFrom f pos (n * 2)) i h k := by
+  induction n generalizing j pos i with
+  | zero => rfl
+  | succ n ih =>
+    simp only [readPairs, readPairsWith, Nat.succ_mul, digitsFrom, List.tail_cons,
+      List.headD_cons, ih]
 
 theorem readPairs_eq (buf : ByteArray) (n j : Nat) (ds : List Nat) (i : Nat)
     (h : i + n * 36 ≤ buf.size) (k : i + n * 36 ≤ USize.size) :
@@ -32,7 +47,7 @@ theorem readPairs_eq (buf : ByteArray) (n j : Nat) (ds : List Nat) (i : Nat)
   | succ n ih =>
     have first : i + 18 ≤ buf.size ∧ i + 18 ≤ USize.size := by omega
     have second : i + 18 + 18 ≤ buf.size ∧ i + 18 + 18 ≤ USize.size := by omega
-    simp only [readPairs, ih, Nat.succ_mul, Recover.read, pop, node, N,
+    simp only [readPairs, readPairsWith, ih, Nat.succ_mul, Recover.read, pop, node, N,
       dite_eq_left first, dite_eq_left second]
 
 theorem readWots_eq (buf : ByteArray) (i : Nat) (ds : List Nat) :

@@ -13,11 +13,10 @@ open Spec FastKeccak
 namespace BatchVerify
 
 theorem prepare_eq (x : Verification) : (prepare x).any finish = x.verify := by
-  unfold prepare Verification.verify verifyBuffer verifyBufferPrepared verifyBufferUsing
+  unfold prepare Verification.verify verifyBuffer verifyBufferPrepared verifyBufferDigest
   split
   · rfl
-  · unfold verifyPartsUsing
-    dsimp only
+  · dsimp only
     split <;> rfl
 
 /-- At height z each lane has consumed z siblings and z low index bits. -/
