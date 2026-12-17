@@ -11,9 +11,9 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.unforgeability
 
-/-- info: 'leanXMSS.multiUserUnforgeabilitySignMode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.unforgeabilityMultiUser' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.multiUserUnforgeabilitySignMode
+#print axioms leanXMSS.unforgeabilityMultiUser
 
 /-- info: 'leanXMSS.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

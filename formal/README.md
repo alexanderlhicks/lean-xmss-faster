@@ -17,9 +17,10 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 - `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
   model, at 159 bits, for one user. The adversary chooses the leaf index of each signing request; a forgery for a
-  user to which it requested one leaf index twice does not win. See below for nuances on the bit-security notion.
-- `multiUserUnforgeabilitySignMode` (`Statements/Security.lean`): strong unforgeability for the multi-user setting,
-  at 158 bits for up to `2^40` users (see below).
+  user to which it requested one leaf index twice does not win. See [`SECURITYMODEL.md`](SECURITYMODEL.md) for
+  nuances on the bit-security notion.
+- `unforgeabilityMultiUser` (`Statements/Security.lean`): strong unforgeability for the multi-user setting, at 158 bits
+  for up to `2^40` users (see [`SECURITYMODEL.md`](SECURITYMODEL.md) for more details).
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
 
@@ -37,14 +38,10 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 ## Security model
 
-The security model is leanSPHINCS's: the game with several users, the definition of bits of security and the
-multi-user theorems are explained in its
-[`SECURITYMODEL.md`](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md). For leanXMSS:
-
-- the signing oracle also takes a leaf index, and the adversary wins only for a user for which it never requested
-  one leaf index twice; a key has `2^32` leaf indices, so the cap `maxSignings = 2^32` does not restrict it further;
-- a verification makes 126 calls of `π`, so in the mode `{q_H}` the one-user bound becomes `(q + 126) / 2^159`;
-- there is one parameter set, and the multi-user theorem gives 158 bits for up to `2^40` users.
+The security game (with several users and leaf indices), the definition of bits of security, the multi-user theorem
+and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). It follows the model of
+leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the adversary
+requested one leaf index twice does not win.
 
 ## Check
 

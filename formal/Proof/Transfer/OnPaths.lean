@@ -47,7 +47,7 @@ def StronglyUnforgeableOnPaths (scheme : SignatureScheme Seed PK SK Index M Sig)
     (slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PK →
       OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index M Sig) (M × Sig),
-    (∀ pk : PK, QueryCostAtMost (adversary pk) Transfer.SufCma.adversaryPermutationCost q) →
+    (∀ pk : PK, Transfer.QueryCostAtMost (adversary pk) Transfer.SufCma.adversaryPermutationCost q) →
       Pr{let b ← runWithRandomPermutation
           (Transfer.SufCma.forgeryGame scheme.toSufCma adversary)}[b = true] ≤
         ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
@@ -114,9 +114,9 @@ theorem forgeryGame_eq (scheme : SufCma.Scheme Seed PK SK Req Resp F)
 
 theorem queryCostAtMost_simulateQ {ι₁ ι₂ : Type} {spec₁ : OracleSpec.{0, 0} ι₁}
     {spec₂ : OracleSpec.{0, 0} ι₂} {α : Type} (impl : QueryImpl spec₁ (OracleComp spec₂))
-    (w₁ : ι₁ → ℕ) (w₂ : ι₂ → ℕ) (hstep : ∀ t, QueryCostAtMost (impl t) w₂ (w₁ t))
-    {X : OracleComp spec₁ α} {Q : ℕ} (h : QueryCostAtMost X w₁ Q) :
-    QueryCostAtMost (simulateQ impl X) w₂ Q := by
+    (w₁ : ι₁ → ℕ) (w₂ : ι₂ → ℕ) (hstep : ∀ t, Transfer.QueryCostAtMost (impl t) w₂ (w₁ t))
+    {X : OracleComp spec₁ α} {Q : ℕ} (h : Transfer.QueryCostAtMost X w₁ Q) :
+    Transfer.QueryCostAtMost (simulateQ impl X) w₂ Q := by
   induction X using OracleComp.inductionOn generalizing Q with
   | pure a => trivial
   | query_bind t k ih =>

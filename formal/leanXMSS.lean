@@ -290,6 +290,8 @@ public import Proof.Spec.Lists
 public import Proof.Spec.Main
 public import Proof.Spec.Transport
 public import Proof.Transfer.AdvBudget
+public import Proof.Transfer.BudgetsInEvent
+public import Proof.Transfer.BudgetsOnPaths
 public import Proof.Transfer.CostCombinators
 public import Proof.Transfer.CountingModes
 public import Proof.Transfer.Defs
