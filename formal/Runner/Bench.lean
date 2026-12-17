@@ -336,6 +336,14 @@ private def checkRecovery : IO Unit := do
   let siblings := (Fast.readNodes H path).zipIdx
   let header := FastKeccak.singleInit (Fast.treePrefix P).toArray
   let leaf := Fast.readChainValue data
+  -- Three siblings fit exactly at offset 5. Exercise both sides of the
+  -- range check and offsets outside the addressable buffer.
+  let small := (data.take (3 * N + 5)).toByteArray
+  for n in [:4] do
+    for i in [0, 4, 5, 6, small.size, USize.size] do
+      let expected := Fast.climbLoop (Fast.Signature.pop small) header n 3 5 leaf i
+      unless Fast.writeNode (Fast.climbBuffer small header n 3 5 leaf i) == Fast.writeNode expected do
+        throw (IO.userError s!"buffer path mismatch at offset {i}, length {n}")
   for e in [0, 0x55555555, 0xaaaaaaaa, 2 ^ H - 1] ++ (List.range H).map (2 ^ ·) do
     let expected := siblings.foldl (Fast.climbStep header e) leaf
     unless Fast.climb P leaf e path == Fast.writeNode expected do
@@ -417,7 +425,8 @@ private def benchFusion (file : String) : IO Unit := do
   let xs := inputs.map Prod.fst
   let previous := fun _ : Unit ↦ xs.map fun x ↦
     Fast.verifyBufferWith x.pk x.index x.message x.signature false
-      (Fast.checkRoot (Fast.Signature.pop x.signature) x.index)
+      fun root seed ends offset ↦
+        Fast.checkBuffer x.signature x.index root seed (Fast.VerifyCompression.prepare seed x.index ends) offset
   let current := fun _ : Unit ↦ xs.map Fast.Verification.verify
   unless (current ()).all id do throw (IO.userError "valid signature rejected")
   comparePair "verification" xs.length previous current id
@@ -475,9 +484,13 @@ private def verifyFull (x : Fast.Verification) : Bool :=
       let leaf := Fast.VerifyCompression.digest input
       Fast.matchesRoot (fullPath pop (Fast.verifyHeader seed TREE 0) x.index leaf offset) root
 
-/-- Compare the node-by-node loop with the packed loop on the same buffers.
+private def verifyPerNode (x : Fast.Verification) : Bool :=
+  Fast.verifyBufferUsing Fast.VerifyCompression.recovered x.pk x.index x.message x.signature false
+    (Fast.checkPrepared (Fast.Signature.pop x.signature) x.index)
+
+/-- Isolate loop, final-round or sibling-reader changes on the same buffers.
 Use distinct paths and indices and check each result outside the timed region. -/
-private def benchPaths (file : String) (finalRound := false) : IO Unit := do
+private def benchPaths (file : String) (finalRound := false) (siblings := false) : IO Unit := do
   let rows ← verificationRows file
   let valid := (rows.filter Prod.snd).map Prod.fst
   if valid.isEmpty then throw (IO.userError "no valid verification inputs")
@@ -488,6 +501,16 @@ private def benchPaths (file : String) (finalRound := false) : IO Unit := do
     inputs := inputs.push (path, leaf)
   let paths := inputs.toList
   let roots := paths.map fun (p, _) ↦ p.expected
+  if siblings then
+    let perNode := fun _ : Unit ↦ paths.map fun (p, leaf) ↦
+      Fast.climbPath (Fast.Signature.pop p.signature) p.header H 0 p.index leaf p.offset
+    let whole := fun _ : Unit ↦ paths.map fun (p, leaf) ↦
+      Fast.climbBuffer p.signature p.header H 0 p.index leaf p.offset
+    unless (perNode ()).map Fast.writeNode == roots do throw (IO.userError "unexpected root")
+    comparePair "path" paths.length perNode whole Fast.writeNode "whole" "per-node"
+    unless (valid.map verifyPerNode).all id do throw (IO.userError "valid signature rejected")
+    return ← comparePair "verification" valid.length (fun _ ↦ valid.map verifyPerNode)
+      (fun _ ↦ valid.map Fast.Verification.verify) id "whole" "per-node"
   if finalRound then
     let full := fun _ : Unit ↦ paths.map fun (p, leaf) ↦
       fullPath (Fast.Signature.pop p.signature) p.header p.index leaf p.offset
@@ -497,7 +520,7 @@ private def benchPaths (file : String) (finalRound := false) : IO Unit := do
     comparePair "path" paths.length full short Fast.writeNode "three" "full"
     unless (valid.map verifyFull).all id do throw (IO.userError "valid signature rejected")
     return ← comparePair "verification" valid.length (fun _ ↦ valid.map verifyFull)
-      (fun _ ↦ valid.map Fast.Verification.verify) id "three" "full"
+      (fun _ ↦ valid.map verifyPerNode) id "three" "full"
   let run := fun (packed : Bool) ↦ paths.map fun (p, leaf) ↦
     let pop := Fast.Signature.pop p.signature
     if packed then Fast.climbPath pop p.header H 0 p.index leaf p.offset
@@ -678,6 +701,7 @@ private def benchCached (file : String) : IO Unit := do
   IO.println s!"{xs.length} signatures, {hits} hits, µs/signature: buffered {us[0]!}, cold {us[1]!}, stream {us[2]!}"
 
 def main (args : List String) : IO Unit := do
+  if let ["--siblings", file] := args then return ← benchPaths file false true
   if let ["--final", file] := args then return ← benchPaths file true
   if let ["--paths", file] := args then return ← benchPaths file
   if let ["--weights", file] := args then return ← benchWeights file
@@ -695,7 +719,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --paths FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --paths FILE, --siblings FILE, --final FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --fused FILE, --mixed [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

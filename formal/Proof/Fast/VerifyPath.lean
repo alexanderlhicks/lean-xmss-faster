@@ -90,8 +90,30 @@ theorem climbPacked_eq {α : Type} (pop : α → Node × α) (header : Packed)
     rw [climbPackedUsing, climbLoop]
     cases pop path
     dsimp only
-    rw [ih, permuteThree_eq]
+    rw [ih, permuteThree_eq, pathBlock]
     split <;> rfl
+
+theorem climbFull_eq (buf : ByteArray) (header : Packed)
+    (n z index : Nat) (state : Packed) (i : Nat)
+    (h : i + n * 18 ≤ buf.size) (k : i + n * 18 ≤ USize.size) :
+    climbFull buf header n z index state i h k =
+      climbPacked (Signature.pop buf) header n z index state i := by
+  induction n generalizing z index state i with
+  | zero => rfl
+  | succ n ih =>
+    have bounds : i + 18 ≤ buf.size ∧ i + 18 ≤ USize.size := by omega
+    unfold climbPacked at ih ⊢
+    rw [climbFull, climbPackedUsing, Signature.pop, Signature.node, dite_eq_left bounds, ih]
+    rfl
+
+theorem climbBuffer_eq (buf : ByteArray) (header : Packed) (n z index : Nat)
+    (value : Node) (i : Nat) :
+    climbBuffer buf header n z index value i =
+      climbPath (Signature.pop buf) header n z index value i := by
+  unfold climbBuffer climbPath
+  split
+  · exact climbFull_eq ..
+  · rfl
 
 theorem climbPath_eq {α : Type} (pop : α → Node × α) (header : Packed)
     (n z index : Nat) (value : Node) (path : α) :

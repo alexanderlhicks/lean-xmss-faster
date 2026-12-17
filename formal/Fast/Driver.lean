@@ -111,6 +111,11 @@ def matchesRoot (value : Node) (expected : Bytes) : Bool :=
   let value := VerifyCompression.digest input
   matchesRoot (climbPath pop (verifyHeader P TREE 0) H 0 e value siblings) root
 
+@[inline] def checkBuffer (sig : ByteArray) (e : Nat)
+    (root P : Bytes) (input : VerifyCompression.Input) (siblings : Nat) : Bool :=
+  let value := VerifyCompression.digest input
+  matchesRoot (climbBuffer sig (verifyHeader P TREE 0) H 0 e value siblings) root
+
 @[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
   checkPrepared pop e root P (VerifyCompression.prepare P e ends) siblings
@@ -137,7 +142,7 @@ abbrev verifyBufferWith {β : Type} := verifyBufferUsing (β := β) endpointsAnd
 /-- Use the 18-byte randomizer in the digest and read all 104 nodes
 directly from the caller's signature buffer. -/
 def verifyBuffer (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) : Bool :=
-  verifyBufferUsing VerifyCompression.recovered pk e m sig false (checkPrepared (Signature.pop sig) e)
+  verifyBufferUsing VerifyCompression.recovered pk e m sig false (checkBuffer sig e)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/

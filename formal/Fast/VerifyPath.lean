@@ -83,6 +83,14 @@ Its quotient by two is both the parent address and the next index. -/
       else parentHash header (z + 1) parent sibling value
     climbLoop pop header n (z + 1) parent next rest
 
+@[inline] def pathBlock (header : Packed) (height index : Nat) (state : Packed)
+    (sibling : Node) : Packed :=
+  let template := withHeight header height
+  let value := digestNode state
+  let parent := index / 2
+  if index % 2 = 0 then parentBlock template parent value sibling
+  else parentBlock template parent sibling value
+
 /-- Feed the low 18 bytes of each permutation into the next parent.
 The header remains fixed. Reconstruct the entire padded input before
 every permutation so no other output lanes carry over. -/
@@ -92,12 +100,8 @@ every permutation so no other output lanes carry over. -/
   | 0, _, _, state, _ => digestNode state
   | n + 1, z, index, state, path =>
     let (sibling, rest) := pop path
-    let parent := index / 2
-    let template := withHeight header (z + 1)
-    let value := digestNode state
-    let block := if index % 2 = 0 then parentBlock template parent value sibling
-      else parentBlock template parent sibling value
-    climbPackedUsing finish pop header n (z + 1) parent (finish block) rest
+    let block := pathBlock header (z + 1) index state sibling
+    climbPackedUsing finish pop header n (z + 1) (index / 2) (finish block) rest
 
 /-- Only the digest is consumed at the next level. The three-lane output
 is never used as an intermediate sponge state. -/
@@ -107,6 +111,26 @@ abbrev climbPacked {α : Type} := climbPackedUsing (α := α) permuteThree
     (n z index : Nat) (value : Node) (path : α) : Node :=
   let initial := { header with a00 := value.lo, a01 := value.mid, a02 := value.hi.toUInt64 }
   climbPacked pop header n z index initial path
+
+/-- The caller checks the whole range once. The bounds for each 18-byte
+read follow by induction, so the loop can inline the loads and use the
+sibling words directly when assembling the next parent block. -/
+def climbFull (buf : @& ByteArray) (header : @& Packed) :
+    (n : Nat) → Nat → Nat → Packed → (i : Nat) →
+    i + n * 18 ≤ buf.size → i + n * 18 ≤ USize.size → Node
+  | 0, _, _, state, _, _, _ => digestNode state
+  | n + 1, z, index, state, i, h, k =>
+    let sibling := Signature.packNode (Signature.fullByte buf i ⟨by omega, by omega⟩)
+    let block := pathBlock header (z + 1) index state sibling
+    climbFull buf header n (z + 1) (index / 2) (permuteThree block) (i + 18) (by omega) (by omega)
+
+/-- Preserve the general reader's zero padding on truncated paths. -/
+def climbBuffer (buf : ByteArray) (header : Packed) (n z index : Nat) (value : Node)
+    (i : Nat) : Node :=
+  let initial := { header with a00 := value.lo, a01 := value.mid, a02 := value.hi.toUInt64 }
+  if h : i + n * 18 ≤ buf.size ∧ i + n * 18 ≤ USize.size then
+    climbFull buf header n z index initial i h.1 h.2
+  else climbPacked (Signature.pop buf) header n z index initial i
 
 @[inline] def climbWith {α : Type} (pop : α → Node × α)
     (P : Bytes) (value : Node) (e : Nat) (path : α) : Bytes :=

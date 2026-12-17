@@ -17,7 +17,7 @@ structure UpperPath where
   siblings : ByteArray
 
 def UpperPath.root (p : UpperPath) : Bytes :=
-  writeNode (climbPath (Signature.pop p.siblings) (verifyHeader p.seed TREE 0)
+  writeNode (climbBuffer p.siblings (verifyHeader p.seed TREE 0)
     (H - CACHED) CACHED p.index p.value 0)
 
 /-- Compare the complete suffix, including every byte supplied by the signer. -/
@@ -47,7 +47,7 @@ where
     if actual == expected then (true, some ⟨p, actual, rfl⟩) else (false, previous)
 
 def upper (seed : Bytes) (index : Nat) (leaf : Node) (sig : ByteArray) (offset : Nat) : UpperPath :=
-  let v := climbPath (Signature.pop sig) (verifyHeader seed TREE 0) CACHED 0 index leaf offset
+  let v := climbBuffer sig (verifyHeader seed TREE 0) CACHED 0 index leaf offset
   ⟨seed, index / 2 ^ CACHED, v, sig.extract (offset + CACHED * N) sig.size⟩
 
 end CachedVerify
