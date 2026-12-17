@@ -356,6 +356,21 @@ two to four remaining chains both builds use four lanes. An incomplete
 batch repeats its last input to fill unused lanes and discards the extra
 outputs. A lone chain runs on the scalar path.
 
+For the eight-way batches, [`Chains3.runEight`](Fast/Chains3.lean)
+packs each chain index into its address word once. It keeps those
+eight words across the remaining steps. Digit 0 crosses two step
+boundaries, digit 1 crosses one, and digit 2 needs a single permutation.
+At each boundary `recoverTransition` finishes the last eight rounds,
+uses the first 18 bytes of each digest to rebuild a padded block with
+the next counter, and runs its first eight rounds. The key generator
+retains a separate transition for consecutive addresses.
+
+[`runEight_eq`](Proof/Fast/Chains3.lean) proves equality to `Chain8.run`
+for all eight indices, all input nodes and every starting digit. For
+digits at least 3 it returns the input unchanged. The proof covers
+the Lean definitions. The compiled checks compare all eight outputs
+against the general loop, including repeated and out-of-order indices.
+
 A second pass through the digits restores signature order by taking
 one result at a time from the four lists. The loop borrows the lists and
 keeps the previous seven nodes. At every eighth node it packs the group
@@ -740,7 +755,8 @@ takes one, WOTS chains take 69, WOTS compression takes ten, and Merkle
 parents take 32. The SIMD verifier also computes duplicate results in
 unused lanes of partial batches.
 
-The following commands check all partial batch sizes, signature node
+The following commands check eight-way recovery at starting digits
+0 through 4 on both builds, all partial batch sizes, signature node
 reads of lengths 0–18 at offsets 0–17, exact and oversized input lengths,
 and paths that exercise each of the 32 index bits.
 
@@ -748,6 +764,48 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Fused recovery for variable-length chains
+
+On an AVX-512 VM with Lean 4.36.0, a temporary benchmark linked the
+previous eight-way recovery loop and the fused loop in one executable.
+It alternated their order for 200 timed pairs after warm-up. It compared
+all ten prepared blocks and the path offset outside the timer, then
+checked that both complete buffered verifiers accepted each signature.
+Preparation includes reading, grouping, hashing and packing the WOTS
+nodes. Complete verification also checks the inputs, message digest,
+WOTS compression and authentication path.
+
+Each run used a single CPU from 4, 16, 22 and 25. Times are medians of
+run medians in microseconds per signature. Savings are the median of
+`100 × (1 − fused / previous)` over paired runs.
+
+| Operation | Signatures | Previous µs | Fused µs | Savings | Fused faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WOTS preparation | 24 | 18.32 | 15.90 | 13.6% | 16/16 |
+| Buffered verification | 24 | 53.72 | 51.07 | 4.5% | 16/16 |
+| WOTS preparation | 120 | 19.54 | 17.10 | 12.7% | 4/4 |
+| Buffered verification | 120 | 58.12 | 55.79 | 4.0% | 4/4 |
+
+For the 24-signature preparation pass, Lean counted 8,973 heartbeats
+before fusion and 6,468 after it. The fixed three-step key generation
+benchmark changed by 0.3% over 16 paired runs. The native instructions
+for its two main functions matched after accounting for link addresses.
+The 120 signatures and the test public key matched leanVM 0.23.0.
+
+A separate comparison alternated the previous and current native
+`--batch` binaries on the 24-signature set. Individual verification
+saved 3.3% in this test and won 10 of 16 pairs. Batch verification
+fell from 35.32 to 32.74 µs per signature, saving 7.8% within pairs
+and winning 14 of 16. The separate processes were more sensitive to
+host load. To exercise these paths with the current binary, run
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 16 .lake/build/bin/benchVerify-native --batch /tmp/xmss24.jsonl
+```
+
+The recovery measurements below predate the eight-way step fusion.
 
 #### Mixed-length WOTS batches
 

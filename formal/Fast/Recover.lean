@@ -1,7 +1,7 @@
 module
 
 public import Fast.Wots
-public import HashSigTools.Fast.Chain8
+public import Fast.Chains3
 
 @[expose] public section
 
@@ -58,9 +58,8 @@ def four (header : Packed) (start : Nat) (xs : Four Input) : Four Node :=
   let ts := xs.map fun x ↦ withHeight header x.2
   Chain18.run ts (xs.map Prod.fst) start (3 - start)
 
-def eight (header : Packed) (start : Nat) (xs : Eight Input) : Eight Node :=
-  let ts := xs.map fun x ↦ withHeight header x.2
-  Chain8.run ts (xs.map Prod.fst) start (3 - start)
+@[inline] def eight (header : Packed) (start : Nat) (xs : Eight Input) : Eight Node :=
+  Chains3.recover header start xs
 
 /-- Repeat the last input in unused lanes and return only real endpoints. -/
 def fours (header : Packed) (start : Nat) : List Input → List Node

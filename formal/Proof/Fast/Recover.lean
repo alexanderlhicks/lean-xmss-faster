@@ -2,6 +2,7 @@ module
 
 public import Fast.Recover
 public import Proof.Fast.Wots
+public import Proof.Fast.Chains3
 public import HashSigTools.Proof.Chain8
 
 @[expose] public section
@@ -18,8 +19,7 @@ private theorem four_eq (header : Packed) (start : Nat) (xs : Four Input) :
 
 private theorem eight_eq (header : Packed) (start : Nat) (xs : Eight Input) :
     eight header start xs = xs.map (single header start) := by
-  unfold eight
-  rw [Chain8.run_eq]
+  rw [eight, Chains3.recover, Chains3.runEight_eq, Chain8.run_eq]
   rfl
 
 private theorem fours_eq (header : Packed) (start : Nat) (xs : List Input) :

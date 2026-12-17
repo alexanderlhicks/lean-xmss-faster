@@ -55,4 +55,52 @@ def endpoints (header : Packed) (j : Nat) (lo hi : Four Node) : Packed :=
     let right := Chain8.templates t (j + 4)
     Leaf8.packEndpoints ⟨four left lo, four right hi⟩
 
+/-- The eight address words are constant across the remaining steps. -/
+structure Addresses where
+  a : UInt64
+  b : UInt64
+  c : UInt64
+  d : UInt64
+  e : UInt64
+  f : UInt64
+  g : UInt64
+  h : UInt64
+
+@[inline] def recoveryInputs (header : Packed) (words : Addresses) (xs : Eight Node) (i : Nat) :
+    Eight.Wide :=
+  let lo : Four Packed :=
+    ⟨{ header with a04 := words.a }, { header with a04 := words.b },
+     { header with a04 := words.c }, { header with a04 := words.d }⟩
+  let hi : Four Packed :=
+    ⟨{ header with a04 := words.e }, { header with a04 := words.f },
+     { header with a04 := words.g }, { header with a04 := words.h }⟩
+  Eight.interleave ⟨Chain8.blocks lo xs.lo i, Chain8.blocks hi xs.hi i⟩
+
+set_option maxRecDepth 65536 in
+/-- Like `transition`, with the nonconsecutive addresses selected by the
+signature digits. Keep address conversion outside the inlined rounds. -/
+@[noinline] def recoverTransition (header : Packed) (words : Addresses) (i : Nat)
+    (w : Eight.Wide) : Eight.Wide :=
+  let digests := Chain8.digests (Eight.lastEight group w)
+  Eight.firstEight group (recoveryInputs header words digests i)
+
+/-- The starting digit determines which step boundaries remain. Verification
+groups equal digits but keeps the original chain indices in every lane. -/
+@[inline] def runEight (header : Packed) (indices : Eight Nat) (xs : Eight Node)
+    (start : Nat) : Eight Node :=
+  if start < 3 then
+    let words : Addresses :=
+      ⟨heightLane indices.lo.a, heightLane indices.lo.b,
+       heightLane indices.lo.c, heightLane indices.lo.d,
+       heightLane indices.hi.a, heightLane indices.hi.b,
+       heightLane indices.hi.c, heightLane indices.hi.d⟩
+    let w := Eight.firstEight Eight.eightRounds (recoveryInputs header words xs start)
+    let w := if start = 0 then recoverTransition header words 1 (Eight.middleEight w) else w
+    let w := if start < 2 then recoverTransition header words 2 (Eight.middleEight w) else w
+    Chain8.digests (Eight.lastEight Eight.eightRounds (Eight.middleEight w))
+  else xs
+
+def recover (header : Packed) (start : Nat) (xs : Eight (Node × Nat)) : Eight Node :=
+  runEight header (xs.map Prod.snd) (xs.map Prod.fst) start
+
 end leanXMSS.Fast.Chains3

@@ -257,6 +257,21 @@ private def compressionWords : Fast.VerifyCompression.Input → List (Vector UIn
     ([a, b, c, d, e, f, g, h, i, j].map FastKeccak.unpack, [])
   | .inr v => ([], Fast.writeNode v)
 
+open FastKeccak in
+/-- Exercise the eight-way kernel even on portable builds. Mix addresses
+across byte boundaries and repeat one index with a different input. -/
+private def checkChainStarts (header : Packed) (buf : ByteArray) : IO Unit := do
+  let atIndex := fun i j ↦ (Fast.Signature.node buf (i * N), j)
+  let xs : Eight Fast.Recover.Input :=
+    ⟨⟨atIndex 0 65536, atIndex 1 255, atIndex 2 0, atIndex 3 256⟩,
+     ⟨atIndex 4 (2 ^ 32 - 1), atIndex 5 255, atIndex 6 65535, atIndex 7 (2 ^ 24)⟩⟩
+  let templates := xs.map fun x ↦ Fast.withHeight header x.2
+  for start in [:5] do
+    let expected := Chain8.run templates (xs.map Prod.fst) start (3 - start)
+    let actual := Fast.Recover.eight header start xs
+    unless unpack (Leaf8.packEndpoints actual) == unpack (Leaf8.packEndpoints expected) do
+      throw (IO.userError s!"eight-way WOTS mismatch at starting digit {start}")
+
 /-- Check each residue modulo eight for all three unfinished chain groups.
 Use a nonconstant signature so an ordering error changes the output. -/
 private def checkRecovery : IO Unit := do
@@ -270,6 +285,7 @@ private def checkRecovery : IO Unit := do
   let P := (List.range N).map Nat.toUInt8
   let data := (List.range ((V + H) * N)).map fun i ↦ (i * 73 + i / N).toUInt8
   let buf := data.toByteArray
+  checkChainStarts (Fast.verifyHeader P CHAIN (2 ^ H - 1)) buf
   let check := fun e ds ↦ do
     let expected := Fast.endpoints P e data ds
     let (ends, path) := Fast.endpointsAndPath P e data ds
