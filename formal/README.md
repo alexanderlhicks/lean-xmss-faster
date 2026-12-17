@@ -343,22 +343,24 @@ child. Dividing by two gives the parent address and the index for the next
 iteration. The [path proof](Proof/Fast/VerifyPath.lean) relates the loop
 to the indexed fold for every starting level, path length and index.
 
-[WOTS recovery](Fast/Recover.lean) walks the digits and nodes together.
-It borrows the node list while collecting unfinished chains into three
-groups by starting digit.
+[WOTS recovery](Fast/Recover.lean) reads each signature value once and
+places it directly into the group for its starting digit. Each unfinished
+chain keeps its original index. The reader also returns the exact cursor
+where the authentication path begins. This removes the intermediate
+72-node list and the separate walk to classify its values.
 Digit 3 already supplies the endpoint. The AVX-512 build uses batches of
 eight for groups of five or more. Other builds use batches of four. For
 two to four remaining chains both builds use four lanes. An incomplete
 batch repeats its last input to fill unused lanes and discards the extra
 outputs. A lone chain runs on the scalar path.
 
-Each value keeps its original chain address. A second walk through the
-digits restores the results in signature order. The loop passes the
-three lists directly, so consuming an endpoint only advances one list.
-The
-[recovery proof](Proof/Fast/Recover.lean) shows agreement with the
-[general chain algorithm](vendor/hashsig-tools/HashSigTools/Fast/Chains.lean)
-for arbitrary digits and inputs, including incomplete batches. The
+A second pass through the digits restores signature order by taking
+one result at a time from the four lists. If the digits run out, the
+remaining inputs all belong to group zero. The [reader proof](Proof/Fast/VerifyPath.lean)
+shows that this produces both the same endpoints and the same cursor as
+reading the nodes separately, for arbitrary inputs and digit lists.
+It uses the [chain proof](Proof/Fast/Recover.lean) for the four- and
+eight-lane batches, including incomplete batches. The
 [driver proof](Proof/Fast/Driver.lean) connects both entry points to the
 reference verifier. Key generation starts all chains at zero and skips grouping.
 
@@ -696,6 +698,46 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Grouping WOTS values while reading
+
+With a corpus argument, `--recovery` compares reading all 72 nodes before
+grouping them with grouping during decoding. Both methods start with
+prepared headers, digits and signature buffers. The benchmark checks
+every endpoint and the offset of the first sibling outside the timed
+region. Without a file, `--recovery` also exercises missing and extra
+digits, incomplete batches and both the list and buffer readers.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify --recovery /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --recovery /tmp/xmss24.jsonl
+```
+
+On a shared AVX-512 host, we pinned one process at a time to CPUs 4, 16,
+22 and 25. Each run alternated the order of the methods for 200 timed
+samples after a warm-up, dividing each median by 24 signatures. A separate
+local benchmark linked the old and new buffered verification code in one
+process, with no path caching. The percentages are medians of the change
+within each pair. The time columns are separate medians.
+
+| Operation | Runs | Previous µs | Direct µs | Paired reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Native WOTS recovery | 24 | 26.88 | 24.09 | 11.9% |
+| Portable WOTS recovery | 12 | 60.81 | 58.45 | 4.8% |
+| Native buffered verification | 36 | 78.50 | 72.36 | 5.7% |
+| Portable buffered verification | 12 | 115.02 | 108.75 | 2.2% |
+
+For the 24-signature recovery pass, Lean counted 10,433 versus 8,201
+heartbeats in the native build and 9,846 versus 7,609 in the portable
+build. Heartbeats count allocation events regardless of object size.
+
+Native buffered verification improved in 33 of the 36 paired runs.
+With the two versions timed in separate processes, the buffered column
+of `--cached` showed only a 0.4% paired reduction over 12 runs and varied
+widely with host load. The isolated recovery improvement was more
+consistent than the end-to-end change. The older measurements below
+predate direct WOTS grouping.
 
 #### Packed authentication paths
 
