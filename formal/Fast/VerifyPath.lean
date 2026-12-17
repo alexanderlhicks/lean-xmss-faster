@@ -84,10 +84,30 @@ Its quotient by two is both the parent address and the next index. -/
       else parentHash header (z + 1) parent sibling value
     climbLoop pop header n (z + 1) parent next rest
 
+/-- Feed the low 18 bytes of each permutation into the next parent.
+The header remains fixed. Reconstruct the entire padded input before
+every permutation so no other output lanes carry over. -/
+@[specialize] def climbPacked {α : Type} (pop : α → Node × α) (header : @& Packed) :
+    Nat → Nat → Nat → Packed → α → Node
+  | 0, _, _, state, _ => digestNode state
+  | n + 1, z, index, state, path =>
+    let (sibling, rest) := pop path
+    let parent := index / 2
+    let template := withHeight header (z + 1)
+    let value := digestNode state
+    let block := if index % 2 = 0 then parentBlock template parent value sibling
+      else parentBlock template parent sibling value
+    climbPacked pop header n (z + 1) parent (permute block) rest
+
+@[inline] def climbPath {α : Type} (pop : α → Node × α) (header : Packed)
+    (n z index : Nat) (value : Node) (path : α) : Node :=
+  let initial := { header with a00 := value.lo, a01 := value.mid, a02 := value.hi.toUInt64 }
+  climbPacked pop header n z index initial path
+
 @[inline] def climbWith {α : Type} (pop : α → Node × α)
     (P : Bytes) (value : Node) (e : Nat) (path : α) : Bytes :=
   let header := verifyHeader P TREE 0
-  writeNode (climbLoop pop header H 0 e value path)
+  writeNode (climbPath pop header H 0 e value path)
 
 abbrev climb := climbWith popNode
 

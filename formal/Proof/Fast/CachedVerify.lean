@@ -76,6 +76,7 @@ theorem upper_eq (seed : Bytes) (index : Nat) (leaf : Node) (sig : ByteArray) (o
       climbWith (Signature.pop sig) seed leaf index offset := by
   unfold upper UpperPath.root climbWith
   dsimp only
+  simp only [climbPath_eq]
   rw [show H = CACHED + (H - CACHED) by decide, split_climb]
   simp only [Nat.zero_add, Signature.climbLoop_eq, ByteArray.data_extract, Array.toList_extract,
     List.extract, List.drop_zero, Nat.add_sub_cancel_left]
@@ -92,8 +93,7 @@ theorem verifyCached_eq (x : Verification) (cache : PathCache) :
     dsimp only
     split
     · rfl
-    · rw [CachedVerify.check_eq, CachedVerify.upper_eq]
-      rfl
+    · rw [CachedVerify.check_eq, CachedVerify.upper_eq, checkRoot_eq]
 
 /-- Invalid requests cannot evict a previously verified path. -/
 theorem verifyCached_reject (x : Verification) (cache : PathCache) :

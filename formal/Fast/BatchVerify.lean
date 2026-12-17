@@ -34,7 +34,7 @@ def prepare (x : Verification) : Option Path :=
 
 def finish (x : Path) : Bool :=
   let v := VerifyCompression.digest x.leaf
-  writeNode (climbLoop (Signature.pop x.signature) x.header H 0 x.index v x.offset) == x.expected
+  matchesRoot (climbPath (Signature.pop x.signature) x.header H 0 x.index v x.offset) x.expected
 
 /-- Each lane has its own public seed, address, child order and sibling. -/
 def block (z : Nat) (x : Path) (v : Node) : Packed :=
@@ -50,7 +50,7 @@ def loop (xs : Eight Path) : Nat → Nat → Eight Node → Eight Node
 
 def finish8 (xs : Eight Path) : Eight Bool :=
   let vs := VerifyCompression.digest8 (xs.map Path.leaf)
-  xs.zipWith (fun x v ↦ writeNode v == x.expected) (loop xs H 0 vs)
+  xs.zipWith (fun x v ↦ matchesRoot v x.expected) (loop xs H 0 vs)
 
 /-- If any lane failed early, reuse the recovered leaves in the other lanes. -/
 def batch (xs : Eight (Option Path)) : Eight Bool :=

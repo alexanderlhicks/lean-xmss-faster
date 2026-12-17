@@ -20,7 +20,7 @@ def treePrefix (P : Bytes) : Bytes :=
 
 /-- The 76-byte parent input followed by Keccak padding. The right child's lanes start
 18 bytes after the left child's lanes, so their boundary falls inside lane 7. -/
-def parentBlock (template : Packed) (index : Nat) (left right : Node) : Packed :=
+@[inline] def parentBlock (template : Packed) (index : Nat) (left right : Node) : Packed :=
   { template with
     a04 := template.a04 ||| counterLane index
     a05 := left.lo

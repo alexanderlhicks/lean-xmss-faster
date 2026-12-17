@@ -28,6 +28,27 @@ theorem endpointsAndPath_eq (P : Bytes) (leaf : Nat) (sig : Bytes) (ds : List Na
   simp only [endpointsAndPathWith, popNodes_eq, Recover.endpoints_eq, endpoints, List.drop_drop,
     verifyHeader_eq, chainHeader, chainHead]
 
+theorem climbPacked_eq {α : Type} (pop : α → Node × α) (header : Packed)
+    (n z index : Nat) (state : Packed) (path : α) :
+    climbPacked pop header n z index state path =
+      climbLoop pop header n z index (digestNode state) path := by
+  induction n generalizing z index state path with
+  | zero => rfl
+  | succ n ih =>
+    rw [climbPacked, climbLoop]
+    cases pop path
+    dsimp only
+    rw [ih]
+    split <;> rfl
+
+theorem climbPath_eq {α : Type} (pop : α → Node × α) (header : Packed)
+    (n z index : Nat) (value : Node) (path : α) :
+    climbPath pop header n z index value path =
+      climbLoop pop header n z index value path := by
+  unfold climbPath
+  rw [climbPacked_eq]
+  simp [digestNode]
+
 theorem climbLoop_eq (header : Packed) (e n z : Nat) (value : Node) (path : Bytes) :
     climbLoop popNode header n z (e / 2 ^ z) value path =
       ((readNodes n path).zipIdx z).foldl (climbStep header e) value := by

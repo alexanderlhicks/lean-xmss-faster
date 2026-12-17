@@ -152,6 +152,7 @@ theorem climb_eq (P : Bytes) (value : Node) (e : Nat) (path : Bytes)
       Gen.climb (M := Id) (Gen.treeNode keccak P) (writeNode value) e (chunks path N) := by
   unfold climbWith Gen.climb
   dsimp only
+  rw [climbPath_eq]
   have h := climbLoop_eq (singleInit (treePrefix P).toArray) e H 0 value path
   rw [Nat.pow_zero, Nat.div_one] at h
   unfold treePrefix at h
@@ -170,9 +171,38 @@ theorem hasBytes_iff (n : Nat) (xs : Bytes) : hasBytes n xs = true ↔ xs.length
     omega
   | case3 n tail short => rw [hasBytes.eq_2 n tail short, decide_eq_true_eq]
 
+theorem matchesRoot_eq (value : Node) (expected : Bytes) :
+    matchesRoot value expected = (writeNode value == expected) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq]
+  unfold matchesRoot
+  split
+  · rename_i h
+    rw [hasBytes_iff] at h
+    simp only [popNode_eq, readChainValue_eq expected h, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · rintro ⟨⟨lo, mid⟩, hi⟩
+      have he : value = readNode expected := by
+        cases value
+        cases he : readNode expected
+        rw [he] at lo mid hi
+        simp_all
+      rw [he, writeNode_readNode expected h]
+    · rintro rfl
+      simp only [readNode_writeNode, and_self]
+  · rename_i h
+    rw [hasBytes_iff] at h
+    exact iff_of_false (by decide) (fun he ↦ h (he ▸ writeNode_length value))
+
+theorem checkRoot_eq {α : Type} (pop : α → Node × α) (e : Nat)
+    (root P : Bytes) (ends : List Node) (siblings : α) :
+    checkRoot pop e root P ends siblings =
+      (climbWith pop P (VerifyCompression.digest (VerifyCompression.prepare P e ends)) e siblings == root) :=
+  matchesRoot_eq _ _
+
 theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     verify pk e m sig = Ref.verify Keccak.keccakF1600 pk e m sig := by
-  unfold verify verifyParts verifyPartsWith checkRoot Ref.verify Gen.verify
+  unfold verify verifyParts verifyPartsWith Ref.verify Gen.verify
   simp only [ne_eq, hasBytes_iff]
   rw [← keccak_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
@@ -191,7 +221,7 @@ theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
     by_cases hw : List.sum ds ≠ T
     · simp only [ite_eq_left hw]
     · simp only [ite_eq_right hw]
-      rw [VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
+      rw [checkRoot_eq, VerifyCompression.digest_prepare, endpointsAndPath_eq, climb_eq _ _ _ _ hp hs,
         compress_eq, endpoints_eq _ _ _ _ hp hd, mapM_id]
 
 theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
@@ -209,8 +239,8 @@ theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     | none => rfl
     | some ds =>
       dsimp only
-      simp only [checkRoot, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq,
-        climbWith, Signature.climbLoop_eq, List.drop_drop]
+      simp only [checkRoot_eq, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq,
+        climbWith, climbPath_eq, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

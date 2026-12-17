@@ -282,6 +282,16 @@ private def checkRecovery : IO Unit := do
         throw (IO.userError s!"buffer reader mismatch at offset {offset}, length {size}")
     unless Fast.writeNode node == Fast.writeNode (Fast.readChainValue bytes) && tail == bytes.drop N do
       throw (IO.userError s!"node reader mismatch at length {size}")
+  let root := Fast.readChainValue data
+  let bytes := Fast.writeNode root
+  unless Fast.matchesRoot root bytes do throw (IO.userError "root comparison rejected a match")
+  for i in [:N] do
+    if Fast.matchesRoot root (bytes.modify i (· ^^^ 1)) then
+      throw (IO.userError s!"root comparison missed a change at byte {i}")
+  let zero : Fast.Node := ⟨0, 0, 0⟩
+  for n in [:N + 2] do
+    unless Fast.matchesRoot zero (List.replicate n 0) == (n == N) do
+      throw (IO.userError s!"root length check failed at {n}")
   let path := data.drop (V * N)
   let siblings := (Fast.readNodes H path).zipIdx
   let header := FastKeccak.singleInit (Fast.treePrefix P).toArray
@@ -307,6 +317,35 @@ private def verificationRows (file : String) : IO (List (Fast.Verification × Bo
     let expected ← IO.ofExcept (row.getObjValAs? Bool "expected")
     rows := rows.push ((⟨pk, e, m, sig.toByteArray⟩ : Fast.Verification), expected)
   return rows.toList
+
+/-- Compare the node-by-node loop with the packed loop on the same buffers.
+Use distinct paths and indices and check each result outside the timed region. -/
+private def benchPaths (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "no valid verification inputs")
+  let mut inputs := #[]
+  for x in valid do
+    let some path := Fast.BatchVerify.prepare x | throw (IO.userError "invalid path fixture")
+    let leaf := Fast.VerifyCompression.digest path.leaf
+    inputs := inputs.push (path, leaf)
+  let paths := inputs.toList
+  let roots := paths.map fun (p, _) ↦ p.expected
+  let run := fun (packed : Bool) ↦ paths.map fun (p, leaf) ↦
+    let pop := Fast.Signature.pop p.signature
+    if packed then Fast.climbPath pop p.header H 0 p.index leaf p.offset
+    else Fast.climbLoop pop p.header H 0 p.index leaf p.offset
+  let mut nodes := #[]
+  let mut packed := #[]
+  for i in [:201] do
+    let ((a, t), (b, u)) ← timePair i (fun _ ↦ run false) (fun _ ↦ run true)
+    unless a.map Fast.writeNode == roots && b.map Fast.writeNode == roots do
+      throw (IO.userError "authentication path disagreed with the public key")
+    if i > 0 then
+      nodes := nodes.push t
+      packed := packed.push u
+  let n := paths.length.toFloat
+  IO.println s!"{paths.length} paths, µs/path: nodes {median nodes / n}, packed {median packed / n}"
 
 private def benchBatch (file : String) : IO Unit := do
   let inputs ← verificationRows file
@@ -472,6 +511,7 @@ private def benchCached (file : String) : IO Unit := do
   IO.println s!"{xs.length} signatures, {hits} hits, µs/signature: buffered {us[0]!}, cold {us[1]!}, stream {us[2]!}"
 
 def main (args : List String) : IO Unit := do
+  if let ["--paths", file] := args then return ← benchPaths file
   if let ["--weights", file] := args then return ← benchWeights file
   if let ["--cached", file] := args then return ← benchCached file
   if let ["--batch", file] := args then return ← benchBatch file
@@ -483,7 +523,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --weights FILE, --cached FILE, --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0
