@@ -269,6 +269,17 @@ decoded nodes agree with the list reader. Both entry points use the same
 verification logic. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
 relates the array API to the reviewed specification on arbitrary inputs.
 
+[Fast.climbPath](Fast/VerifyPath.lean) keeps the Keccak state between
+successive parent hashes. Only the first 18 output bytes feed the next
+parent. Rebuilding the entire padded input from the header, address and
+children lets the compiler reuse the 200-byte buffer when it has a single
+owner. The [path proof](Proof/Fast/VerifyPath.lean) equates this loop to
+the node-by-node implementation for every starting height, index, state
+and sibling reader. The ordinary and batch verifiers compare the final
+node directly with the decoded public root. The [root comparison proof](Proof/Fast/Driver.lean)
+also covers wrong lengths, including short roots that would otherwise
+match after zero padding.
+
 [Fast.messageDigest](Fast/Driver.lean) packs the 122-byte message hash
 input directly into Keccak lanes. Five lanes cross field boundaries.
 The packer combines the two, four or six remaining bytes with the start
@@ -685,6 +696,47 @@ and paths that exercise each of the 32 index bits.
 .lake/build/bin/benchVerify --recovery
 .lake/build/bin/benchVerify-native --recovery
 ```
+
+#### Packed authentication paths
+
+The path benchmark prepares the leaves outside the timed region. It
+compares the node-by-node and packed loops on the same buffers and checks
+every result against its public root. With PyCryptodome installed and the
+native binaries built, use an available CPU to run the following commands.
+
+```sh
+python3 scripts/verification_inputs.py > /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify --paths /tmp/xmss24.jsonl
+taskset -c 11 .lake/build/bin/benchVerify-native --paths /tmp/xmss24.jsonl
+```
+
+For full independent verification, a separate local benchmark linked the
+previous and new buffered implementations into one process. It includes
+the changes to parent block construction and root comparison. Both tests
+used 24 valid signatures, alternated the order of the methods and recorded
+200 samples after one warm-up. We repeated each test 12 times on a shared
+AVX-512 host, pinning one process at a time to CPUs 4, 16, 22 and 25.
+
+| Operation | Baseline µs | Packed µs | Median paired reduction |
+| --- | ---: | ---: | ---: |
+| Native path, 32 levels | 23.50 | 22.60 | 3.7% |
+| Native buffered verification | 61.16 | 59.15 | 3.6% |
+| Portable path, 32 levels | 32.88 | 31.65 | 3.6% |
+| Portable buffered verification | 103.69 | 101.18 | 1.5% |
+
+Host load varied. The time columns are medians, and the percentages are
+medians of the change within each run. All 12 native runs improved for
+both operations. Some portable full-verification runs were slower.
+
+In a separate 12-run comparison we rotated `--cached`, `--batch` and
+leanVM 0.23.0 on the same cores. For each of the 24 prepared requests,
+the C harness called `lpq_xmss_verify` with the four-byte little-endian
+index prepended to the signature. It took 47.61 µs per signature.
+Lean took 65.30 µs for independent checks in `--cached` and 47.68 µs
+with one miss and 23 hits on the same block. With all inputs available,
+`--batch` took 41.07 µs per signature in groups of eight. This measures
+throughput and excludes time spent collecting a batch. The older
+measurements below predate the packed path loop.
 
 #### Direct message packing
 

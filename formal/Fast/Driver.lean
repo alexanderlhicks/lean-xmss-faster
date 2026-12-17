@@ -94,10 +94,18 @@ The continuation receives the expected root, public seed, endpoints and path cur
     let (ends, siblings) := endpointsAndPathWith pop P e data ds
     finish root P ends siblings
 
+/-- Compare the three parts of a root without serializing the computed node.
+Check the length before decoding because the node reader zero-fills short inputs. -/
+def matchesRoot (value : Node) (expected : Bytes) : Bool :=
+  if hasBytes N expected then
+    let root := (popNode expected).1
+    value.lo == root.lo && value.mid == root.mid && value.hi == root.hi
+  else false
+
 @[inline] def checkRoot {α : Type} (pop : α → Node × α) (e : Nat)
     (root P : Bytes) (ends : List Node) (siblings : α) : Bool :=
   let value := VerifyCompression.digest (VerifyCompression.prepare P e ends)
-  climbWith pop P value e siblings == root
+  matchesRoot (climbPath pop (verifyHeader P TREE 0) H 0 e value siblings) root
 
 @[inline] def verifyParts {α : Type} (pop : α → Node × α)
     (pk : Bytes) (e : Nat) (m R : Bytes) (data : α) : Bool :=
