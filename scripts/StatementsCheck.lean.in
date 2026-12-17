@@ -16,11 +16,11 @@ info: leanXMSS.unforgeability : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec
 #check @leanXMSS.unforgeability
 
 /--
-info: leanXMSS.multiUserUnforgeabilitySignMode : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme (2 ^ 40) (2 ^ 32)
+info: leanXMSS.unforgeabilityMultiUser : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme (2 ^ 40) (2 ^ 32)
   {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.sign, leanXMSS.Model.QueryKind.verifier} 158
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanXMSS.multiUserUnforgeabilitySignMode
+#check @leanXMSS.unforgeabilityMultiUser
 
 /--
 info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme @KEYGEN@ @VERIFY@
