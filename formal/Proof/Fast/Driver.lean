@@ -239,7 +239,7 @@ theorem verifyBuffer_eq (pk : Bytes) (e : Nat) (m : Bytes) (sig : ByteArray) :
     | none => rfl
     | some ds =>
       dsimp only
-      simp only [checkRoot_eq, endpointsAndPathWith, popNodes_eq, Signature.popNodes_eq,
+      simp only [checkRoot_eq, endpointsAndPathWith, readEndpoints_eq, popNodes_eq, Signature.popNodes_eq,
         climbWith, climbPath_eq, Signature.climbLoop_eq, List.drop_drop]
 
 /-- The full byte representation is used only to relate the two accessors

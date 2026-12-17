@@ -98,4 +98,55 @@ def endpoints (header : Packed) (ds : List Nat) (values : List Node) : List Node
   let g := collect 0 ds values
   restore ds values ⟨run header 0 g.zero, run header 1 g.one, run header 2 g.two⟩
 
+/-- The three groups that still need hashes, the endpoints already present
+in the signature and the cursor immediately following the last WOTS value. -/
+structure Partition (α : Type) where
+  zero : List Input
+  one : List Input
+  two : List Input
+  done : List Node
+  path : α
+
+/-- Classify a node immediately after reading it. Keep the chain address
+for unfinished values and store each value in just one list. -/
+@[specialize] def read {α : Type} (pop : α → Node × α) :
+    Nat → Nat → List Nat → α → Partition α
+  | 0, _, _, data => ⟨[], [], [], [], data⟩
+  | n + 1, i, ds, data =>
+    let (v, rest) := pop data
+    let g := read pop n (i + 1) ds.tail rest
+    match ds.headD 0 with
+    | 0 => { g with zero := (v, i) :: g.zero }
+    | 1 => { g with one := (v, i) :: g.one }
+    | 2 => { g with two := (v, i) :: g.two }
+    | _ => { g with done := v :: g.done }
+
+/-- Return endpoints in signature order. If the digits run out, all
+remaining values have the default starting digit zero. -/
+def merge : List Nat → List Node → List Node → List Node → List Node → List Node
+  | [], zero, _, _, _ => zero
+  | d :: ds, zero, one, two, done =>
+    match d with
+    | 0 =>
+      match zero with
+      | y :: ys => y :: merge ds ys one two done
+      | [] => []
+    | 1 =>
+      match one with
+      | y :: ys => y :: merge ds zero ys two done
+      | [] => []
+    | 2 =>
+      match two with
+      | y :: ys => y :: merge ds zero one ys done
+      | [] => []
+    | _ =>
+      match done with
+      | y :: ys => y :: merge ds zero one two ys
+      | [] => []
+
+@[specialize] def readEndpoints {α : Type} (pop : α → Node × α) (header : Packed)
+    (n : Nat) (ds : List Nat) (data : α) : List Node × α :=
+  let g := read pop n 0 ds data
+  (merge ds (run header 0 g.zero) (run header 1 g.one) (run header 2 g.two) g.done, g.path)
+
 end leanXMSS.Fast.Recover

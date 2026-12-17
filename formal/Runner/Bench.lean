@@ -255,10 +255,13 @@ Use a nonconstant signature so an ordering error changes the output. -/
 private def checkRecovery : IO Unit := do
   let P := (List.range N).map Nat.toUInt8
   let data := (List.range ((V + H) * N)).map fun i ↦ (i * 73 + i / N).toUInt8
+  let buf := data.toByteArray
   let check := fun e ds ↦ do
     let expected := Fast.endpoints P e data ds
     let (ends, path) := Fast.endpointsAndPath P e data ds
-    unless ends.map Fast.writeNode == expected.map Fast.writeNode && path == data.drop (V * N) do
+    let (nodes, offset) := Fast.endpointsAndPathWith (Fast.Signature.pop buf) P e 0 ds
+    unless ends.map Fast.writeNode == expected.map Fast.writeNode && path == data.drop (V * N) &&
+        nodes.map Fast.writeNode == expected.map Fast.writeNode && offset == V * N do
       throw (IO.userError s!"WOTS recovery mismatch at {e}")
   for digit in [:3] do
     for count in [:17] do
@@ -268,6 +271,7 @@ private def checkRecovery : IO Unit := do
     check e ((List.range V).map fun i ↦ (i + e) % 4)
   check 0 []
   check 0 [0, 1, 2, 3, 4]
+  for n in [V - 1, V, V + 1, 2 * V] do check 0 ((List.range n).map (· % 5))
   for expected in [0, 1, 7, 8, 9, 2 * N, MSG_LEN, SIG] do
     for size in List.range 10 ++ List.range' (expected - 9) 20 ++ [2 * SIG] do
       let xs := List.replicate size (0 : UInt8)
@@ -317,6 +321,42 @@ private def verificationRows (file : String) : IO (List (Fast.Verification × Bo
     let expected ← IO.ofExcept (row.getObjValAs? Bool "expected")
     rows := rows.push ((⟨pk, e, m, sig.toByteArray⟩ : Fast.Verification), expected)
   return rows.toList
+
+/-- Time recovery from the first signature node through the last WOTS endpoint.
+Headers and digits are prepared before timing. Both methods return the path offset. -/
+private def benchRecovery (file : String) : IO Unit := do
+  let rows ← verificationRows file
+  let mut entries := #[]
+  for (x, valid) in rows do
+    unless valid do continue
+    let seed := x.pk.drop N
+    let some ds := Fast.checkedDigits seed (x.pk.take N) x.index x.message (x.signature.extract 0 N).data.toList
+      | throw (IO.userError "unexpected digit weight")
+    entries := entries.push (Fast.verifyHeader seed CHAIN x.index, ds, x.signature)
+  if entries.isEmpty then throw (IO.userError "no valid verification inputs")
+  let inputs := entries.toList
+  let separate := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
+    let (vs, offset) := Fast.popNodes (Fast.Signature.pop buf) V N
+    (Fast.Recover.endpoints header ds vs, offset)
+  let direct := fun _ : Unit ↦ inputs.map fun (header, ds, buf) ↦
+    Fast.Recover.readEndpoints (Fast.Signature.pop buf) header V ds N
+  let (a, _, oldCount) ← measureBlock separate
+  let (b, _, newCount) ← measureBlock direct
+  let encode := fun (x : List Fast.Node × Nat) ↦ (x.1.map Fast.writeNode, x.2)
+  let expected := a.map encode
+  unless b.map encode == expected do throw (IO.userError "WOTS recovery disagreed")
+  let mut old := #[]
+  let mut new := #[]
+  for i in [:201] do
+    let ((x, t), (y, u)) ← timePair i separate direct
+    unless x.map encode == expected && y.map encode == expected do
+      throw (IO.userError "WOTS recovery changed during timing")
+    if i > 0 then
+      old := old.push t
+      new := new.push u
+  let n := entries.size.toFloat
+  IO.println s!"{entries.size} signatures, recovery heartbeats: separate {oldCount}, direct {newCount}"
+  IO.println s!"µs/signature for recovery: separate {median old / n}, direct {median new / n}"
 
 /-- Compare the node-by-node loop with the packed loop on the same buffers.
 Use distinct paths and indices and check each result outside the timed region. -/
@@ -515,6 +555,7 @@ def main (args : List String) : IO Unit := do
   if let ["--weights", file] := args then return ← benchWeights file
   if let ["--cached", file] := args then return ← benchCached file
   if let ["--batch", file] := args then return ← benchBatch file
+  if let ["--recovery", file] := args then return ← benchRecovery file
   if args == ["--recovery"] then return ← checkRecovery
   if args == ["--chains"] then return ← benchChains
   if args == ["--leaves"] then return ← benchLeaves
@@ -523,7 +564,7 @@ def main (args : List String) : IO Unit := do
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery, --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --paths FILE, --weights FILE, --cached FILE, --batch FILE, --recovery [FILE], --chains, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

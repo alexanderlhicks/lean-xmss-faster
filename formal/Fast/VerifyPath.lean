@@ -60,8 +60,7 @@ end Signature
 /-- The authentication path begins exactly where the last WOTS value ends. -/
 @[inline] def endpointsAndPathWith {α : Type} (pop : α → Node × α)
     (P : Bytes) (leaf : Nat) (data : α) (ds : List Nat) : List Node × α :=
-  let (values, path) := popNodes pop V data
-  (Recover.endpoints (verifyHeader P CHAIN leaf) ds values, path)
+  Recover.readEndpoints pop (verifyHeader P CHAIN leaf) V ds data
 
 abbrev endpointsAndPath := endpointsAndPathWith popNode
 

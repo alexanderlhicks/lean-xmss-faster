@@ -22,10 +22,61 @@ theorem popNodes_eq (n : Nat) (data : Bytes) :
   | succ n ih =>
     simp only [popNodes, popNode_eq, ih, readNodes, List.drop_drop, Nat.succ_mul, Nat.add_comm]
 
+/-- Reading directly into chain groups preserves the unread cursor as
+well as the order and address of every recovered node. -/
+private theorem read_merge_eq {α : Type} (pop : α → Node × α) (header : Packed)
+    (ds : List Nat) (n i : Nat) (data : α) :
+    let g := Recover.read pop n i (ds.drop i) data
+    let values := popNodes pop n data
+    (Recover.merge (ds.drop i) (Recover.run header 0 g.zero)
+      (Recover.run header 1 g.one) (Recover.run header 2 g.two) g.done, g.path) =
+      (((values.1.zipIdx i).map fun x ↦ Recover.single header (ds.getD x.2 0) x), values.2) := by
+  induction n generalizing i data with
+  | zero =>
+    simp only [Recover.read, popNodes, Recover.run_eq, List.map_nil, List.zipIdx_nil]
+    cases ds.drop i with
+    | nil => rfl
+    | cons d _ => match d with | 0 | 1 | 2 | _ + 3 => rfl
+  | succ n ih =>
+    have hd : (ds.drop i).headD 0 = ds.getD i 0 := by
+      simp only [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
+    dsimp only
+    rw [Recover.read, popNodes]
+    cases pop data with
+    | mk v rest =>
+      specialize ih (i + 1) rest
+      simp only [Recover.run_eq, Prod.mk.injEq] at ih
+      rw [← List.tail_drop] at ih
+      rw [List.zipIdx_cons, List.map_cons]
+      dsimp only
+      rw [← hd]
+      generalize ds.drop i = digits at ih ⊢
+      cases digits with
+      | nil =>
+        simp only [Recover.run_eq, List.map_cons, List.headD_nil, List.tail_nil, Recover.merge] at ih ⊢
+        rw [ih.1, ih.2]
+      | cons d digits =>
+        simp only [List.tail_cons] at ih
+        have done (k : Nat) : Recover.single header (k + 3) (v, i) = v := by
+          simp [Recover.single, chainNodesWith, show 3 - (k + 3) = 0 by omega]
+        match d with
+        | 0 | 1 | 2 | _ + 3 =>
+          simp only [List.headD_cons, List.tail_cons, Recover.merge, Recover.run_eq, List.map_cons,
+            done, ih.1, ih.2]
+
+theorem readEndpoints_eq {α : Type} (pop : α → Node × α) (header : Packed)
+    (n : Nat) (ds : List Nat) (data : α) :
+    Recover.readEndpoints pop header n ds data =
+      (recoverNodes header ds (popNodes pop n data).1, (popNodes pop n data).2) := by
+  rw [recoverNodes_eq]
+  have h := read_merge_eq pop header ds n 0 data
+  rw [List.drop_zero] at h
+  exact h
+
 theorem endpointsAndPath_eq (P : Bytes) (leaf : Nat) (sig : Bytes) (ds : List Nat) :
     endpointsAndPathWith popNode P leaf (sig.drop N) ds =
       (endpoints P leaf (sig.drop N) ds, sig.drop (N + V * N)) := by
-  simp only [endpointsAndPathWith, popNodes_eq, Recover.endpoints_eq, endpoints, List.drop_drop,
+  simp only [endpointsAndPathWith, readEndpoints_eq, popNodes_eq, endpoints, List.drop_drop,
     verifyHeader_eq, chainHeader, chainHead]
 
 theorem climbPacked_eq {α : Type} (pop : α → Node × α) (header : Packed)
