@@ -56,8 +56,15 @@ def main():
                     if width is not None:
                         if x86:
                             flags.append(f"-mprefer-vector-width={width}")
+                        # With the fused AVX-512 round body, depth 20 keeps the
+                        # rotates full-width. Prioritizing shorter live ranges
+                        # then reduces spills in Eight.eightRounds.
+                        fused = avx512 and kernel == "Eight"
+                        depth = 20 if fused else 24
                         flags.extend(["-mllvm", "-slp-threshold=-1000",
-                                      "-mllvm", "-slp-recursion-max-depth=24"])
+                                      "-mllvm", f"-slp-recursion-max-depth={depth}"])
+                        if fused:
+                            flags.extend(["-mllvm", "-greedy-reverse-local-assignment"])
                     if kernel in options:
                         # Keep Lake's module name, package and imports.
                         setup = source.with_suffix(".setup.json")
