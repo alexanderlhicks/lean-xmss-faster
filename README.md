@@ -1,11 +1,10 @@
 # lean-xmss-faster
 
 This downstream repository packages the readable leanXMSS reference and a proved native Lean
-implementation for replay, differential testing, and benchmarking. It starts at the audited
-leanXMSS commit `8bb05c9`. The [transition](https://github.com/alexanderlhicks/lean-xmss-faster/commit/2900b60)
-checks the generic reference against the reviewed oracle algorithms while both are present. The
-[transition fixup](https://github.com/alexanderlhicks/lean-xmss-faster/commit/3bc59ef) pins the reviewed
-domain strings, address encodings, key layout, and SHAKE read types in `StatementsCheck.lean`.
+implementation for replay, differential testing, and benchmarking. It tracks the 160-bit leanXMSS at
+upstream commit `3b90ffe`, the audit pin. `formal/Audit/Migration.lean` proves this tree's key
+generation, signing and verification equal to that commit's, query by query, and
+[`formal/AUDIT-DELTA.md`](formal/AUDIT-DELTA.md) lists every change to the pinned folders.
 
 > [!WARNING]
 > **Under audit.** The scheme is currently undergoing an audit and may change for security reasons. Do not use in production.
@@ -34,7 +33,7 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 
 | Task                       | Read                                                           |
 | -------------------------- | -------------------------------------------------------------- |
-| Implement the scheme       | [formal/Scheme/Core/Reference.lean](formal/Scheme/Core/Reference.lean) |
+| Implement the scheme       | [formal/Scheme/Spec.lean](formal/Scheme/Spec.lean) (normative), with its parameters and encodings in [formal/Scheme/Core/Reference.lean](formal/Scheme/Core/Reference.lean) |
 | Run the native implementations | [formal/README.md](formal/README.md#native-runners)  |
 | Check the security claims  | [formal/README.md](formal/README.md)                           |
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |

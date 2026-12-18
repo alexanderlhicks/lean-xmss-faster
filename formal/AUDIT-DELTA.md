@@ -1,79 +1,80 @@
-# What the audit of `8bb05c9` covers in this tree
+# What the audit pin `3b90ffe` covers in this tree
 
-The leanXMSS audit reviewed commit `8bb05c9`, which covers the headline theorems (`Statements/`), the model
-(`Model/`) and the scheme (`Scheme/`), with the proofs checked by Lean's kernel. This tree has since
-reorganized the scheme into one readable reference and added a fast implementation. This note lists
-every change to the reviewed folders and the check that covers it. A reader of the audit can use it to
-tell what still holds without reviewing the whole tree again.
+The upstream audit scope ([`audit/audit-scope.md`](../audit/audit-scope.md)) covers the 160-bit
+leanXMSS at upstream commit `3b90ffe`: the headline theorems (`Statements/`), the model (`Model/`) and
+the scheme (`Scheme/`), with the proofs checked by Lean's kernel. This tree moved the scheme's shared
+definitions into a readable reference and added a fast implementation. This note lists every change to
+the pinned folders and what checks each one, so a reader of the audit can tell what still holds without
+reviewing the whole tree again.
+
+An earlier audit reviewed the 143-bit scheme at `8bb05c9`. When this tree moved to the 160-bit
+parameters, `3b90ffe` replaced that pin and the 143-bit copy was removed.
 
 ## Summary
 
-The audited theorems are about `Spec.scheme`. In this tree, `Spec.scheme` keeps the same seed sampler.
-Its key generation, signing and verification are proved equal to the audited definitions, query by
-query (`Audit/Migration.lean`). The audited definitions are kept word for word in `Audit/Pin8bb05c9/`.
-`scripts/check_audit_copy.py` checks them against the pin's git blob IDs.
+The audited theorems are about `Spec.scheme`. In this tree `Scheme/Spec.lean` is upstream's file with
+its prelude (parameters, domain strings, address types, `be`, `toNat`, `chunks`, `adrs` and
+`SecretKey`) moved to `Scheme/Core/Reference.lean`, which the reference algorithms share. Its key
+generation, signing and verification are proved equal to the pinned definitions, query by query
+(`Audit/Migration.lean`). The pinned definitions are kept word for word in `Audit/Pin3b90ffe/`, and
+`scripts/check_audit_copy.py` checks them against the pin's git blob IDs. `StatementsCheck.lean` pins
+the theorem statements, these equalities, and every parameter, domain string, address type, read length
+and the secret-key layout by value. The kernel checks all the proofs again in every build, and
+`AxiomsCheck.lean` checks their axioms. So the audit's reading of what the headline theorems say carries
+over to this tree unchanged. The audit's assurance about the proofs carries over to the extent that it
+rests on the kernel check, which every build repeats.
 
-`StatementsCheck.lean` pins the following by value:
+## Changes to the pinned folders
 
-- the theorem statements;
-- these equalities;
-- every parameter, domain string and address type;
-- the SHAKE256 read lengths;
-- the secret-key layout.
-
-The kernel checks all the proofs again in every build, and `AxiomsCheck.lean` checks their axioms. So the
-audit's reading of what the headline theorems say carries over to this tree unchanged. The audit's
-assurance about the proofs carries over insofar as it rests on the kernel check, which every build
-repeats.
-
-## Changes to the reviewed folders
-
-| Reviewed file at `8bb05c9` | In this tree | Checked by |
+| File at `3b90ffe` | In this tree | Checked by |
 | --- | --- | --- |
-| `Statements/Security.lean`, `Correctness.lean`, `Costs.lean`, `RandomPermutationModel.lean` | unchanged | `git diff 8bb05c9 -- formal/Statements` shows only the new `Implementation.lean` |
-| `StatementsCheck.lean` | the audited text plus new sections: implementation theorems, the audit equalities, values of the parameters, encodings and key layout. The one changed line is the `#print` of `Model.KeccakState`, now an abbreviation | `example : leanXMSS.Model.KeccakState = Vector UInt64 25 := rfl` next to it |
+| `Statements/` | unchanged | `git diff 3b90ffe -- formal/Statements` shows only the new `Implementation.lean` |
+| `StatementsCheck.lean` | the pinned text plus new sections: implementation theorems, the audit equalities, values of the parameters, encoders and key layout. The one changed line is the `#print` of `Model.KeccakState`, now an abbreviation | `example : leanXMSS.Model.KeccakState = Vector UInt64 25 := rfl` next to it |
 | `Model/RandomPermutationModel.lean` | `KeccakState` is an abbreviation of `leanXMSS.KeccakState`, the same type `Vector UInt64 25` | the same `example` |
-| Other `Model/` files | unchanged | `git diff 8bb05c9 -- formal/Model` |
+| Other `Model/` files | unchanged | `git diff 3b90ffe -- formal/Model` |
 | `Scheme/Keccak.lean`, `Scheme/Shake.lean` | moved to `Scheme/Core/`, which imports only Lean's `Init`. SHAKE256 now flattens the squeezed blocks once (`readPrefix`) instead of once per byte | `Audit/Migration.lean`: `Keccak.keccak256With_eq` and `Keccak.shake256With_eq` (via `readPrefix_eq`) |
-| `Scheme/Spec.lean` | the algorithms are in `Scheme/Core/Reference.lean`, written over any monad and any two hashes. `Scheme/Spec.lean` instantiates them with the permutation oracle | `Audit/Migration.lean`: `Spec.keygen_eq`, `Spec.sign_eq` (through `randomizer_eq` and `path_eq`), `Spec.verify_eq`, pinned in `StatementsCheck.lean` |
-| Parameters, `TAG`, `CONTEXT`, `FRAME`, address types, `adrs`, `SecretKey` | moved to `Scheme/Core/Reference.lean` | pinned by value or by `#print` in `StatementsCheck.lean` |
-| `xofBytes`, `XofRead` (in `Proof/Generic/HashSignatures.lean`) | moved to `Scheme/Core/Reference.lean`, so that the reference states its own read lengths | pinned by value (`1296`, `50`) and by `#print` in `StatementsCheck.lean` |
+| `Scheme/Spec.lean` | upstream's algorithms word for word. The prelude moved to `Scheme/Core/Reference.lean`. The new `oracleShake` adapts `shake256` to the reference's read lengths | `Audit/Migration.lean`: `Spec.keygen_eq`, `Spec.sign_eq` (through `randomizer_eq` and `path_eq`), `Spec.verify_eq`, pinned in `StatementsCheck.lean` |
+| Parameters, `TAG`, `CONTEXT`, `FRAME`, address types, `be`, `toNat`, `adrs`, `SecretKey` | moved to `Scheme/Core/Reference.lean` | pinned by value or by `#print` in `StatementsCheck.lean` |
+| `chunks` | moved to `Scheme/Core/Reference.lean` as a first-order recursion instead of `List.toChunks` | `Audit/Migration.lean`: `chunks_eq`; `Proof/Spec/Lists.lean`: `chunks_eq_toChunks` |
+| `Tests/Spec.lean` | the `#guard` that signs at leaf index 235 of `lowSecretKey` is replaced by a comment. It is the one evaluation that rebuilds 2^10 one-time keys | `Tests/SigningCorpus.jsonl` replays the same key, index, message and signature through both native runners |
 
-`Proof/` changed where it referred to moved definitions, and it gained the bridges to the fast
-implementation. In `Proof/Signing/Generic.lean`, the audited equalities between the specification and
-the generic combinators of `HashSignatures.lean` now go through the reference. Every build checks `Proof/`
-with the kernel, and `AxiomsCheck.lean` checks its axioms.
+`Proof/` changed where it referred to moved definitions. It also gained the bridges to the fast
+implementation and the forward-query proof (`Proof/Spec/Forward.lean`, `ForwardQueries.lean`). The
+edits to upstream proof files are small:
 
-## The transition commits, and what this tree adds
+- The generic algorithms of `Proof/Signing/Generic.lean` (`Gen.th` to `Gen.verify`) moved to
+  `Scheme/Core/Reference.lean`, where they are the reference. `XofRead` and `xofBytes` moved there
+  from `Proof/Generic/HashSignatures.lean`, so that the reference states its own read lengths. The
+  equalities between the specification and these algorithms stay in `Proof/Signing/Generic.lean`.
+- Proofs that unfold `chunks` first rewrite it to `toChunks` with `chunks_eq_toChunks`
+  (`Proof/Correctness/Fixed.lean`, `Proof/Quantum/Xmss/`, and `BridgeOts`, `BridgeVerify`, `Codec`,
+  `Counted` and `Decode` in `Proof/Spec/`).
+- Proofs about SHAKE256's squeeze go through `readPrefix` (`Proof/Quantum/Xmss/Switch.lean`,
+  `Proof/Transfer/Lanes.lean`, `Proof/Transfer/CostCombinators.lean`). `Proof/Transfer/Lanes.lean` also
+  writes `Digest256.toBytes d` for `d.toBytes` in two statements.
 
-Commit `2900b60` moved the algorithms into the reference and removed the audited `Scheme/Spec.lean`
-definitions in the same step. It re-proved the generic equalities in `Proof/Signing/Generic.lean`
-(`keygen_eq`, `path_eq`, `signTries_eq`, `verify_eq`, `sign_eq`) against the new specification. These
-relate the specification to the proof's own combinators, not to the audited text.
+Every build checks `Proof/` with the kernel. `AxiomsCheck.lean` checks its axioms, and now also those of
+the audit equalities and of the fast implementation's theorems.
 
-The moved constants were not pinned until `3bc59ef`, so nothing showed that the new reference computes
-what the audited one computed. That pin pass fixed the values. This tree closes the remaining gap with a
-durable check rather than a transition commit:
+## How the pinned copy is checked
 
-- the audited text is kept in `Audit/Pin8bb05c9/`, which nothing else imports;
-- `Audit/Migration.lean` proves key generation, signing and verification equal to it.
-
-The check stays in the build. A later edit to the reference that changes what it computes fails the
-build.
+The pinned text is kept in `Audit/Pin3b90ffe/`, which nothing else imports. `Audit/Migration.lean`
+proves key generation, the path, signing and verification equal to it. The check stays in the build,
+so a later edit to the reference that changes what it computes fails the build.
 
 ## What a reader of the audit should read anew
 
 1. `Statements/Implementation.lean`. These are new claims, not covered by the audit:
    - the fast runners agree with the specification on every input;
    - the specification only makes forward queries to the permutation;
-   - bounded signing agrees with the specification.
+   - bounded, cached and parallel signing agree with the specification's search.
 2. The executable trust boundary. The theorems are about Lean definitions. The runners execute their
    compiled code, so they also trust Lean's compiler and runtime. The shared import policy
    (`vendor/hashsig-tools/HashSigTools/Runner/ImportPolicy.lean`) and the two
    import checks ensure that neither runner links an `@[extern]` or `@[implemented_by]` override, and that
    the reference runner links no `@[csimp]` substitution.
-3. `Audit/Pin8bb05c9/` against `8bb05c9`, checked with `scripts/check_audit_copy.py` or with `git diff`
-   after undoing the namespace. Also the statements of `Audit/Migration.lean` in `StatementsCheck.lean`.
+3. `Audit/Pin3b90ffe/` against `3b90ffe` (`scripts/check_audit_copy.py`, or `git diff` after undoing the
+   namespace), and the statements of `Audit/Migration.lean` in `StatementsCheck.lean`.
 4. Optionally, `Scheme/Core/Reference.lean`, the readable reference. The equalities above make reading it
    unnecessary for the audit's conclusions.
 
@@ -82,10 +83,10 @@ build.
 ```sh
 cd formal
 lake build                              # every proof, StatementsCheck, AxiomsCheck, Tests
-python3 scripts/check_audit_copy.py     # Audit/Pin8bb05c9/ is the audited text
-git diff 8bb05c9 -- Statements Model StatementsCheck.lean
+python3 scripts/check_audit_copy.py     # Audit/Pin3b90ffe/ is the pinned text
+git diff 3b90ffe -- Statements Model StatementsCheck.lean
 ```
 
-Still open: independent kernel replays (nanoda, and other external checkers) of the audit pin and of
-this tree. A replay of leanSPHINCS needed over 80 GB on a 94 GB shared host, so these runs need a larger
-or idle machine.
+Still open: independent kernel replays (nanoda and other external checkers) of the audit pin and of this
+tree. For leanSPHINCS on a 94 GB shared host, nanoda needed over 80 GB, so the run needs a larger or
+idle machine.
