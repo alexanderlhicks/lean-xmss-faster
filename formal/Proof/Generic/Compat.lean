@@ -24,15 +24,16 @@ def tweakBytes (domain : HashDomain) : HashInput :=
 /-- The hash input `P || A || payload` of every tweakable hash call. -/
 def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) : HashInput :=
-  littleEndianBytes 18 parameter ++ tweakBytes domain ++ payload
+  littleEndianBytes 20 parameter ++ tweakBytes domain ++ payload
 
 theorem thInput_hashDomainFields (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
     thInput parameter (hashDomainFields domain) payload =
       tweakableHashInput parameter domain payload := rfl
 
-/-- The signer returned the forgery (`leanXMSS.Transfer.SufCma.SignerReturnedForgery`). -/
+/-- The signer returned the forgery (`leanXMSS.Transfer.SufCma.SignerReturnedForgery` at the requests'
+messages). -/
 abbrev SigningTranscript.Contains (log : OracleSpec.QueryLog SigningOracleSpec) (forgery : Forgery) : Prop :=
-  leanXMSS.Transfer.SufCma.SignerReturnedForgery log ⟨forgery.leafIndex, forgery.message⟩ forgery.signature
+  leanXMSS.Transfer.SufCma.SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature
 
 end leanXMSS.Generic

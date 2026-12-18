@@ -8,7 +8,8 @@ public import Proof.Generic.HashSignatures
 /-!
 # Little- and big-endian bytes
 
-`le`, `ofLe`, and the spec's `be` and `toNat` (`Scheme/Spec.lean`) and the proofs' `littleEndianBytes`
+The proofs' `le` and `ofLe` (here: the spec writes every integer big-endian), the spec's `be` and
+`toNat` (`Scheme/Spec.lean`), and the proofs' `littleEndianBytes`
 and `bigEndianBytes` (`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`,
 `le n` reads back by `ofLe` modulo `256^n`, and the big-endian forms are the reversed little-endian
 ones.

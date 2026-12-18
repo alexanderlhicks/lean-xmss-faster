@@ -22,7 +22,7 @@ roots = ["leanXMSS", "Model", "Scheme", "Statements", "Proof", "AxiomsCheck", "S
 globs = ["leanXMSS", "Model.+", "Scheme.+", "Statements.+", "Proof.+", "AxiomsCheck", "StatementsCheck"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
 
-# The audited scheme (`Audit/Pin8bb05c9/`, verbatim at audit pin 8bb05c9) and the proof that this tree's
+# The upstream scheme (`Audit/Pin3b90ffe/`, verbatim at upstream commit 3b90ffe) and the proof that this tree's
 # specification computes the same (`Audit/Migration.lean`). Only the two checks import it.
 [[lean_lib]]
 name = "Audit"
@@ -56,3 +56,10 @@ root = "Runner.Fast"
 [[lean_exe]]
 name = "benchVerify"
 root = "Runner.Bench"
+
+# Comparator challenge module (excluded from `defaultTargets` and `AxiomsCheck` because it states the
+# headline theorems with `sorry` proofs). Run `lake comparator` from `formal/`.
+[[lean_lib]]
+name = "Challenge"
+roots = ["Challenge"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }

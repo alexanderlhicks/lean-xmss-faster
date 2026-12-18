@@ -91,7 +91,7 @@ theorem xofPrefix_toNat (read : XofRead) (output : XofOutput) :
 /-- How SHAKE256 is read in the two models: over the permutation as a little-endian number
 (`xofReading`), with the random oracle as the prefix that a call reads of its answer (`xofPrefix`).
 The two agree. -/
-noncomputable def xofReadingOf : XofReading XofOutput XofRead 136 10 xofBytes where
+noncomputable def xofReadingOf : XofReading XofOutput XofRead 136 12 xofBytes where
   e₂ := bytesEquivBitVec xofBytes
   len := XofRead.bytes
   cut := xofPrefix
@@ -147,15 +147,19 @@ theorem simulateQ_foldPath (node : ℕ → ℕ → HashInput → OracleComp spec
   | l + 1, value => by
     simp only [foldPath, simulateQ_bind, simulateQ_foldPath]
 
-theorem simulateQ_buildTree (leaf : ℕ → OracleComp spec Digest)
+theorem simulateQ_buildTree (kept : ℕ) (surrogate : ℕ → OracleComp spec Digest)
+    (leaf : ℕ → OracleComp spec Digest)
     (node : ℕ → ℕ → HashInput → OracleComp spec Digest) :
     ∀ (level index : ℕ),
-      simulateQ impl (buildTree leaf node level index) =
-        buildTree (fun i ↦ simulateQ impl (leaf i)) (fun l i x ↦ simulateQ impl (node l i x))
-          level index
-  | 0, _ => by simp [buildTree]
+      simulateQ impl (buildTree kept surrogate leaf node level index) =
+        buildTree kept (fun l ↦ simulateQ impl (surrogate l)) (fun i ↦ simulateQ impl (leaf i))
+          (fun l i x ↦ simulateQ impl (node l i x)) level index
+  | 0, _ => by simp only [buildTree]; split <;> rfl
   | l + 1, index => by
-    simp only [buildTree, simulateQ_bind, simulateQ_buildTree]
+    simp only [buildTree]
+    split
+    · rfl
+    · simp only [simulateQ_bind, simulateQ_buildTree]
 
 end Combinators
 
@@ -238,10 +242,10 @@ theorem simulateQ_treeFoldWithHash (parameter : PublicParameter) (key : LeafInde
       value) = treeFold queryPermutation parameter key path levels value := by
   simp only [treeFoldWithHash, treeFold, simulateQ_foldPath, simulateQ_tweakableHashWithHash]
 
-theorem simulateQ_verifyWithHash (publicKey : PublicKey) (index : LeafIndex) (message : Message)
+theorem simulateQ_verifyWithHash (publicKey : PublicKey) (message : Message)
     (signature : Signature) :
-    simulateQ σ (verifyWithHash (m := OracleComp SchemeHashSpec) publicKey index message signature) =
-      verify queryPermutation publicKey index message signature := by
+    simulateQ σ (verifyWithHash (m := OracleComp SchemeHashSpec) publicKey message signature) =
+      verify queryPermutation publicKey message signature := by
   simp only [verifyWithHash, verify, simulateQ_bind, simulateQ_otsLeafWithHash]
   congr 1; funext leaf
   rcases leaf with _ | leaf
@@ -253,6 +257,8 @@ end Verification
 namespace KeyGenerationAndSigning
 
 open Verification leanXMSS.HashSig.OverPermutation
+
+variable [Pruning]
 
 theorem simulateQ_xofWithHash (input : HashInput) (read : XofRead) :
     simulateQ σ (xofWithHash (m := OracleComp SchemeHashSpec) input read) =
@@ -302,13 +308,19 @@ theorem simulateQ_otsSignWithHash (parameter : PublicParameter) (prfKey : PrfKey
     simulateQ_oracleHashWithHash, simulateQ_otsSignFromWithHash, bind_assoc,
     pure_bind]
 
+theorem simulateQ_surrogateWithHash (parameter : PublicParameter) (seed : MasterSeed)
+    (level : ℕ) :
+    simulateQ σ (surrogateWithHash (m := OracleComp SchemeHashSpec) parameter seed level) =
+      surrogate queryPermutation parameter seed level := by
+  simp only [surrogateWithHash, surrogate, simulateQ_bind, simulateQ_pure, simulateQ_xofWithHash]
+
 theorem simulateQ_treeNodeWithHash (parameter : PublicParameter) (seed : MasterSeed)
     (level index : ℕ) :
     simulateQ σ (treeNodeWithHash (m := OracleComp SchemeHashSpec) parameter seed level index) =
       treeNode queryPermutation parameter seed level index := by
   simp only [treeNodeWithHash, treeNode, simulateQ_buildTree, simulateQ_bind,
     simulateQ_oneTimePublicKeyWithHash, simulateQ_leafHashWithHash,
-    simulateQ_tweakableHashWithHash]
+    simulateQ_tweakableHashWithHash, simulateQ_surrogateWithHash]
 
 theorem simulateQ_treePathWithHash (parameter : PublicParameter) (seed : MasterSeed)
     (key : LeafIndex) :
@@ -325,7 +337,10 @@ theorem simulateQ_keygenFromSeedWithHash (seed : MasterSeed) :
 theorem simulateQ_signWithHash (secretKey : SecretKey) (index : LeafIndex) (message : Message) :
     simulateQ σ (signWithHash (m := OracleComp SchemeHashSpec) secretKey index message) =
       sign queryPermutation secretKey index message := by
-  simp only [signWithHash, sign, simulateQ_bind, simulateQ_otsSignWithHash]
+  simp only [signWithHash, sign]
+  split
+  · simp
+  simp only [simulateQ_bind, simulateQ_otsSignWithHash]
   congr 1; funext signed
   rcases signed with _ | ⟨randomizer, values⟩
   · simp
@@ -334,6 +349,8 @@ theorem simulateQ_signWithHash (secretKey : SecretKey) (index : LeafIndex) (mess
 end KeyGenerationAndSigning
 
 namespace RandomPermutationModel
+
+variable [Pruning]
 
 /-- **The statement's leanXMSS is the hash-query scheme over `π`.** -/
 theorem scheme_eq :
@@ -346,7 +363,7 @@ theorem scheme_eq :
   · funext secretKey request
     exact (KeyGenerationAndSigning.simulateQ_signWithHash _ _ _).symm
   · funext publicKey forgery
-    exact (Verification.simulateQ_verifyWithHash _ _ _ _).symm
+    exact (Verification.simulateQ_verifyWithHash _ _ _).symm
 
 /-- **leanXMSS in the random-permutation model, from the hash-query scheme over `π`.** -/
 theorem advantageAtMost_of_overPermutation {bound : ℕ → ℝ≥0∞}

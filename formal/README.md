@@ -5,9 +5,10 @@ To review the formally verified proofs, read the following three folders:
 | Folder | Content |
 |---|---|
 | [`Statements/`](Statements) | The high-level theorems (see below) of leanXMSS. |
-| [`Model/`](Model) | The random permutation model, what a stateful signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
-| [`Scheme/Core/`](Scheme/Core) | The algorithms and the Keccak sponges. `Scheme/Spec.lean` instantiates them with the permutation oracle. |
-| [`Audit/`](Audit) | The scheme as the audit of `8bb05c9` reviewed it, word for word, and the proof that `Scheme/` computes the same. See [AUDIT-DELTA.md](AUDIT-DELTA.md). |
+| [`Model/`](Model) | The classical and quantum random permutation models, what a stateful signature scheme is, correctness, strong unforgeability, the costs of the honest parties. |
+| [`Scheme/Core/`](Scheme/Core) | The Init-only reference for leanXMSS, Keccak-f, Keccak-256 and SHAKE256. |
+| [`Scheme/Spec.lean`](Scheme/Spec.lean) | The specification's algorithms, word for word as upstream writes them, over the model's oracle hashes and the shared definitions of `Scheme/Core/`. |
+| [`Audit/`](Audit) | The scheme at the audit pin `3b90ffe`, word for word, and the proof that `Scheme/` computes the same. See [AUDIT-DELTA.md](AUDIT-DELTA.md). |
 
 Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
 `Scheme/` tells you which scheme that is.
@@ -19,17 +20,52 @@ the reference.
 
 ### Security and correctness
 
-- `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 143 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
-  index twice is a loss. See below for nuances on the bit-security notion.
-- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
-  signature, except with negligible probability.
+A key may be pruned to the leaf indices below `2^b`, for `b ≤ 32` (`Spec.scheme b`; `b = 32` is the whole tree): it
+generates the `2^b` one-time keys of those leaf indices and the tree above them, and at each level `z` from `b` up
+replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE256(P ‖ A(8, 0, z, 1) ‖ S)` read to 20
+bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
+The verifier is the same for every `b`.
+
+**One key per seed.** A seed generates one key, at one pruning `b`. The application must never generate a second key
+from a seed it has used, whatever the pruning: in particular it must not use a seed for `b = 20` and later the same
+seed for `b = 21` to extend the key. To sign at more leaf indices, it generates a new key from a fresh, uniformly
+random seed. The theorems sample an independent seed for every key and prove nothing about two keys of one seed
+(see [`SECURITYMODEL.md`](SECURITYMODEL.md#one-key-per-seed)).
+
+- `unforgeability` (`Statements/Security.lean`): for any fixed `b`, proof of strong unforgeability (SUF-CMA) in the
+  random permutation model, at 159 bits, for one user with a key pruned at `b`. The adversary chooses the leaf index
+  of each signing request; a forgery for a user to which it requested one leaf index twice does not win. See
+  [`SECURITYMODEL.md`](SECURITYMODEL.md) for nuances on the bit-security notion.
+- `unforgeabilityMultiUser` (`Statements/Security.lean`): for any fixed `b`, strong unforgeability for the multi-user
+  setting, at 158 bits for up to `2^40` users, all with keys pruned at `b` (see [`SECURITYMODEL.md`](SECURITYMODEL.md)
+  for more details, and for users with different prunings).
+- `qrpmUnforgeability` and `multiUserQrpmUnforgeability` (`Statements/QuantumSecurity.lean`): for any fixed `b`,
+  proofs of single-user and multi-user (up to `2^40` users, all pruned at `b`) strong unforgeability in the quantum
+  random permutation model (QRPM) against parallel coherent `π`/`π⁻¹` adversaries, with closed-form `(P, q)` bounds and
+  a `1/2` guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. See [`SECURITYMODEL.md`](SECURITYMODEL.md).
+- `correctness` (`Statements/Correctness.lean`): for any fixed `b`, a seed, a leaf index below `2^b` and a message, the
+  signer returns a valid signature, except with negligible probability.
 
 ### Performance
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation and of verification.
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`266 · 2^b + 2 · (32 − b)` calls of
+  `π`) and of verification (126).
 - `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
-  chooses, except with negligible probability.
+  chooses, except with negligible probability, for any fixed `b`.
+
+### Executable operations
+
+[`Implementation.verify_eq_reviewed`](Statements/Implementation.lean) proves that the fast Lean
+verifier agrees on every public key, message and signature with the oracle specification interpreted
+over Keccak-f[1600]. [`Implementation.verifyBuffer_eq_reviewed`](Statements/Implementation.lean)
+proves the same result for a signature supplied as a `ByteArray`. The theorems for key generation at
+every pruning `b`, signing, bounded signing, the randomizer search, Keccak-256 and SHAKE256, and the
+forward-only query theorems, are pinned in `StatementsCheck.lean`.
+
+The audit pin is upstream `3b90ffe0b12ca3686240cb4024d1c30a3e7bc345`, the 160-bit scheme that
+[`audit/audit-scope.md`](../audit/audit-scope.md) scopes. An earlier audit reviewed the 143-bit scheme at
+`8bb05c9cf45d2e1b88e7183acb883ec7420a9425`. [AUDIT-DELTA.md](AUDIT-DELTA.md) lists what changed
+relative to the pin.
 
 ### Modeling
 
@@ -37,29 +73,36 @@ the reference.
   proof that the random permutation model of `Model/RandomPermutationModel.lean` is equivalent to a uniformly random
   bijection of `KeccakState` drawn at the start.
 
-## Defining bits of security
+## Security model
 
-Bit security of hash-based signatures depends on which calls count as the adversary's work. For this, see Kudinov,
-Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
-definition is their *Definition 5*.
-
-Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
-oracle (`π` and `π⁻¹`), and also the 112 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
-most conservative mode, `{q_H}`, our bound becomes `(q + 112) / 2^143`.
+The classical and quantum security games (with several users and leaf indices), the definition of bits of security, the
+multi-user theorems and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). The
+model follows leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the
+adversary requested one leaf index twice does not win. Both the classical and quantum theorems hold for every pruning
+`b`, with all users pruned at the same `b` (for users with different prunings, see *Users with different prunings*).
 
 ## Check
 
 ```sh
 lake exe cache get    # Mathlib's prebuilt files
 lake build            # every proof
+lake comparator       # sandboxed statement, axiom, and kernel check against Challenge.lean (needs bwrap)
 ```
 
 The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
-are stated with are the ones written there) and the Lean known answers in `Tests/`. The signing
-known answer that rebuilds 1,024 one-time keys runs in the native corpus replay.
+are stated with are the ones written there) and the Lean known answers in `Tests/`. The signing known answer
+that rebuilds 1,024 one-time keys (upstream's `sign lowSecretKey 235` in `Tests/Spec.lean`) runs in the native
+corpus replay instead ([`Tests/SigningCorpus.jsonl`](Tests/SigningCorpus.jsonl)).
+`python3 scripts/check_audit_copy.py` checks that `Audit/Pin3b90ffe/` is the text at the audit pin.
 
-`python3 scripts/check_audit_copy.py` checks that `Audit/Pin8bb05c9/` is the audited text.
+`Challenge.lean` (configured by `comparator.json`) states all 9 headline theorems using only `Model/` and
+`Scheme/Spec.lean`, with no `Proof/` imports. Running `lake comparator` independently verifies in a `bwrap`
+sandbox that `leanXMSS` proves those exact statements using only `[propext, Quot.sound, Classical.choice]`,
+closing `lake build`-only gaps such as `debug.skipKernelTC` or instance/delaborator overrides in `Proof/`.
+
+The security proof is adapted from leanVM's `formal/lean_xmss`, the quantum random permutation model infrastructure
+from `lean-sphincs`, and parts of the Keccak and permutation models from leanVM's `formal/`.
 
 ## Native runners
 
@@ -71,29 +114,38 @@ runs reference code at fast speed, and states what the compiled runners trust be
 lake build ref fast HashSigTools.Runner.ImportPolicy
 lake env lean scripts/CheckReferenceImports.lean
 lake env lean scripts/CheckFastImports.lean
-python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl \
+  Tests/SigningSearches.jsonl Tests/RetainedLevels.jsonl
 python3 scripts/check_signing_cache.py
 ```
 
-Each executable reads one JSON request per line and writes one response. Both accept the same verification and signing requests.
-`verify` takes hex fields `pk`, `message`, and `signature`, plus a numeric `index`.
-`sign` takes a hex `message`, an `index`, and the decoded `key` object returned by keygen.
-`keccak` and `shake` take hex `data`. SHAKE also takes the byte count `size`.
+Each executable reads one JSON request per line and writes one response. Both accept the same requests.
+`keygen` takes a hex `seed` and the pruning `b` (at most 32) and returns the public key `pk` and the
+decoded `key` object: `seed`, `P`, `prf`, `root`, `b` and the stored levels `upper`, from level
+`min(10, b)` to the root. `sign` takes a hex `message`, an `index` and a `key`. `verify` takes hex
+fields `pk`, `message` and `signature`; the signature carries its leaf index. `keccak` and `shake`
+take hex `data`. SHAKE also takes the byte count `size`.
 
 `signBounded` takes the same fields as `sign` plus a numeric `limit`. It returns an object
-with `signature` (hex or null) and `tries`. Invalid messages and leaf indices return zero
-tries. `randomizerTries` takes hex `P`, `root`, `message`, and `base` (big-endian), plus
+with `signature` (hex or null) and `tries`. Invalid messages and leaf indices from `2^b` up return
+zero tries. `randomizerTries` takes hex `P`, `root`, `message`, and `base` (big-endian), plus
 numeric `index`, `limit`, and `start`. It returns `found` (randomizer and digits, or null) and
 `tries`. The [search fixtures](Tests/SigningSearches.jsonl) cover zero attempts, exhaustion just
-below the first match, a hit in each of the eight positions, all remaining batch lengths,
-nonzero starts and wraparound.
-The theorem for `signTriesWith` covers every limit, cache depth, tree height, and leaf bound.
+below a match, a start on the match, the next match, starts up to eight before a match with limits
+four and eight, other leaf indices and message lengths, wraparound modulo `2^160` and the carry out
+of the randomizer's low 16 bits. The theorem for `signTriesWith` covers every limit.
 
-By default each signing request rebuilds its 1,024-leaf block. Start
+All fixtures come from upstream's Python reference signer `evm/xmss.py` through
+[`scripts/make_fixtures.py`](scripts/make_fixtures.py), which swaps in faster sponges after checking
+them against xmss.py's own (`scripts/pyxmss.py`). No Lean code computes an expected value. The
+verification corpus holds the vectors of `Tests/Spec.lean` with the tampered variants that file
+checks, and signatures at the lowest and highest leaf indices.
+
+By default each signing request rebuilds the `2^c`-leaf block of its leaf index, `c = min(10, b)`. Start
 `.lake/build/bin/fast --cache-block` to reuse one [lower tree](Fast/SigningBlock.lean)
 across `sign` and `signBounded` requests in the same process. This retains the secret
 seed, public parameter and tree until a successful signature replaces the block or
-the session ends. Reuse requires the same seed, public parameter and aligned block
+the session ends. Reuse requires the same seed, public parameter, block height and aligned block
 of indices. The PRF key, root and upper siblings come from the current request.
 Invalid requests and exhausted searches leave the cache unchanged. The caller must
 still allocate each leaf index only once. The runner does not track used indices.
@@ -104,9 +156,10 @@ count agree with stateless signing for every incoming block and attempt limit.
 against the reviewed bounded signing. `Implementation.signCachedUsing_eq_reviewed`,
 `Implementation.keygenUsing_eq_reviewed` and `Implementation.randomizerTriesUsing_eq_reviewed`,
 also pinned, cover the `--parallel` runner.
-The [session test](scripts/check_signing_cache.py) checks key changes, failed searches
-and the transition from leaf 1,023 to 1,024 in all four combinations of cache and
-parallel settings. It also compares key generation at heights 9, 10 and 11.
+The [session test](scripts/check_signing_cache.py) checks key changes, failed searches,
+the transition from leaf 1,023 to 1,024 and a key of one 8-leaf block in all four combinations of cache and
+parallel settings. It also compares key generation at `b` = 3, 9, 10 and 11, and searches whose first
+two matches lie in different tasks of the second parallel window.
 
 Both fast runners accept `--parallel` to distribute key generation, signing
 block construction and randomizer search across the Lean task pool.
@@ -114,26 +167,23 @@ The default stays sequential.
 For example, to use eight worker threads and retain the last block, run
 `LEAN_NUM_THREADS=8 .lake/build/bin/fast-native --parallel --cache-block`.
 Omit `--cache-block` to discard each block after signing. Verification is
-unchanged. Full-budget signing can [overlap search and tree construction](#overlapping-search-and-tree-construction)
-when the runner needs a new block. See also the separate [tree](#parallel-tree-construction)
-and [search](#parallel-randomizer-search) measurements.
+unchanged. Full-budget signing overlaps search and tree construction when the runner needs a new block.
 
-`keygen` with a hex `seed` computes the full tree over 2³² leaves. The formal bound is over
-one trillion Keccak-f calls, so the corpus exercises reduced-tree keygen with `keygenReduced`.
-That operation takes `height` and `seed` and uses the full scheme's key derivation with a smaller
-tree. The keygen refinement covers every leaf count, tree height, and cache depth through the
-same functions the runners call. The signing fixture independently comes from the pruned 1,024-leaf Python key and matches
-the audited low-index signature.
+Key generation hashes the `2^b` one-time keys below `2^b`, the tree above them and two hashes per
+level from `b` up (the surrogate and the parent), so `keygen` serves every pruning directly; the keygen
+refinement covers every `b` through the same functions the runners call.
 
 The [reference text](Scheme/Core/Reference.lean) depends only on Init. The reference executable
 uses that text with readable Keccak-f. The fast executable uses a proved packed permutation,
-fixed-size chains and parent hashes, and array-backed Merkle levels. The chains share the
-first four address lanes for a leaf, and the authentication path keeps the current node
-packed across levels while reusing its tree header.
-[Randomizer search](Fast/Search.lean) packs the 122-byte input once per run of low 16-bit
-counters. Each trial replaces two bytes in lane 2 and sums the weights of 18 digest bytes.
+fixed-size chains and parent hashes over 20-byte nodes, and array-backed Merkle levels. Every
+tweakable hash starts with the 42-byte header `P ‖ ADRS`, so 20-byte nodes fall off the 8-byte lane
+boundaries. Some layouts of the 143-bit version, which relied on 18-byte nodes after a 32-byte header,
+are simpler for now: leaf batching runs the single-leaf path, the WOTS public key hashes the serialized
+chain ends, and verification runs each signature on its own.
+[Randomizer search](Fast/Search.lean) packs the 124-byte digest input once per run of low 16-bit
+counters. Each trial replaces two bytes in lane 2 and sums the weights of the 20 digest bytes.
 Only a match needs the full digit list. The [proof](Proof/Fast/Search.lean) covers arbitrary
-starting counters, budgets, carries and wraparound modulo `2^144`, including the general
+starting counters, budgets, carries and wraparound modulo `2^160`, including the general
 sponge fallback for longer inputs. The import checks walk both
 transitive closures and reject project-level compiler overrides, with a narrow exception
 for Lean's generated constructor index in the reference core.
@@ -141,12 +191,12 @@ for Lean's generated constructor index in the reference core.
 [The implementation theorems](Statements/Implementation.lean) connect the fast runner operations
 to the oracle spec specialized to Keccak-f. The forward handler returns an error on an inverse or
 coin query. The theorems show that the scheme operations always return the corresponding successful
-result, for arbitrary byte inputs and leaf indices. Three structural theorems classify all
+result, for arbitrary byte inputs, prunings and leaf indices. Three structural theorems classify all
 queries of keygen, sign, and verify as forward queries, for every possible oracle answer.
 
 ### Shared tooling
 
-The [packed permutation](vendor/hashsig-tools/HashSigTools/Fast/Keccak.lean) groups the
+The shared kernels work on 20-byte nodes (`Node20`). The [packed permutation](vendor/hashsig-tools/HashSigTools/Fast/Keccak.lean) groups the
 24 rounds into six calls of four rounds each. Keccak and SHAKE consume full 136-byte
 blocks directly from the input list. The [SHAKE256 implementation](vendor/hashsig-tools/HashSigTools/Fast/Shake.lean)
 writes output bytes directly from packed lanes. Its [proof](vendor/hashsig-tools/HashSigTools/Proof/Shake.lean) covers
@@ -160,54 +210,51 @@ checks the shared modules and keeps the packed modules out of the reference exec
 
 ### Differential campaign
 
-The campaign has two stages. `scripts/fuzz_sign.py` compares key generation and signing. A full key
-hashes 2^32 one-time keys, so the campaign compares three things:
+The campaign has two stages. `scripts/fuzz_sign.py` compares key generation and signing:
 
-- **Pruned keys.** Each key covers one or two aligned 1,024-leaf blocks, built both by `evm/xmss.py`'s
-  `keygen_range` and by leanVM's `lpq_xmss_secret_key_from_seed_pruned`. P binds the range, and
-  surrogates stand in for the subtrees outside it. Python and leanVM must return the same public key.
-- **Reduced trees.** The specification's key generation (`keygenReduced`) must agree with Python's
-  tree of the same height.
+- **Keys.** The specification's `keygen S b` prunes the key to the leaf indices below `2^b`, as
+  `evm/xmss.py`'s `keygen_range(S, 0, 2^b − 1)` and leanVM's `lpq_xmss_secret_key_from_seed_pruned`
+  do. Python, leanVM, fast Lean and (up to `b = 7`) the reference runner must return the same public
+  key, and the runners the same secret key as Python's levels give.
 - **Signatures.** Python, leanVM and fast Lean must return the same signatures and refusals. The
-  native reference runner repeats a subset. For a range made of whole blocks, the specification's
-  signer reads exactly the pruned signer's path, so the Lean runners sign with the Python key's stored
-  levels.
+  runners sign with the key their own key generation returned. The reference runner repeats the first
+  message of each key.
+- **The top of the index space.** One more key covers the top 1,024 leaf indices. The specification's
+  key generation starts at 0, so only Python and leanVM sign with it, and every verifier checks the
+  signatures.
 
-The first key starts at index 0 and the second ends at the top of the index space. Their seeds are
-all-zero and all-`ff`. The first key also signs wrong-length messages and indices outside its range
-or at 2^32. Every fresh signature must then pass all four verifiers.
+The first keys are at `b` = 0, 3, 7 and 10, with all-zero and all-`ff` seeds for the first two. The
+first key also signs wrong-length messages and leaf indices `2^b` and `2^32`. Every fresh signature
+must then pass all four verifiers.
 
 `scripts/fuzz_verify.py` mutates valid signatures, keys and messages. It cycles through the key and
-message fields, the randomizer, the WOTS chains, both parts of the authentication path, and the leaf
-index. `--extra-corpus` adds the fresh signatures from the first stage as fixtures. The checked-in
-corpus includes the last legal index as a valid control, and the generator adds explicit requests
-at `2^32` and `2^32 + 1`.
+message fields and lengths, the leaf index, the randomizer, the WOTS chains and both parts of the
+authentication path. `--extra-corpus` adds the fresh signatures from the first stage as fixtures.
 
 For each valid fixture, the campaign searches deterministically for two regrinds: the nearest
 randomizer (`randomizerRegrind`) and the nearest message (`messageRegrind`) whose digest digits also
 sum to T but differ from the signed ones. The digit check passes, the chains then run from the wrong
-positions, and the campaign requires the reference to reject at the final root comparison. The reference runner's `verifyTrace` operation classifies the exit from the
-input checks and the observed hash calls. The campaign checks all six reject exits and writes a
-[region-by-exit table](Tests/VerificationCoverage.md).
+positions, and the campaign requires the reference to reject at the final root comparison. The reference
+runner's `verifyTrace` operation classifies the exit from the input checks and the observed hash calls.
+The campaign checks all six exits and writes a [region-by-exit table](Tests/VerificationCoverage.md).
 
 The commands below need:
 
 - PyCryptodome, for the Python implementation's Keccak-256;
-- Foundry with solc 0.8.39, for the Solidity comparison;
+- Foundry with solc 0.8.39, for the comparison with the assembled EVM verifier (`evm/bytecode`);
 - the x86-64 Linux archive of
-  [leanVM bindings v0.23.0](https://github.com/leanEthereum/leanVM/releases/tag/bindings-v0.23.0).
+  [leanVM bindings v0.25.0](https://github.com/leanEthereum/leanVM/releases/tag/bindings-v0.25.0).
 
-leanVM's signature is the leaf index in four little-endian bytes followed by the 1,890-byte
-signature. The adapters check and add that prefix. Both external ABIs require a 32-bit index, and
-the typed Solidity ABI also requires a 36-byte key and message.
+leanVM's signatures are the specification's, leaf index included. The EVM verifier reverts on
+arguments of the wrong length; the harness counts a revert as a rejection.
 
 ```sh
 lake build ref fast
-gh release download bindings-v0.23.0 --repo leanEthereum/leanVM \
-  --pattern lean-pq-zig-0.23.0.tar.gz --dir .lake
-(cd .lake && echo '1d7e10968c1371f201dfe49d6bcb027bf1f64468c997297dd0c20bcfa272cea7  lean-pq-zig-0.23.0.tar.gz' | sha256sum -c -)
-tar -xzf .lake/lean-pq-zig-0.23.0.tar.gz -C .lake
-cc -shared -Wl,--whole-archive .lake/lean-pq-zig-0.23.0/native/x86_64-linux-gnu/liblean_pq_native.a \
+gh release download bindings-v0.25.0 --repo leanEthereum/leanVM \
+  --pattern lean-pq-zig-0.25.0.tar.gz --dir .lake
+(cd .lake && echo '24ebc6a3842b9557d8ed9894a236922661c7df11bcd11e56f6fd6a54cc1f0cf4  lean-pq-zig-0.25.0.tar.gz' | sha256sum -c -)
+tar -xzf .lake/lean-pq-zig-0.25.0.tar.gz -C .lake
+cc -shared -Wl,--whole-archive .lake/lean-pq-zig-0.25.0/native/x86_64-linux-gnu/liblean_pq_native.a \
   -Wl,--no-whole-archive -ldl -lpthread -lm -o .lake/libleanvm.so
 python3 scripts/fuzz_sign.py --seed 20261215 --keys 8 --messages 6 --heights 0 3 7 10 \
   --reference-messages 1 --workers 4 --leanvm .lake/libleanvm.so \
@@ -222,23 +269,31 @@ that file and a separate `--mismatches` output to reproduce them.
 
 Seed 20261215 of the signing stage found no disagreements:
 
-- eight pruned public keys from Python and leanVM;
-- four reduced-tree keys;
-- 53 signing requests, compared across 28 fast-Lean, 52 leanVM and 4 reference-runner outputs;
-- 48 fresh signatures, accepted by all four verifiers.
+- nine keys: eight at b = 0, 3, 7, 10, 1, 1, 2 and 4 from Python, leanVM and fast Lean (all but the
+  one at b = 10 also from the reference runner), and the top-of-range key from Python and leanVM;
+- 59 signing requests, compared across 59 Python, 58 leanVM, 53 fast-Lean and 8 reference-runner
+  outputs, with 5 refusals;
+- 54 fresh signatures, accepted by all four verifiers.
 
 See the [signing table](Tests/SigningCampaign.md). Seed 829 of the verification stage ran 16,384
-mutations, 100 regrinds and 50 valid controls, and found no disagreements:
-
-- 16,536 comparisons for fast Lean and for Python;
-- 15,169 for leanVM;
-- 12,437 through the Solidity ABI.
-
-Every regrind passed the digit check and was rejected at the root.
+mutations, 122 regrinds and 61 valid controls, and found no disagreements: 16,567 comparisons each for
+fast Lean, Python, leanVM and the Solidity ABI. Every regrind passed the digit check and was rejected at
+the root. The same seeds with the native runner (`--fast-runner fast-native`) also found no
+disagreements.
 
 `.github/workflows/formal-campaign.yml` runs both stages every night, with the date as the seed and
 six keys, six messages per key and 8,192 mutations. It uploads the reports
 and any mismatches. A pull request that changes the campaign scripts runs a short version.
+
+### Earlier measurements
+
+The measurements and experiments in the following sections were taken on the 143-bit parameters
+(18-byte nodes after a 32-byte header, 36-byte messages, the leaf index outside the signature). Several
+of the layouts they describe were removed in the port to the 160-bit parameters, with their proofs:
+eight-leaf SHAKE and compression batches, the three-step chain kernel (`Chains3`), mixed-length WOTS
+recovery (`MixedRecover`), packed WOTS compression (`VerifyCompression`) and the verification path
+cache (`CachedVerify`). They are kept as a record for re-optimizing the 20-byte layouts. The benchmark
+modes that remain in `benchVerify` are the corpus timing and `--leaves`, `--parents` and `--block`.
 
 ### Four-way and eight-way Keccak
 

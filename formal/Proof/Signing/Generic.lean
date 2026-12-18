@@ -1,14 +1,20 @@
 module
 
 public import Proof.Spec.Costs
+public import Proof.Generic.HashSignatures
 
 @[expose] public section
 
 /-!
-# Reference specialization and maps of monads
+# The scheme over any two hashes
 
-The specialization equalities connect the reference algorithms to the reviewed oracle spec.
-A map of monads that keeps `pure` and `>>=` commutes with the algorithms.
+The algorithms of `Scheme/Spec.lean`, written over any monad `M`, any hash `kh : Bytes → M Bytes`
+(Keccak-256) and any extendable-output hash `sh : Bytes → XofRead → M Bytes` (SHAKE256, read to the
+call's length) (`Gen`): with `M` the model's computations and the two sponges over `π` they are the
+specification's algorithms (`keygen_eq`, `signTries_eq`, `verify_eq`); with `M` the computations
+that query two hash oracles they are the oracle form of the random-oracle steps; with `M = Id` they
+are the scheme under a fixed permutation. A map of monads that keeps `pure` and `>>=` commutes with
+every algorithm (`MonadMap`, `MonadMap.keygen`, …), which relates the three.
 -/
 
 open OracleComp OracleSpec
@@ -17,33 +23,80 @@ namespace leanXMSS.Spec.Gen
 
 open HashSig (XofRead)
 
-abbrev shake := Spec.oracleShake
+/-! The algorithms `Gen` are in `Scheme/Core/Reference.lean`, with the signer `Gen.sign`. -/
 
-theorem merkle_eq (P : Bytes) (first height : Nat) (leaves : List Bytes) :
-    Spec.merkle (Spec.treeNode P) first height leaves = merkle (treeNode keccak256 P) first height leaves := rfl
+/-! ### The specification is the scheme over Keccak-256 and SHAKE256 -/
 
-theorem randomizerTries_eq (P root : Bytes) (e : Nat) (m : Bytes) (R0 attempts c : Nat) :
-    Spec.randomizerTries P root e m R0 attempts c =
-      randomizerTries keccak256 P root e m R0 attempts c := rfl
+/-- SHAKE256 over `π`, read to the length of a call. -/
+def shake (d : Bytes) (k : XofRead) : Perm Bytes := shake256 d k.bytes
 
-theorem keygen_eq (S : Bytes) : Spec.keygen S = keygen keccak256 shake S := rfl
+theorem merkle_eq (P : Bytes) (first : ℕ) :
+    ∀ height leaves, Spec.merkle (Spec.treeNode P) first height leaves =
+      merkle (treeNode keccak256 P) first height leaves
+  | 0, _ => rfl
+  | height + 1, leaves => by
+    rw [Spec.merkle, merkle, merkle_eq P first height leaves]
+    rfl
 
-theorem path_eq (sk : SecretKey) (e : Nat) : Spec.path sk e = path keccak256 shake sk e := rfl
+theorem randomizerTries_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
+    ∀ attempts c, Spec.randomizerTries P root e m R0 attempts c =
+      randomizerTries keccak256 P root e m R0 attempts c
+  | 0, _ => rfl
+  | attempts + 1, c => by
+    rw [Spec.randomizerTries, randomizerTries]
+    simp only [randomizerTries_eq P root e m R0 attempts (c + 1)]
+    rfl
 
-theorem signTries_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
-    Spec.signTries sk e m = signTries keccak256 shake sk e m := rfl
+theorem spine_eq (P S : Bytes) : ∀ z top k, Spec.spine P S z top k = spine keccak256 shake P S z top k
+  | _, _, 0 => rfl
+  | z, top, k + 1 => by
+    rw [Spec.spine, spine]
+    simp only [spine_eq P S (z + 1)]
+    rfl
 
-theorem verify_eq (pk : Bytes) (e : Nat) (m sig : Bytes) :
-    Spec.verify pk e m sig = verify keccak256 pk e m sig := rfl
+theorem keygen_eq (S : Bytes) (b : ℕ) : Spec.keygen S b = keygen keccak256 shake S b := by
+  unfold Spec.keygen keygen keygenWith
+  simp only [merkle_eq, spine_eq]
+  rfl
+
+theorem path_eq (sk : SecretKey) (e : ℕ) : Spec.path sk e = path keccak256 shake sk e := by
+  unfold Spec.path path pathWith
+  simp only [merkle_eq]
+  rfl
+
+theorem signTries_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
+    Spec.signTries sk e m = signTries keccak256 shake sk e m := by
+  unfold Spec.signTries signTries signTriesWith
+  simp only [randomizerTries_eq, path_eq]
+  rfl
+
+theorem verify_eq (pk m sig : Bytes) : Spec.verify pk m sig = verify keccak256 pk m sig := rfl
+
+theorem randomizer_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
+    ∀ attempts c, Spec.randomizer P root e m R0 attempts c =
+      randomizer keccak256 P root e m R0 attempts c
+  | 0, _ => rfl
+  | attempts + 1, c => by
+    rw [Spec.randomizer, randomizer]
+    simp only [randomizer_eq P root e m R0 attempts (c + 1)]
+    rfl
+
+/-- The signer is the reference's over the two sponges. -/
+theorem sign_gen_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
+    Spec.sign sk e m = Gen.sign keccak256 shake sk e m := by
+  unfold Spec.sign Gen.sign
+  simp only [randomizer_eq, path_eq]
+  rfl
 
 /-- Forgetting the attempt count gives the reviewed signer. -/
-theorem sign_eq (sk : SecretKey) (e : Nat) (m : Bytes) :
-    Spec.sign sk e m = Prod.fst <$> signTries keccak256 shake sk e m :=
-  (Spec.signTries_fst sk e m).symm
+theorem sign_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
+    Spec.sign sk e m = Prod.fst <$> signTries keccak256 shake sk e m := by
+  rw [← signTries_eq]
+  exact (Spec.signTries_fst sk e m).symm
 
 /-! ### Maps of monads -/
 
-/-- A map of monads preserves pure values and binds. -/
+/-- A map of monads: it keeps `pure` and `>>=`. -/
 structure MonadMap (M M' : Type → Type) [Monad M] [Monad M'] where
   app : ∀ {α : Type}, M α → M' α
   app_pure : ∀ {α : Type} (a : α), app (pure a) = pure a
@@ -122,12 +175,23 @@ theorem climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : �
     φ.app (Gen.climb node value e path) = Gen.climb (fun z j x ↦ φ.app (node z j x)) value e path := by
   simp only [Gen.climb, app_foldlM]
 
-theorem keygenWith (n h c : ℕ) (S : Bytes) :
-    φ.app (Gen.keygenWith kh sh n h c S) = Gen.keygenWith (kh') (sh') n h c S := by
-  simp only [Gen.keygenWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode]
+theorem surrogate (P S : Bytes) (z : ℕ) :
+    φ.app (Gen.surrogate sh P S z) = Gen.surrogate (sh') P S z := by
+  simp only [Gen.surrogate, app_map]
 
-theorem keygen (S : Bytes) : φ.app (Gen.keygen kh sh S) = Gen.keygen (kh') (sh') S :=
-  keygenWith φ kh sh _ _ _ S
+theorem spine (P S : Bytes) : ∀ z top k,
+    φ.app (Gen.spine kh sh P S z top k) = Gen.spine (kh') (sh') P S z top k
+  | _, _, 0 => by simp only [Gen.spine, φ.app_pure]
+  | z, top, k + 1 => by
+    simp only [Gen.spine, φ.app_bind, φ.app_pure, surrogate, th, Gen.treeNode,
+      spine P S (z + 1)]
+
+theorem keygenWith (b c : ℕ) (S : Bytes) :
+    φ.app (Gen.keygenWith kh sh b c S) = Gen.keygenWith (kh') (sh') b c S := by
+  simp only [Gen.keygenWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode, spine]
+
+theorem keygen (S : Bytes) (b : ℕ) : φ.app (Gen.keygen kh sh S b) = Gen.keygen (kh') (sh') S b :=
+  keygenWith φ kh sh _ _ S
 
 theorem randomizer (P root : Bytes) (e : Nat) (m : Bytes) (R0 : Nat) : ∀ attempts c,
     φ.app (Gen.randomizer kh P root e m R0 attempts c) =
@@ -149,10 +213,6 @@ theorem pathWith (c h : ℕ) (sk : SecretKey) (e : ℕ) :
     φ.app (Gen.pathWith kh sh c h sk e) = Gen.pathWith (kh') (sh') c h sk e := by
   simp only [Gen.pathWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode]
 
-theorem signatureBytes (c h : Nat) (sk : SecretKey) (e : Nat) (R : Bytes) (x : List Nat) :
-    φ.app (Gen.signatureBytes kh sh c h sk e R x) = Gen.signatureBytes (kh') (sh') c h sk e R x := by
-  simp only [Gen.signatureBytes, φ.app_bind, wotsSecrets, app_mapM, chain, pathWith, φ.app_pure]
-
 theorem sign (sk : SecretKey) (e : Nat) (m : Bytes) :
     φ.app (Gen.sign kh sh sk e m) = Gen.sign (kh') (sh') sk e m := by
   unfold Gen.sign
@@ -163,12 +223,12 @@ theorem sign (sk : SecretKey) (e : Nat) (m : Bytes) :
     refine bind_congr fun answer ↦ ?_
     rcases answer with _ | ⟨R, ds⟩
     · exact φ.app_pure _
-    · simp only [app_map, signatureBytes]
+    · simp only [φ.app_bind, φ.app_pure, app_mapM, wotsSecrets, chain, Gen.path, pathWith]
 
 theorem signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) :
     φ.app (Gen.signTriesWith kh sh A c h B sk e m) =
       Gen.signTriesWith (kh') (sh') A c h B sk e m := by
-  unfold Gen.signTriesWith Gen.signatureBytes
+  unfold Gen.signTriesWith
   rw [app_ite, φ.app_pure, φ.app_bind]
   congr 1
   refine bind_congr fun o ↦ ?_
@@ -182,8 +242,8 @@ theorem signTries (sk : SecretKey) (e : ℕ) (m : Bytes) :
     φ.app (Gen.signTries kh sh sk e m) = Gen.signTries (kh') (sh') sk e m :=
   signTriesWith φ kh sh _ _ _ _ sk e m
 
-theorem verify (pk : Bytes) (e : ℕ) (m sig : Bytes) :
-    φ.app (Gen.verify kh pk e m sig) = Gen.verify (kh') pk e m sig := by
+theorem verify (pk m sig : Bytes) :
+    φ.app (Gen.verify kh pk m sig) = Gen.verify (kh') pk m sig := by
   unfold Gen.verify
   simp only [app_ite, φ.app_pure, φ.app_bind, wotsPkFromSig]
   congr 1

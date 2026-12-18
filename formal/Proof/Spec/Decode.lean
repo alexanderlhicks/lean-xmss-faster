@@ -39,14 +39,15 @@ theorem decMessage_injective : Function.Injective decMessage := fun a b h ↦ by
   rw [encMessage_decMessage, encMessage_decMessage] at h'
   exact Vector.toList_inj.mp h'
 
-theorem decIndex_injective : Function.Injective decIndex := fun _ _ h ↦
-  Fin.ext (congrArg Fin.val h)
+theorem decIndex_injective {b : Fin (H + 1)} : Function.Injective (decIndex (b := b)) :=
+  fun _ _ h ↦ Fin.ext (by simpa [decIndex] using congrArg Fin.val h)
 
 /-- `c` hash values of `c * N` bytes, encoded again, are these bytes. -/
 theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
     (List.ofFn fun i : Fin c ↦ decDigest ((chunks l N).getD i.val [])).flatMap encDigest = l := by
   have hlen := toChunks_length N (by decide) c l hl
-  rw [chunks_eq_toChunks, List.flatMap_def, List.map_ofFn]
+  simp only [chunks_eq_toChunks]
+  rw [List.flatMap_def, List.map_ofFn]
   have hfun : (encDigest ∘ fun i : Fin c ↦ decDigest ((l.toChunks N).getD i.val [])) =
       fun i : Fin c ↦ (l.toChunks N).getD i.val [] :=
     funext fun i ↦ encDigest_decDigest (toChunks_getD_length N (by decide) c l hl i.isLt)
@@ -56,24 +57,28 @@ theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
 /-- Every string of `SIG` bytes is the encoding of its decoding. -/
 theorem encSignature_decSignature {b : Bytes} (h : b.length = SIG) :
     encSignature (decSignature b) = b := by
-  have hS : SIG = N + V * N + H * N := rfl
-  have h1 : encRandomizer (decRandomizer (b.take N)) = b.take N :=
-    encRandomizer_decRandomizer (by rw [List.length_take]; omega)
-  have h2 := flatMap_decDigest (c := V) (l := (b.drop N).take (V * N))
+  have hS : SIG = 4 + N + V * N + H * N := rfl
+  have h1 : be 4 (toNat (b.take 4) % 2 ^ 32) = b.take 4 := by
+    rw [show (2 : ℕ) ^ 32 = 256 ^ 4 by norm_num, be_mod]
+    have hl : (b.take 4).length = 4 := by rw [List.length_take]; omega
+    simpa only [hl] using be_toNat (b.take 4)
+  have h2 : encRandomizer (decRandomizer ((b.drop 4).take N)) = (b.drop 4).take N :=
+    encRandomizer_decRandomizer (by rw [List.length_take, List.length_drop]; omega)
+  have h3 := flatMap_decDigest (c := V) (l := (b.drop (4 + N)).take (V * N))
     (by rw [List.length_take, List.length_drop]; omega)
-  have h3 := flatMap_decDigest (c := H) (l := b.drop (N + V * N))
+  have h4 := flatMap_decDigest (c := H) (l := b.drop (4 + N + V * N))
     (by rw [List.length_drop]; omega)
   simp only [encSignature, decSignature]
-  rw [h1]
-  erw [h2, h3]
+  rw [h1, h2]
+  erw [h3, h4]
   simp only [← List.drop_drop, List.append_assoc, List.take_append_drop]
 
 /-- The spec's verifier accepts only signatures of `SIG` bytes. -/
-theorem verify_length (σ : Equiv.Perm KeccakState) (pk : Bytes) (e : ℕ) (m sig : Bytes)
-    (h : runFixed σ (verify pk e m sig) = true) : sig.length = SIG := by
-  unfold verify Gen.verify at h
+theorem verify_length (σ : Equiv.Perm KeccakState) (pk m sig : Bytes)
+    (h : runFixed σ (verify pk m sig) = true) : sig.length = SIG := by
+  unfold verify at h
   split at h
   · simp at h
-  · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr (.inr h')))
+  · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr h'))
 
 end leanXMSS.Spec

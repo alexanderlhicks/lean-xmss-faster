@@ -6,10 +6,10 @@ public import HashSigTools.Fast.Chain8
 
 namespace FastKeccak.Tree8
 
-open Chain18
+open Chain20
 
-abbrev Batch := Eight Node18
-abbrev Block := Nat → Node18 → Node18 → Packed
+abbrev Batch := Eight Node20
+abbrev Block := Nat → Node20 → Node20 → Packed
 
 /-- Only the bottom level invokes the WOTS generator. -/
 abbrev Source := Sum ((Nat → Batch) × Nat) (List Batch)
@@ -20,17 +20,17 @@ def next : Source → Batch × Source
   | .inl (f, start) => (f start, .leaves f (start + 8))
   | .inr (x :: xs) => (x, .inr xs)
   | .inr [] =>
-    let z : Node18 := ⟨0, 0, 0⟩
-    let zs : Four Node18 := ⟨z, z, z, z⟩
+    let z : Node20 := ⟨0, 0, 0⟩
+    let zs : Four Node20 := ⟨z, z, z, z⟩
     (⟨zs, zs⟩, .inr [])
 
 @[inline] def indices (i : Nat) : Eight Nat :=
   ⟨⟨i, i+1, i+2, i+3⟩, ⟨i+4, i+5, i+6, i+7⟩⟩
 
-@[inline] def prepend (x : Batch) (xs : List Node18) : List Node18 :=
+@[inline] def prepend (x : Batch) (xs : List Node20) : List Node20 :=
   Chain8.prepend x.lo (Chain8.prepend x.hi xs)
 
-@[inline] def select (v : Batch) : Nat → Node18
+@[inline] def select (v : Batch) : Nat → Node20
   | 0 => v.lo.a
   | 1 => v.lo.b
   | 2 => v.lo.c
@@ -50,8 +50,8 @@ def hash (xs : Eight Packed) : Batch :=
 
 structure Row where
   parents : List Batch
-  kept : List Node18
-  sibling : Option Node18
+  kept : List Node20
+  sibling : Option Node20
 
 /-- Hash each pair of batches immediately. A retained tree needs all children,
 whereas an opening needs only the requested sibling. -/
@@ -70,7 +70,7 @@ def reduceRow (keep : Bool) (block : Block) : Nat → Nat → Nat → Source →
 /-- Reduce 8 * 2^n leaves to eight nodes. The consumer handles the small
 four-way and scalar levels, and chooses what to save from each large row. -/
 def build {α : Type} (keep : Bool) (block : Nat → Block) (pick : Nat → Nat)
-    (save : List Node18 → Option Node18 → α → α) (finish : Array Node18 → α) :
+    (save : List Node20 → Option Node20 → α → α) (finish : Array Node20 → α) :
     Nat → Nat → Source → α
   | 0, _, src => finish (prepend (next src).1 []).toArray
   | n+1, z, src =>

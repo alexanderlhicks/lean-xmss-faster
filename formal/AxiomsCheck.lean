@@ -9,9 +9,21 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 `sorry` or the `Lean.ofReduceBool` of `native_decide`.
 -/
 
-/-- info: 'leanXMSS.security' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.unforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.security
+#print axioms leanXMSS.unforgeability
+
+/-- info: 'leanXMSS.unforgeabilityMultiUser' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.unforgeabilityMultiUser
+
+/-- info: 'leanXMSS.qrpmUnforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.qrpmUnforgeability
+
+/-- info: 'leanXMSS.multiUserQrpmUnforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.multiUserQrpmUnforgeability
 
 /-- info: 'leanXMSS.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -33,21 +45,21 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.randomPermutationModelEquiv_prEvent
 
-/-- info: 'leanXMSS.Audit8bb05c9.Spec.keygen_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.Audit3b90ffe.Spec.keygen_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.Audit8bb05c9.Spec.keygen_eq
+#print axioms leanXMSS.Audit3b90ffe.Spec.keygen_eq
 
-/-- info: 'leanXMSS.Audit8bb05c9.Spec.sign_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.Audit3b90ffe.Spec.sign_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.Audit8bb05c9.Spec.sign_eq
+#print axioms leanXMSS.Audit3b90ffe.Spec.sign_eq
 
-/-- info: 'leanXMSS.Audit8bb05c9.Spec.randomizer_eq' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'leanXMSS.Audit3b90ffe.Spec.randomizer_eq' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.Audit8bb05c9.Spec.randomizer_eq
+#print axioms leanXMSS.Audit3b90ffe.Spec.randomizer_eq
 
-/-- info: 'leanXMSS.Audit8bb05c9.Spec.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.Audit3b90ffe.Spec.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.Audit8bb05c9.Spec.verify_eq
+#print axioms leanXMSS.Audit3b90ffe.Spec.verify_eq
 
 open Lean in
 run_cmd do

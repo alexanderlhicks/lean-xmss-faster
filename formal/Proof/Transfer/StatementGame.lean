@@ -35,7 +35,7 @@ theorem phase_translate (toReq : Index × M → Req)
     (signS : Req → OracleComp RandomPermutationOracles (Option Sig))
     (sign : Index × M → OracleComp RandomPermutationOracles (Option Sig))
     (hsign : ∀ r, signS (toReq r) = sign r) {α : Type}
-    (oa : OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) α) :
+    (oa : OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index M Sig) α) :
     phase signS (simulateQ (translate toReq id) oa) =
       (fun z ↦ (z.1, z.2.map fun e ↦ (⟨toReq e.1, e.2⟩ : (_ : Req) × Option Sig))) <$>
         phase sign oa := by
@@ -44,7 +44,7 @@ theorem phase_translate (toReq : Index × M → Req)
   | query_bind t k ih =>
     rcases t with t | r
     · have hR : simulateQ (translate toReq id)
-          (liftM ((RandomPermutationOracles + SigningOracle Index M Sig).query (.inl t)) >>= k) =
+          (liftM ((RandomPermutationOracles + SingleUser.SigningOracle Index M Sig).query (.inl t)) >>= k) =
           liftM ((RandomPermutationOracles + (Req →ₒ Option Sig)).query (.inl t)) >>= fun u ↦
             simulateQ (translate toReq id) (k u) := by
         rw [simulateQ_bind, simulateQ_spec_query]
@@ -52,7 +52,7 @@ theorem phase_translate (toReq : Index × M → Req)
       rw [hR, phase_query_bind_inl, phase_query_bind_inl, map_bind]
       exact bind_congr fun u ↦ ih u
     · have hR : simulateQ (translate toReq id)
-          (liftM ((RandomPermutationOracles + SigningOracle Index M Sig).query (.inr r)) >>= k) =
+          (liftM ((RandomPermutationOracles + SingleUser.SigningOracle Index M Sig).query (.inr r)) >>= k) =
           liftM ((RandomPermutationOracles + (Req →ₒ Option Sig)).query (.inr (toReq r))) >>= fun u ↦
             simulateQ (translate toReq id) (k u) := by
         rw [simulateQ_bind, simulateQ_spec_query]
@@ -78,11 +78,11 @@ through `toReq` and `toF`, and whose winning condition is the statement's on the
 transcript: a bound on its game is a bound on the statement scheme's. -/
 theorem advantageAtMost_toSufCma (scheme : SignatureScheme Seed PK SK Index M Sig)
     (S : SufCma.Scheme Seed PK SK Req (Option Sig) F) (toReq : Index × M → Req)
-    (toF : Index × M × Sig → F)
+    (toF : M × Sig → F)
     (hseed : S.sampleSeed = scheme.sampleSeed) (hkeys : S.generateKeys = scheme.generateKeys)
     (hsign : ∀ sk r, S.sign sk (toReq r) = scheme.sign sk r.1 r.2)
-    (hverify : ∀ pk f, S.verify pk (toF f) = scheme.verify pk f.1 f.2.1 f.2.2)
-    (hwin : ∀ (L : QueryLog (SigningOracle Index M Sig)) f,
+    (hverify : ∀ pk f, S.verify pk (toF f) = scheme.verify pk f.1 f.2)
+    (hwin : ∀ (L : QueryLog (SingleUser.SigningOracle Index M Sig)) f,
       S.winningCondition (L.map fun e ↦ ⟨toReq e.1, e.2⟩) (toF f) =
         scheme.toSufCma.winningCondition L f)
     {N : ℕ} {bound : ℕ → ℝ≥0∞} (h : SufCma.AdvantageAtMost S N bound) :

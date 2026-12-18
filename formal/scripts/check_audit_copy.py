@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check that Audit/Pin8bb05c9/ is the audited scheme, word for word.
+"""Check that Audit/Pin3b90ffe/ is the scheme at upstream commit 3b90ffe, word for word.
 
 Each copy differs from its original only by a header comment, its imports of the other copies and the
-namespace `leanXMSS.Audit8bb05c9`. This script undoes those three edits and compares the git blob ID of
-the result with the original's, which anyone can read with `git rev-parse 8bb05c9:formal/Scheme/Spec.lean`.
+namespace `leanXMSS.Audit3b90ffe`. This script undoes those three edits and compares the git blob ID of
+the result with the original's, which anyone can read with `git rev-parse 3b90ffe:formal/Scheme/Spec.lean`.
 The audited scheme reads no definition from `Proof/Generic/HashSignatures.lean`, so nothing of it is copied.
 """
 
@@ -13,11 +13,11 @@ import re
 import sys
 
 FORMAL = Path(__file__).resolve().parents[1]
-PIN = "8bb05c9"
+PIN = "3b90ffe"
 ORIGINALS = {  # git blob IDs at the audit pin
     "Keccak": "0beadc3e48c6cc1d6976b796824e8a5068b16171",
     "Shake": "40f337e78c0a4342b8f966b09ae208d23b0e8d9e",
-    "Spec": "9b90f97e96e6a595cdb7e89caa5d3c94a31a67bc",
+    "Spec": "734e16ab8ce4a59edf4925542acb6c601e98d5a9",
 }
 HEADER = re.compile(r"/-! Verbatim copy of `formal/Scheme/\w+\.lean` at audit pin `" + PIN + r"`.*?-/\n\n", re.S)
 

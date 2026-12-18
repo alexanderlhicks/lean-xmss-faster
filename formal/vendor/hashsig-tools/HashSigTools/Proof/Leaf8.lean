@@ -7,19 +7,19 @@ public import HashSigTools.Proof.Chain8
 
 namespace FastKeccak.Leaf8
 
-open HashSigTools Chain18
+open HashSigTools Chain20
 
 theorem lanes_short (data : List UInt8) (groups : Nat) (h : data.length < Keccak.rate) :
     ShakeChains.lanes data groups =
-      ShakeChains.squeezeLanes ((groups * 72 - 1) / Keccak.rate) (permute (shakeBlock data)) := by
+      ShakeChains.squeezeLanes ((groups * 80 - 1) / Keccak.rate) (permute (shakeBlock data)) := by
   rw [ShakeChains.lanes, Nat.div_eq_of_lt h, absorbWithPad]
   rfl
 
-theorem groups_length (batch : Nat → Four Node18 → Four Node18)
+theorem groups_length (batch : Nat → Four Node20 → Four Node20)
     (start groups : Nat) (ws : List UInt64) :
     (ShakeChains.consume batch start groups ws).length % 4 = 0 := by
   induction start, groups, ws using ShakeChains.consume.induct batch with
-  | case1 start n a b c d e f g h i rest ih =>
+  | case1 start n a b c d e f g h i j rest ih =>
     rw [ShakeChains.consume]
     simp only [List.length_cons]
     omega
@@ -54,7 +54,7 @@ theorem absorb8_eq (n : Nat) (states : Eight Packed) (bs : Eight (Blocks n)) :
     rw [absorb8, ih, Eight.permute8_eq]
     rfl
 
-def digestBlocks {n : Nat} (bs : Blocks n) : Node18 :=
+def digestBlocks {n : Nat} (bs : Blocks n) : Node20 :=
   digestNode (absorbBlocks n (pack (Vector.replicate 25 0)) bs)
 
 theorem compress8_eq {n : Nat} (bs : Eight (Blocks n)) :
