@@ -75,7 +75,7 @@ def run_campaign(*, description, formal, corpus, mutate, execute, batch_size, br
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--mismatches", type=Path, default=formal / ".lake/verify-mismatches.jsonl")
     parser.add_argument("--coverage-table", type=Path, help="write the mutation-by-exit Markdown table")
-    parser.add_argument("--leanvm", type=Path, help="shared library linked from leanVM bindings 0.23.0")
+    parser.add_argument("--leanvm", type=Path, help="shared library linked from leanVM bindings 0.25.0")
     parser.add_argument("--solidity", action="store_true")
     args = parser.parse_args()
     if args.replay and args.replay.resolve() == args.mismatches.resolve():

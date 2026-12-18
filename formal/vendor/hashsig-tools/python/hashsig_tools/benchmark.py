@@ -1,4 +1,4 @@
-"""Time a native Lean runner and optionally compare its outputs to leanVM 0.23.0.
+"""Time a native Lean runner and optionally compare its outputs to leanVM (0.25.0 for the 160-bit parameters).
 
 Run from the consumer's formal directory. Use only these disposable benchmark keys.
 """
@@ -14,7 +14,7 @@ from time import perf_counter_ns
 from .session import RunnerSession
 
 SEED = bytes(32)
-MESSAGE = bytes(range(36))
+MESSAGE = bytes(range(40))
 
 
 def time_calls(label, count, call, *, before=None):
@@ -112,7 +112,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scheme", choices=["xmss", "sphincs"])
     parser.add_argument("--runner", type=Path, default=Path(".lake/build/bin/fast"))
-    parser.add_argument("--leanvm", type=Path, help="optional leanVM 0.23.0 shared library")
+    parser.add_argument("--leanvm", type=Path, help="optional leanVM 0.25.0 shared library")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--keygens", type=int, default=3)
     parser.add_argument("--cache-block", action="store_true",

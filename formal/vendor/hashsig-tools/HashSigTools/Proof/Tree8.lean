@@ -8,13 +8,13 @@ public import HashSigTools.Proof.Four
 
 namespace FastKeccak.Tree8
 
-open Chain18
+open Chain20
 
-def read : Nat → Source → List Node18
+def read : Nat → Source → List Node20
   | 0, _ => []
   | n+1, src => prepend (next src).1 (read n (next src).2)
 
-theorem read_leaves (generate : Nat → Batch) (f : Nat → Node18)
+theorem read_leaves (generate : Nat → Batch) (f : Nat → Node20)
     (h : ∀ i, generate i = (indices i).map f) (n i : Nat) :
     read n (.leaves generate i) = (List.range' i (n * 8)).map f := by
   induction n generalizing i with
@@ -23,17 +23,17 @@ theorem read_leaves (generate : Nat → Batch) (f : Nat → Node18)
     rw [read, Source.leaves, next, Nat.succ_mul, h, ih]
     rfl
 
-def level (block : Block) (low : Array Node18) : Array Node18 :=
+def level (block : Block) (low : Array Node20) : Array Node20 :=
   ((List.range (low.size / 2)).map fun i ↦
     digestNode (permute (block i (low.getD (2*i) ⟨0, 0, 0⟩)
       (low.getD (2*i+1) ⟨0, 0, 0⟩)))).toArray
 
-private def pairs (block : Block) : Nat → List Node18 → List Node18
+private def pairs (block : Block) : Nat → List Node20 → List Node20
   | i, a :: b :: xs => digestNode (permute (block i a b)) :: pairs block (i+1) xs
   | _, _ => []
 
 attribute [local irreducible] digestNode permute in
-private theorem pairs_eq (block : Block) (i : Nat) (xs : List Node18) :
+private theorem pairs_eq (block : Block) (i : Nat) (xs : List Node20) :
     pairs block i xs = (List.range (xs.length / 2)).map fun j ↦
       digestNode (permute (block (i + j) (xs.getD (2*j) ⟨0, 0, 0⟩)
         (xs.getD (2*j+1) ⟨0, 0, 0⟩))) := by
@@ -53,7 +53,7 @@ private theorem pairs_eq (block : Block) (i : Nat) (xs : List Node18) :
     | [] | [_] => simp [pairs]
     | _ :: _ :: _ => exact False.elim (h _ _ _ rfl)
 
-private theorem pairs_zero (block : Block) (xs : List Node18) :
+private theorem pairs_zero (block : Block) (xs : List Node20) :
     (pairs block 0 xs).toArray = level block xs.toArray := by
   simp only [pairs_eq, level, List.size_toArray, Nat.zero_add, Array.getD_eq_getD_getElem?,
     List.getD_eq_getElem?_getD, List.getElem?_toArray]
@@ -90,15 +90,15 @@ private theorem reduceRow_eq (keep : Bool) (block : Block) (n i j : Nat) (src : 
 
 /-- Scalar model with an array per level, including default lookup behavior. -/
 def model {α : Type} (keep : Bool) (block : Nat → Block) (pick : Nat → Nat)
-    (save : List Node18 → Option Node18 → α → α) (finish : Array Node18 → α) :
-    Nat → Nat → Array Node18 → α
+    (save : List Node20 → Option Node20 → α → α) (finish : Array Node20 → α) :
+    Nat → Nat → Array Node20 → α
   | 0, _, low => finish low
   | n+1, z, low =>
     save (if keep then low.toList else []) low[pick z]?
       (model keep block pick save finish n (z+1) (level (block (z+1)) low))
 
 theorem build_eq {α : Type} (keep : Bool) (block : Nat → Block) (pick : Nat → Nat)
-    (save : List Node18 → Option Node18 → α → α) (finish : Array Node18 → α)
+    (save : List Node20 → Option Node20 → α → α) (finish : Array Node20 → α)
     (n z : Nat) (src : Source) :
     build keep block pick save finish n z src =
       model keep block pick save finish n z (read (2^n) src).toArray := by
