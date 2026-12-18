@@ -18,6 +18,9 @@ jobs:
           auto-config: false
           build: true
           use-mathlib-cache: true
+      - name: Build the comparator challenge
+        working-directory: formal
+        run: lake build Challenge
       - name: Check executable imports and replay known answers
         working-directory: formal
         run: |

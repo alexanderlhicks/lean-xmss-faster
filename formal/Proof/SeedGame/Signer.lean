@@ -16,6 +16,8 @@ is cached, so it erases to the stored values.
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
@@ -54,13 +56,13 @@ theorem erases_otsSignFrom (h : Prepared seed d result cache) (index : LeafIndex
     (hsome : ∀ (randomness : Randomness) (encoding : Encoding),
       Resolves cache (K (some (randomness, fun chain =>
           (modelSecretKey d result).chainValue index chain (encoding chain))))
-        (some (toRealSig
+        (some (toRealSig index
           (Concrete.precomputedSignWithEncoding (modelSecretKey d result) index randomness encoding))))
     (attempts trial : Nat) :
     Erases cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.otsSignFromWithHash
         (m := OracleComp leanXMSS.Generic.SchemeHashSpec) d.parameter result.1 index seed message base
           attempts trial) >>= K)
-      (Option.map toRealSig <$> (tableSignFrom base (modelSecretKey d result) index message
+      (Option.map (toRealSig index) <$> (tableSignFrom base (modelSecretKey d result) index message
         attempts trial : OracleComp HashSpec (Option Signature))) := by
   induction attempts generalizing trial with
   | zero =>
@@ -93,9 +95,10 @@ theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (mess
     Erases cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.signWithHash
         (m := OracleComp leanXMSS.Generic.SchemeHashSpec) ⟨seed, d.parameter, d.prf, result.1⟩ index
           message))
-      (Option.map toRealSig <$> (tableSign d.rnd (modelSecretKey d result) index message :
+      (Option.map (toRealSig index) <$> (tableSign d.rnd (modelSecretKey d result) index message :
         OracleComp HashSpec (Option Signature))) := by
-  rw [leanXMSS.Generic.KeyGenerationAndSigning.signWithHash]
+  rw [leanXMSS.Generic.KeyGenerationAndSigning.signWithHash,
+    ite_eq_right (leanXMSS.Generic.fullTree_not_pruned index)]
   simp only [leanXMSS.Generic.KeyGenerationAndSigning.otsSignWithHash,
     leanXMSS.Generic.KeyGenerationAndSigning.randomizerBaseWithHash, simulateQ_bind,
     tag_oracleHash, bind_map_left, bind_assoc, pure_bind]

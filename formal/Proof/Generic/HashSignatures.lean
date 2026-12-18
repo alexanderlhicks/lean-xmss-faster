@@ -13,7 +13,7 @@ permutation `π` in any monad (namespace `leanXMSS.HashSig.OverPermutation`), th
 (`keccakHash`) and SHAKE256 (`xofHash`), the hash chains and Merkle paths (`walkChain`, `foldPath`) and
 Merkle trees (`buildTree`).
 
-A hash value is 18 bytes, laid out unpadded in hash inputs, as in `Scheme/Spec.lean`.
+A hash value is 20 bytes, laid out unpadded in hash inputs, as in `Scheme/Spec.lean`.
 -/
 
 @[expose] public section
@@ -24,8 +24,8 @@ namespace leanXMSS.HashSig
 
 /-! ## The sizes and types -/
 
-/-- `n`: a digest's bits (`144`, `18` bytes). -/
-def digestBits : Nat := 144
+/-- `n`: a digest's bits (`160`, `20` bytes). -/
+def digestBits : Nat := 160
 /-- `w`: the bits of a Winternitz digit (`2`). -/
 def winternitzBits : Nat := 2
 def chainLength : Nat := 2 ^ winternitzBits
@@ -35,9 +35,9 @@ abbrev MasterSeed := BitVec 256
 abbrev Digest := BitVec digestBits
 /-- The hash `H`'s output, `256` bits, before truncation to a digest. -/
 abbrev HashOutput := BitVec 256
-/-- A message, `288` bits (`36` bytes). -/
-abbrev Message := BitVec 288
-/-- The public parameter `P`, `144` bits, the prefix of every addressed hash call. -/
+/-- A message, `320` bits (`40` bytes). -/
+abbrev Message := BitVec 320
+/-- The public parameter `P`, `160` bits, the prefix of every addressed hash call. -/
 abbrev PublicParameter := BitVec digestBits
 /-- A randomizer, laid out big-endian: the signer counts up from `R0`. -/
 abbrev Randomizer := Digest
@@ -61,12 +61,12 @@ theorem XofRead.bytes_le (read : XofRead) : read.bytes ≤ xofBytes := by
 def xofPrefix (read : XofRead) (output : XofOutput) : XofOutput :=
   BitVec.ofNat (8 * xofBytes) (output.toNat % 2 ^ (8 * read.bytes))
 
-/-- `Truncate_18`: keep the first 18 bytes of a hash output, the low 144 bits of the
+/-- `Truncate_20`: keep the first 20 bytes of a hash output, the low 160 bits of the
 little-endian bit vector. -/
 def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
-/-- leanXMSS's public key `pk = (root, P)`. -/
+/-- leanXMSS's public key: its root and its parameter `P`, as bytes `P || root`. -/
 structure PublicKey where
   /-- The Merkle root over the key's one-time public keys. -/
   root : Digest
@@ -93,13 +93,13 @@ def ofLittleEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byt
 def ofBigEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byteCount) :=
   BitVec.ofNat (8 * byteCount) (bytes.foldl (fun acc byte ↦ 256 * acc + byte.toNat) 0)
 
-/-- `root || P`, 36 bytes. -/
+/-- `P || root`, 40 bytes. -/
 def PublicKey.toBytes (publicKey : PublicKey) : List UInt8 :=
-  littleEndianBytes 18 publicKey.root ++ littleEndianBytes 18 publicKey.parameter
+  littleEndianBytes 20 publicKey.parameter ++ littleEndianBytes 20 publicKey.root
 
-/-- `d_0 || ... || d_{n-1}`, 18 bytes each: a one-time key's chain ends, which its leaf hashes. -/
+/-- `d_0 || ... || d_{n-1}`, 20 bytes each: a one-time key's chain ends, which its leaf hashes. -/
 def digestsPayload {n : Nat} (digests : Fin n → Digest) : HashInput :=
-  (List.ofFn digests).flatMap (littleEndianBytes 18)
+  (List.ofFn digests).flatMap (littleEndianBytes 20)
 
 /-- Digit `i` of a digest, as FIPS 205's `base_2b` reads it: the two bits of byte `i / 4` at
 `6 - 2 (i % 4)`, each byte's most significant digit first; how far a WOTS+C signature opens chain
@@ -110,15 +110,15 @@ def digestDigits {n : Nat} (digest : Digest) (i : Fin n) : WinternitzDigit :=
 def digitSum {n : Nat} (word : Fin n → WinternitzDigit) : Nat := ∑ i, (word i).val
 
 /- A test of a digit sum is decided by the sum, which the elaborator must not evaluate when it
-compiles a match on a decoded digest (72 digits exceed its recursion depth). -/
+compiles a match on a decoded digest (80 digits exceed its recursion depth). -/
 attribute [irreducible] digitSum
 
 /-- `prefix || address || payload`: the input of the tweakable hash
-`Truncate_18(H(P || A || payload))`, `P` the public parameter. -/
+`Truncate_20(H(P || A || payload))`, `P` the public parameter. -/
 def hasherInput (hashPrefix : PublicParameter) (address payload : HashInput) : HashInput :=
-  littleEndianBytes 18 hashPrefix ++ address ++ payload
+  littleEndianBytes 20 hashPrefix ++ address ++ payload
 
-/-- Bytes `18 i .. 18 i + 17` of a SHAKE256 answer: the start of chain `i`. -/
+/-- Bytes `20 i .. 20 i + 19` of a SHAKE256 answer: the start of chain `i`. -/
 def secretOf (i : Nat) (output : XofOutput) : Digest :=
   output.extractLsb' (digestBits * i) digestBits
 
@@ -159,9 +159,9 @@ def walkChain {m : Type → Type} [Monad m] {stepFunctionCount : Nat}
       let previous ← walkChain step start steps value
       if h : start + steps < stepFunctionCount then step ⟨start + steps, h⟩ previous else pure 0
 
-/-- `left || right`, 36 bytes. -/
+/-- `left || right`, 40 bytes. -/
 def nodePayload (left right : Digest) : HashInput :=
-  littleEndianBytes 18 left ++ littleEndianBytes 18 right
+  littleEndianBytes 20 left ++ littleEndianBytes 20 right
 
 /-- Fold the leaf at index `leafIndex` and its path, the sibling at level `l` being
 `siblingAtLevel l`, up `levels` levels: the node at level `l + 1` is
@@ -175,15 +175,19 @@ def foldPath {m : Type → Type} [Monad m] (node : Nat → Nat → HashInput →
         (if leafIndex.testBit l then nodePayload (siblingAtLevel l) current
           else nodePayload current (siblingAtLevel l))
 
-/-- Node `index` at level `level` of the Merkle tree over the leaves `leaf i`: the node at level
-`l + 1` is `node l index` of its two children. -/
-def buildTree {m : Type → Type} [Monad m] (leaf : Nat → m Digest)
-    (node : Nat → Nat → HashInput → m Digest) : Nat → Nat → m Digest
-  | 0, index => leaf index
-  | l + 1, index => do
-      let left ← buildTree leaf node l (2 * index)
-      let right ← buildTree leaf node l (2 * index + 1)
-      node l index (nodePayload left right)
+/-- Node `index` at level `level` of the Merkle tree over the leaves `leaf i`, pruned to the leaves
+below `2^kept`: node `1` of a level `z ≥ kept` is `surrogate z`, and otherwise the node at level
+`l + 1` is `node l index` of its two children. From the root, the tree reaches the nodes above the
+leaves below `2^kept` and, at each level `z` from `kept` up, node `0` and the surrogate at `1`;
+with `kept` the height of the root, it is the whole tree. -/
+def buildTree {m : Type → Type} [Monad m] (kept : Nat) (surrogate : Nat → m Digest)
+    (leaf : Nat → m Digest) (node : Nat → Nat → HashInput → m Digest) : Nat → Nat → m Digest
+  | 0, index => if kept = 0 ∧ index = 1 then surrogate 0 else leaf index
+  | l + 1, index =>
+      if kept ≤ l + 1 ∧ index = 1 then surrogate (l + 1) else do
+        let left ← buildTree kept surrogate leaf node l (2 * index)
+        let right ← buildTree kept surrogate leaf node l (2 * index + 1)
+        node l index (nodePayload left right)
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 

@@ -3,7 +3,6 @@ module
 public import Scheme.Core.Keccak
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
-public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
@@ -81,14 +80,6 @@ noncomputable def lazyRandomPermutation :
       match inverseLookup E y with
       | some x => pure (x, E)
       | none => (fun x ↦ (x, (x, y) :: E)) <$> uniformAvoiding (E.map Prod.fst)
-
-/-! ## A query cost bounded on every path of a computation -/
-
-/-- `oa` makes queries of total cost at most `Q` on every path: whatever the oracles answer, the
-costs `cost t` of its queries `t` add up to at most `Q`. A worst-case count. -/
-def QueryCostAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (oa : OracleComp spec α)
-    (cost : ι → ℕ) (Q : ℕ) : Prop :=
-  IsQueryBound oa Q (fun t b ↦ cost t ≤ b) (fun t b ↦ b - cost t)
 
 /-! ## The oracles of the model and a game's run -/
 

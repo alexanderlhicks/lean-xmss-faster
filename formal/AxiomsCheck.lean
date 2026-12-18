@@ -9,9 +9,21 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 `sorry` or the `Lean.ofReduceBool` of `native_decide`.
 -/
 
-/-- info: 'leanXMSS.security' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanXMSS.unforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanXMSS.security
+#print axioms leanXMSS.unforgeability
+
+/-- info: 'leanXMSS.unforgeabilityMultiUser' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.unforgeabilityMultiUser
+
+/-- info: 'leanXMSS.qrpmUnforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.qrpmUnforgeability
+
+/-- info: 'leanXMSS.multiUserQrpmUnforgeability' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.multiUserQrpmUnforgeability
 
 /-- info: 'leanXMSS.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
