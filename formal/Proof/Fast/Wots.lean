@@ -1,11 +1,14 @@
 module
 
 public import HashSigTools.Proof.Chains
-public import HashSigTools.Proof.Chain18
+public import HashSigTools.Proof.Chain20
 public import HashSigTools.Proof.ShakeChains
+public import HashSigTools.Proof.Chain8
 public import Fast.Wots
+public import Proof.Fast.Recover
 public import Proof.Fast.Tree
 public import Proof.Fast.Compression
+import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
 
@@ -17,16 +20,16 @@ theorem chainTemplate_eq (P : Bytes) (leaf chainIndex : Nat) (hP : P.length = N)
     withHeight (chainHeader P leaf) chainIndex =
       singleInit (chainPrefix P leaf chainIndex).toArray := by
   apply withHeight_eq
-  simp [chainHead, hP, be_length, N]
+  simp [chainHead, headerPrefix, hP, be_length, N]
 
 private theorem chainPrefix_length (P : Bytes) (leaf chainIndex : Nat) (h : P.length = N) :
-    (chainPrefix P leaf chainIndex).length = 36 := by
-  simp [chainPrefix, chainHead, h, be_length, N]
+    (chainPrefix P leaf chainIndex).length = 38 := by
+  simp [chainPrefix, chainHead, headerPrefix, h, be_length, N]
 
 private theorem chainPrefix_append (P value : Bytes) (leaf chainIndex step : Nat) :
     chainPrefix P leaf chainIndex ++ be 4 step ++ value =
       P ++ adrs CHAIN leaf chainIndex step ++ value := by
-  simp [chainPrefix, chainHead, adrs, List.append_assoc]
+  simp [chainPrefix, chainHead, headerPrefix, adrs, List.append_assoc]
 
 private theorem chainStep_eq (P value : Bytes) (leaf chainIndex step : Nat)
     (hP : P.length = N) (hv : value.length = N) :
@@ -51,7 +54,7 @@ private theorem foldChain_eq (P : Bytes) (leaf chainIndex : Nat) (hP : P.length 
   | nil => rfl
   | cons step steps ih =>
     rw [List.foldl_cons, List.foldlM_cons,
-      ← chainStep_eq _ _ _ _ _ hP (writeNode_length node), readNode_writeNode]
+      ← chainStep_eq _ _ _ _ _ hP (writeNode_length node), readNode_writeNode, chainStep_mask]
     exact ih _
 
 theorem chainNodes_eq (P : Bytes) (leaf chainIndex : Nat) (node : Node)
@@ -64,10 +67,18 @@ theorem chainNodes_eq (P : Bytes) (leaf chainIndex : Nat) (node : Node)
 
 theorem readChainValue_eq (value : Bytes) (h : value.length = N) :
     readChainValue value = readNode value := by
-  have hout (i : Nat) (hi : 18 ≤ i) : value[i]? = none :=
+  have hout (i : Nat) (hi : 20 ≤ i) : value[i]? = none :=
     List.getElem?_eq_none (by simpa only [h, N] using hi)
   simp (disch := decide) [readChainValue, popWord_eq, readNode, readWord, byte_list,
     List.getD_eq_getElem?_getD, List.getElem?_drop, hout]
+  generalize value[16]?.getD 0 = a
+  generalize value[17]?.getD 0 = b
+  generalize value[18]?.getD 0 = c
+  generalize value[19]?.getD 0 = d
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  interval_cases j <;> simp [BitVec.shiftLeft_eq']
 
 theorem writeChainValue_eq (node : Node) : writeChainValue node = writeNode node := rfl
 
@@ -92,14 +103,21 @@ theorem chain_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
       rfl
   · rfl
 
+theorem chainWith_eq (P value : Bytes) (leaf chainIndex start stop : Nat) :
+    chainWith (chainHeader P leaf) P leaf chainIndex value start stop =
+      Gen.chain (M := Id) keccak P leaf chainIndex value start stop :=
+  chain_eq P value leaf chainIndex start stop
+
 theorem recoverNodes_eq (header : Packed) (ds : List Nat) (values : List Node) :
     recoverNodes header ds values = values.zipIdx.map fun (v, i) ↦
       chainNodesWith header i v (List.range' (ds.getD i 0) (W - 1 - ds.getD i 0)) := by
   unfold recoverNodes
-  dsimp only
-  rw [FastKeccak.Chain.recover_eq _ _ _ Chain18.run_eq, List.map_map]
-  simp only [Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_toArray]
-  rfl
+  split
+  · simp only [Recover.run_eq, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+    rfl
+  · simp only [recoverFour, FastKeccak.Chain.recover_eq _ _ _ Chain20.run_eq, List.map_map,
+      Function.comp_def, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+    rfl
 
 theorem readChainValue_take (data : Bytes) :
     readChainValue data = readChainValue (data.take N) := by
@@ -133,24 +151,10 @@ theorem readNodes_take (n : Nat) (data : Bytes) :
     rw [readChainValue_take (data.take _), List.take_take, Nat.min_eq_left (by omega),
       ← readChainValue_take]
 
-theorem endpoints_eq (P : Bytes) (leaf : Nat) (data : Bytes) (ds : List Nat)
-    (hp : P.length = N) (hd : V * N ≤ data.length) :
-    (endpoints P leaf data ds).flatMap writeNode =
-      ((chunks (data.take (V * N)) N).zipIdx.map fun (v, i) ↦
-        Gen.chain (M := Id) keccak P leaf i v (ds.getD i 0) (W - 1)).flatten := by
-  have ht : (data.take (V * N)).length = V * N := by rw [List.length_take, Nat.min_eq_left hd]
-  rw [endpoints, List.flatMap_def, recoverNodes_eq, ← readNodes_eq _ _ ht,
-    readNodes_take, List.zipIdx_map, List.map_map, List.map_map]
-  apply congrArg List.flatten
-  apply List.map_congr_left
-  rintro ⟨v, i⟩ _
-  dsimp only [Function.comp, Prod.map, id]
-  exact chainNodes_eq P leaf i v _ _ hp
-
-private theorem chunks_starts (input : Bytes) :
+theorem chunks_starts (input : Bytes) :
     chunks (shakeRead input .chains) N =
       (ShakeChains.starts input (V / 4)).map writeNode := by
-  change chunks (shake256 input (V / 4 * 72)).toList N = _
+  change chunks (shake256 input (V / 4 * 80)).toList N = _
   rw [← ShakeChains.starts_eq]
   generalize ShakeChains.starts input (V / 4) = xs
   induction xs with
@@ -168,15 +172,44 @@ theorem wotsPkNode_eq (P S : Bytes) (leaf : Nat) :
     (xs.mapM f : List β) = xs.map f from fun _ _ ↦ List.idRun_mapM]
   split
   · rename_i hp
-    rw [compress_eq, List.flatMap_def, ShakeChains.endpoints_eq, chunks_starts,
+    rw [compress_eq, List.flatMap_def, Chain8.endpoints_eq, ShakeChains.endpoints_eq, chunks_starts,
       List.zipIdx_map, List.map_map, List.map_map]
     congr 1
     apply congrArg List.flatten
     apply List.map_congr_left
     rintro ⟨v, i⟩ _
     dsimp only [Function.comp, Prod.map, id]
-    exact chainNodes_eq P leaf i v 0 (W - 1) hp
+    have h := chainNodes_eq P leaf i v 0 (W - 1) hp
+    rw [Nat.sub_zero] at h
+    exact h
   · rw [hashNode_eq]
-    simp only [chain_eq]
+    congr 1
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨v, i⟩ _
+    exact chainWith_eq P v leaf i 0 (W - 1)
+
+theorem wotsValues_eq (P S : Bytes) (leaf : Nat) (ds : List Nat) :
+    wotsValues P S leaf ds =
+      ((Id.run (Gen.wotsSecrets (M := Id) shakeRead P S leaf)).zipIdx.map fun (x, i) ↦
+        Id.run (Gen.chain (M := Id) keccak P leaf i x 0 (ds.getD i 0))).flatten := by
+  unfold wotsValues
+  dsimp only
+  split
+  · rename_i hp
+    simp only [Gen.wotsSecrets, Functor.map, Id.run]
+    rw [chunks_starts, List.zipIdx_map,
+      SignChains.run_eq, List.flatMap_def, List.map_map, List.map_map]
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨x, i⟩ _
+    simp only [Function.comp_def, SignChains.finish, Prod.map, id, writeChainValue_eq,
+      List.getD_eq_getElem?_getD, List.getElem?_toArray]
+    exact chainNodes_eq P leaf i x 0 (ds.getD i 0) hp
+  · rw [List.flatMap_def]
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    rintro ⟨x, i⟩ _
+    exact chainWith_eq P x leaf i 0 (ds.getD i 0)
 
 end leanXMSS.Fast

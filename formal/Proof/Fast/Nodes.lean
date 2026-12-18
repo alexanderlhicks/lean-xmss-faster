@@ -2,7 +2,7 @@ module
 
 public import Fast.Nodes
 public import Proof.Fast.SingleBlock
-public import HashSigTools.Proof.Chain18
+public import HashSigTools.Proof.Chain20
 import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
@@ -10,6 +10,10 @@ import Mathlib.Tactic.IntervalCases
 namespace leanXMSS.Fast
 
 open Spec FastKeccak
+
+/-- With `UInt64.or_comm`, lets `simp` put a disjunction of lanes in a canonical order. -/
+theorem or_left_comm64 (a b c : UInt64) : a ||| (b ||| c) = b ||| (a ||| c) := by
+  rw [← UInt64.or_assoc, UInt64.or_comm a b, UInt64.or_assoc]
 
 theorem wordBytes_eq : wordBytes = Keccak.wordBytes := by
   funext word
@@ -34,52 +38,61 @@ theorem be4_bytes (step : Nat) :
 theorem be_length (width x : Nat) : (be width x).length = width := by
   simp [be]
 
-theorem chainDataByte (head value : Bytes) (step : Nat) (hlen : head.length = 36) (i : Nat) :
+theorem chainDataByte (head value : Bytes) (step : Nat) (hlen : head.length = 38) (i : Nat) :
     byte (head ++ be 4 step ++ value).toArray i =
-      if i < 36 then byte head.toArray i
-      else if i < 40 then byte (be 4 step).toArray (i - 36)
-      else byte value.toArray (i - 40) := by
+      if i < 38 then byte head.toArray i
+      else if i < 42 then byte (be 4 step).toArray (i - 38)
+      else byte value.toArray (i - 42) := by
   simp only [byte_list, List.getElem?_append, List.length_append, hlen, be_length]
   split <;> rename_i h
   · split <;> rename_i h' <;> simp only [h, h', Nat.reduceAdd] at *
-  · have hi : ¬ i < 36 := by omega
+  · have hi : ¬ i < 38 := by omega
     simp [hi]
 
+theorem byte_shift8_lt (x : UInt8) : (x.toUInt64 <<< (8 : UInt64)) < (65536 : UInt64) := by
+  change (x.toUInt64 <<< (8 : UInt64)).toNat < (65536 : UInt64).toNat
+  have hx := x.toNat_lt
+  simp only [UInt64.toNat_shiftLeft, UInt8.toNat_toUInt64]
+  change (x.toNat <<< 8) % 2 ^ 64 < 65536
+  rw [Nat.shiftLeft_eq]
+  omega
+
+set_option maxHeartbeats 4000000 in
 theorem chainBlock_eq (head value : Bytes) (step : Nat)
-    (hh : head.length = 36) (hv : value.length = 18) :
+    (hh : head.length = 38) (hv : value.length = 20) :
     chainBlock (singleInit head.toArray) step (readNode value) =
       singleInit (padSingle (head ++ be 4 step ++ value)) := by
-  have hd : (head ++ be 4 step ++ value).length = 58 := by simp [hh, hv, be_length]
+  have hd : (head ++ be 4 step ++ value).length = 62 := by simp [hh, hv, be_length]
   have hp := padSingle_byte (head ++ be 4 step ++ value) (by omega)
   simp only [chainBlock, readNode, singleInit, loadBlock, readWord, hp, hd, chainDataByte _ _ _ hh]
-  simp [byte_outside, hh, hv, Chain18.counterLane_eq, UInt64.or_assoc, be4_bytes, byte_list]
-  have fits (x : UInt8) : (x.toUInt64 <<< (8 : UInt64)) < (65536 : UInt64) := by
-    change (x.toUInt64 <<< (8 : UInt64)).toNat < (65536 : UInt64).toNat
-    have hx := x.toNat_lt
-    simp only [UInt64.toNat_shiftLeft, UInt8.toNat_toUInt64]
-    change (x.toNat <<< 8) % 2 ^ 64 < 65536
-    rw [Nat.shiftLeft_eq]
-    omega
-  rw [UInt64.mod_eq_of_lt (fits _)]
+  simp [byte_outside, hh, hv, Chain20.stepHigh_eq, Chain20.stepLow_eq, UInt64.or_assoc, be4_bytes, byte_list]
+  clear hp hd
+  refine ⟨?_, ?_, ?_⟩ <;>
+  · apply UInt64.eq_of_toBitVec_eq
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    interval_cases i <;> simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq']
 
-theorem upperByte (x : UInt64) : (x.toUInt16 >>> 8).toUInt8 = (x >>> 8).toUInt8 := by
-  apply UInt8.eq_of_toBitVec_eq
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  interval_cases i <;> simp [BitVec.ushiftRight_eq']
+theorem maskBytes (x : UInt64) : (wordBytes (x &&& 0xFFFFFFFF)).take 4 = (wordBytes x).take 4 := by
+  simp only [wordBytes, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+  · apply UInt8.eq_of_toBitVec_eq
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    interval_cases i <;> simp [BitVec.ushiftRight_eq']
 
 theorem writeNode_digest (state : Packed) :
     writeNode (digestNode state) = (Keccak.digestBytes (packedDigest state)).take N := by
   unfold writeNode digestNode
   dsimp only
-  rw [upperByte, UInt64.toUInt8_toUInt16, wordBytes_eq]
+  rw [maskBytes, wordBytes_eq]
   unfold Keccak.digestBytes packedDigest Keccak.wordBytes N
   rfl
 
 theorem hashNode_eq (P addr data : Bytes) :
     writeNode (hashNode (P ++ addr ++ data)) = Gen.th (M := Id) keccak P addr data := by
   let d := keccak256Short (P ++ addr ++ data)
-  change writeNode ⟨d[0], d[1], d[2].toUInt16⟩ = (digestBytes d).take N
+  change writeNode ⟨d[0], d[1], d[2] &&& 0xFFFFFFFF⟩ = (digestBytes d).take N
   have hd : #v[d[0], d[1], d[2], d[3]] = d := by
     apply Vector.ext
     intro i hi
@@ -88,7 +101,7 @@ theorem hashNode_eq (P addr data : Bytes) :
   conv =>
     rhs
     rw [← hd]
-  simp only [writeNode, upperByte, UInt64.toUInt8_toUInt16, digestBytes_eq, Keccak.digestBytes]
+  simp only [writeNode, maskBytes, digestBytes_eq, Keccak.digestBytes]
   rfl
 
 theorem writeNode_length (node : Node) : (writeNode node).length = N := by
@@ -105,20 +118,34 @@ private theorem wordRoundTrip (x : UInt64) :
   interval_cases i <;>
     simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt64.toUInt64_toUInt8]
 
-private theorem halfWordRoundTrip (x : UInt16) :
-    (x.toUInt8.toUInt64 ||| ((x >>> 8).toUInt8.toUInt64 <<< 8)).toUInt16 = x := by
-  apply UInt16.eq_of_toBitVec_eq
+private theorem hiRoundTrip (x : UInt64) :
+    (x.toUInt8.toUInt64 ||| ((x >>> 8).toUInt8.toUInt64 <<< 8) |||
+        ((x >>> 16).toUInt8.toUInt64 <<< 16) ||| ((x >>> 24).toUInt8.toUInt64 <<< 24)) &&& 0xFFFFFFFF =
+      x &&& 0xFFFFFFFF := by
+  apply UInt64.eq_of_toBitVec_eq
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
   interval_cases i <;>
-    simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt16.toUInt64_toUInt8, -UInt64.toUInt16_or]
+    simp [BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', -UInt64.toUInt64_toUInt8]
 
-theorem readNode_writeNode (node : Node) : readNode (writeNode node) = node := by
+/-- Reading a written node keeps its 20 bytes and clears the unused high half of `hi`. -/
+theorem readNode_writeNode (node : Node) :
+    readNode (writeNode node) = ⟨node.lo, node.mid, node.hi &&& 0xFFFFFFFF⟩ := by
   rcases node with ⟨lo, mid, hi⟩
   have width : List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] := rfl
   simp [readNode, writeNode, wordBytes_eq, Keccak.wordBytes, width, readWord, byte_list,
-    -UInt64.toUInt64_toUInt8, -UInt16.toUInt64_toUInt8, -UInt64.toUInt16_or,
-    wordRoundTrip, halfWordRoundTrip]
+    -UInt64.toUInt64_toUInt8, wordRoundTrip]
+  exact hiRoundTrip hi
+
+/-- The chain block reads only the low four bytes of the node's `hi` lane. -/
+theorem chainStep_mask (t : Packed) (n : Node) (step : Nat) :
+    chainStep t ⟨n.lo, n.mid, n.hi &&& 0xFFFFFFFF⟩ step = chainStep t n step := by
+  simp [chainStep, chainBlock, UInt64.and_assoc]
+
+/-- Two nodes with the same bytes read back identically. -/
+theorem readNode_congr {a b : Node} (h : writeNode a = writeNode b) :
+    (⟨a.lo, a.mid, a.hi &&& 0xFFFFFFFF⟩ : Node) = ⟨b.lo, b.mid, b.hi &&& 0xFFFFFFFF⟩ := by
+  rw [← readNode_writeNode, ← readNode_writeNode, h]
 
 set_option maxHeartbeats 1500000 in
 private theorem readWord_byte (data : Array UInt8) (start i : Nat) (hi : i < 8) :
@@ -139,7 +166,7 @@ private theorem getWordByte (data : Bytes) (off j : Nat) (hj : j < 8)
 set_option maxHeartbeats 1000000 in
 theorem writeNode_readNode (data : Bytes) (h : data.length = N) :
     writeNode (readNode data) = data := by
-  have hn : data.length = 18 := h
+  have hn : data.length = 20 := h
   have hl (x : UInt64) : (wordBytes x).length = 8 := by simp [wordBytes_eq, Keccak.wordBytes]
   apply List.ext_getElem (by rw [writeNode_length, h])
   intro i hi hdata
@@ -154,12 +181,8 @@ theorem writeNode_readNode (data : Bytes) (h : data.length = N) :
       have he : 8 + (i - 8) = i := by omega
       simpa only [he] using getWordByte data 8 (i - 8) (by omega) (by omega)
   · rw [List.length_append, hl, hl] at hh
-    simp only [List.length_append, hl, upperByte, UInt64.toUInt8_toUInt16]
-    have hi' : i = 16 ∨ i = 17 := by omega
-    rcases hi' with rfl | rfl
-    · change (readWord data.toArray 16).toUInt8 = data[16]
-      simpa [wordBytes_eq, Keccak.wordBytes] using getWordByte data 16 0 (by decide) (by omega)
-    · change (readWord data.toArray 16 >>> 8).toUInt8 = data[17]
-      simpa [wordBytes_eq, Keccak.wordBytes] using getWordByte data 16 1 (by decide) (by omega)
+    simp only [List.length_append, hl, maskBytes, List.getElem_take]
+    have he : 16 + (i - 16) = i := by omega
+    simpa only [he] using getWordByte data 16 (i - 16) (by omega) (by omega)
 
 end leanXMSS.Fast

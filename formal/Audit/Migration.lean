@@ -164,8 +164,7 @@ theorem path_eq (sk : SecretKey) (e : ℕ) : path sk e = leanXMSS.Spec.path sk.c
 
 theorem sign_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
     sign sk e m = leanXMSS.Spec.sign sk.current e m := by
-  simp only [sign, leanXMSS.Spec.sign, keccak256_eq, randomizer_eq, wotsSecrets_eq, chain_eq, path_eq, map_bind,
-    map_pure]
+  simp only [sign, leanXMSS.Spec.sign, keccak256_eq, randomizer_eq, wotsSecrets_eq, chain_eq, path_eq]
   rfl
 
 theorem verify_eq : verify = leanXMSS.Spec.verify := by

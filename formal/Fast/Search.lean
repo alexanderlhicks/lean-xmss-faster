@@ -22,27 +22,29 @@ def weights : Array Nat := Array.ofFn fun i : Fin 256 ↦
   byteWeight (w >>> 32).toUInt8 + byteWeight (w >>> 40).toUInt8 +
   byteWeight (w >>> 48).toUInt8 + byteWeight (w >>> 56).toUInt8
 
-/-- The sum of 72 base-four digits is at most 216. -/
+/-- The sum of 80 base-four digits is at most 240. -/
 def laneWeight (a b c : UInt64) : Nat :=
-  (wordWeight a + wordWeight b + byteWeight c.toUInt8 + byteWeight (c >>> 8).toUInt8).toNat
+  (wordWeight a + wordWeight b + byteWeight c.toUInt8 + byteWeight (c >>> 8).toUInt8 +
+    byteWeight (c >>> 16).toUInt8 + byteWeight (c >>> 24).toUInt8).toNat
 
-/-- Only the first 18 bytes contribute to the 72-digit sum. -/
+/-- Only the first 20 bytes contribute to the 80-digit sum. -/
 @[inline] def digestWeight (s : Packed) : Nat :=
   laneWeight s.a00 s.a01 s.a02
 
-/-- The low two bytes of the big-endian randomizer occupy the bottom of lane 2. -/
+/-- The low two bytes of the big-endian randomizer are input bytes 18 and 19, bits 16–31 of
+lane 2. -/
 @[inline] def setLow (block : Packed) (low : Nat) : Packed :=
-  { block with a02 := (low / 256).toUInt8.toUInt64 |||
-    (low.toUInt8.toUInt64 <<< 8) ||| block.a02 }
+  { block with a02 := ((low / 256).toUInt8.toUInt64 <<< 16) |||
+    (low.toUInt8.toUInt64 <<< 24) ||| block.a02 }
 
 /-- Either a prepacked block or the two byte strings around the counter. -/
 abbrev WeightTest := Sum Packed (Bytes × Bytes)
 
 /-- Specialize the test to a run of at most 65536 counters. The ordinary input is
-122 bytes. Keep the general sponge for unusually long arguments. -/
+124 bytes. Keep the general sponge for unusually long arguments. -/
 def weightTest (suffix : Bytes) (high : Nat) : WeightTest :=
-  let headBytes := be 16 high
-  if 18 + suffix.length < 128 then
+  let headBytes := be 18 high
+  if 20 + suffix.length < 128 then
     .inl (sparseInit (headBytes ++ [0, 0] ++ suffix))
   else
     .inr (headBytes, suffix)
@@ -57,10 +59,10 @@ def searchLoop (suffix : Bytes) :
   | 0, _, _, _, tried => (none, tried)
   | remaining + 1, high, low, weight, tried =>
     if weight.eval low = T then
-      let R := be 16 high ++ be 2 low
+      let R := be 18 high ++ be 2 low
       (some (R, Gen.digitsOf (keccak (R ++ suffix))), tried + 1)
     else if low = 65535 then
-      let next := (high + 1) % 2 ^ 128
+      let next := (high + 1) % 2 ^ 144
       searchLoop suffix remaining next 0 (weightTest suffix next) (tried + 1)
     else
       searchLoop suffix remaining high (low + 1) weight (tried + 1)
@@ -73,7 +75,7 @@ def WeightTest.eval8 (test : WeightTest) (low : Nat) : Eight Nat :=
   | .inr _ => counters.map test.eval
 
 def foundAt (suffix : Bytes) (high low tried : Nat) : Option (Bytes × List Nat) × Nat :=
-  let R := be 16 high ++ be 2 low
+  let R := be 18 high ++ be 2 low
   (some (R, Gen.digitsOf (keccak (R ++ suffix))), tried + 1)
 
 /-- Consume eight trials only when the entire batch and the next counter share
@@ -94,7 +96,7 @@ def search8 (suffix : Bytes) :
       else search8 suffix n high (low + 8) weight (tried + 8)
     else if weight.eval low = T then foundAt suffix high low tried
     else if low = 65535 then
-      let next := (high + 1) % 2 ^ 128
+      let next := (high + 1) % 2 ^ 144
       search8 suffix (n + 7) next 0 (weightTest suffix next) (tried + 1)
     else search8 suffix (n + 7) high (low + 1) weight (tried + 1)
   | n, high, low, weight, tried => searchLoop suffix n high low weight tried
@@ -153,7 +155,7 @@ def loop (search : Search) (width span tail : Nat) : Nat → Nat → Nat → Res
 end ParallelSearch
 
 /-- Search up to 32 adjacent SIMD ranges at a time. Always compare
-positions relative to the start, even across a 144-bit wraparound. -/
+positions relative to the start, even across a 160-bit wraparound. -/
 def randomizerTriesUsing (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes)
     (base limit start : Nat) : ParallelSearch.Result :=
   let search := randomizerTries P root e m base

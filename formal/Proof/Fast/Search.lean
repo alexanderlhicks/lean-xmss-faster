@@ -31,7 +31,7 @@ theorem digestWeight_eq (s : Packed) :
   exact laneWeight_eq s.a00 s.a01 s.a02 s.a03
 
 private theorem be_split (x : Nat) :
-    be N x = be 16 (x / 65536) ++ be 2 (x % 65536) := by
+    be N x = be 18 (x / 65536) ++ be 2 (x % 65536) := by
   have hlo : be 2 (x % 65536) = be 2 x := by
     change [(x % 65536 / 256).toUInt8, (x % 65536 / 1).toUInt8] =
       [(x / 256).toUInt8, (x / 1).toUInt8]
@@ -46,12 +46,12 @@ private theorem be_split (x : Nat) :
       omega
   rw [hlo]
   unfold be
-  rw [show N = 2 + 16 by rfl, List.range_add, List.reverse_append, List.map_append,
+  rw [show N = 2 + 18 by rfl, List.range_add, List.reverse_append, List.map_append,
     ← List.map_reverse, List.map_map]
   simp only [Function.comp_def, Nat.pow_add, Nat.div_div_eq_div_mul, Nat.reducePow]
 
 private theorem setLow_eq (headBytes suffix : Bytes) (low : Nat)
-    (hh : headBytes.length = 16) (hs : 18 + suffix.length < 128) :
+    (hh : headBytes.length = 18) (hs : 20 + suffix.length < 128) :
     setLow (sparseInit (headBytes ++ [0, 0] ++ suffix)) low =
       sparseInit (headBytes ++ be 2 low ++ suffix) := by
   have hl : be 2 low = [(low / 256).toUInt8, low.toUInt8] := by
@@ -61,19 +61,23 @@ private theorem setLow_eq (headBytes suffix : Bytes) (low : Nat)
   simp only [setLow, sparseInit, loadBlock, List.push_toArray, List.size_toArray,
     List.length_append, List.length_cons, List.length_nil, hh, readWord, byte_list,
     List.getElem?_append]
-  simp [hh, UInt64.or_assoc, show 16 < 18 + suffix.length + 1 by omega,
-    show 16 < 18 + suffix.length by omega, show 17 < 18 + suffix.length by omega]
+  simp [hh, UInt64.or_assoc, show 16 < 20 + suffix.length + 1 by omega,
+    show 16 < 20 + suffix.length by omega,
+    show 17 < 20 + suffix.length by omega, show 18 < 20 + suffix.length by omega,
+    show 19 < 20 + suffix.length by omega]
+  rw [or_left_comm64 _ headBytes[16].toUInt64, or_left_comm64 _ headBytes[16].toUInt64,
+    or_left_comm64 _ (headBytes[17].toUInt64 <<< 8), or_left_comm64 _ (headBytes[17].toUInt64 <<< 8)]
 
 theorem weightTest_eq (suffix : Bytes) (high low : Nat) :
     (weightTest suffix high).eval low =
-      (Gen.digitsOf (keccak (be 16 high ++ be 2 low ++ suffix))).sum := by
+      (Gen.digitsOf (keccak (be 18 high ++ be 2 low ++ suffix))).sum := by
   unfold weightTest
   dsimp only
   split
   · rename_i h
     simp only [WeightTest.eval]
     rw [setLow_eq _ _ _ (be_length _ _) h, digestWeight_eq]
-    have hd : (be 16 high ++ be 2 low ++ suffix).length < 128 := by
+    have hd : (be 18 high ++ be 2 low ++ suffix).length < 128 := by
       simpa only [List.length_append, be_length] using h
     simp only [keccak, keccak256Short, hd, ↓reduceIte]
   · rfl
@@ -96,7 +100,7 @@ private theorem searchLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat
     let R := be N x
     let ds := Gen.digitsOf (keccak (R ++ suffix))
     let rest := Gen.randomizerTries (M := Id) keccak P root e m base limit (start + 1)
-    have hR : be 16 high ++ be 2 low = R := by rw [hh, hl, ← be_split]
+    have hR : be 18 high ++ be 2 low = R := by rw [hh, hl, ← be_split]
     have hds : Gen.digits (M := Id) keccak P root e m R = ds := by
       simp only [Gen.digits, Gen.digestInput, Bind.bind, Pure.pure, ds, suffix, List.append_assoc]
     dsimp only
@@ -115,8 +119,8 @@ private theorem searchLoop_eq (P root : Bytes) (e : Nat) (m : Bytes) (base : Nat
       change high = x / 65536 at hh
       change low = x % 65536 at hl
       have tail : (if low = 65535 then
-          searchLoop suffix limit ((high + 1) % 2 ^ 128) 0
-            (weightTest suffix ((high + 1) % 2 ^ 128)) (tried + 1)
+          searchLoop suffix limit ((high + 1) % 2 ^ 144) 0
+            (weightTest suffix ((high + 1) % 2 ^ 144)) (tried + 1)
         else searchLoop suffix limit high (low + 1) (weightTest suffix high) (tried + 1)) =
           (rest.1, tried + 1 + rest.2) := by
         split

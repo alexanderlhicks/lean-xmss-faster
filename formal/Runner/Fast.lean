@@ -13,13 +13,12 @@ def main (args : List String) : IO Unit := do
   let signBounded := fun previous limit key e m ↦
     if cache then Fast.signCachedUsing parallel previous limit key e m
     else if parallel then ((Fast.signCachedUsing true none limit key e m).1, none)
-    else (Fast.signTriesWith limit Spec.CACHED Spec.H (2 ^ Spec.H) key e m, none)
+    else (Fast.signTriesWith limit key e m, none)
   run (none : Option Fast.SigningBlock) {
     keccak := Fast.keccak
     shake := Fast.shake
     verify := Fast.verify
-    keygen := Fast.keygenUsing parallel (2 ^ Spec.H) Spec.H Spec.CACHED
-    keygenWith := Fast.keygenUsing parallel
+    keygen := Fast.keygenUsing parallel
     sign := fun previous key e m ↦
       let ((signature, _), next) := signBounded previous Spec.ATTEMPTS key e m
       (signature, next)

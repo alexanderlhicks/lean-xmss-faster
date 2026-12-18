@@ -7,6 +7,95 @@ theorem (`Statements/`), a definition of the model (`Model/`) or a parameter of 
 is not the one written here.
 -/
 
+section NativeImplementation
+
+open leanXMSS leanXMSS.Spec OracleComp
+
+local notation "runReviewed" => simulateQ (Forward.forwardOnly Keccak.keccakF1600)
+
+example : ForwardQueries.IsForward = fun
+    | .inr (.forward _) => True
+    | _ => False := rfl
+
+example (seed : Bytes) (b : Nat) :
+    AllQueriesSatisfy (Spec.keygen seed b) ForwardQueries.IsForward :=
+  Implementation.keygen_only_forward seed b
+
+example (key : SecretKey) (e : Nat) (m : Bytes) :
+    AllQueriesSatisfy (Spec.sign key e m) ForwardQueries.IsForward :=
+  Implementation.sign_only_forward key e m
+
+example (pk m sig : Bytes) :
+    AllQueriesSatisfy (Spec.verify pk m sig) ForwardQueries.IsForward :=
+  Implementation.verify_only_forward pk m sig
+
+example (pk m sig : Bytes) : runReviewed (Spec.verify pk m sig) = .ok (Fast.verify pk m sig) :=
+  Implementation.verify_eq_reviewed pk m sig
+
+example (pk m : Bytes) (sig : ByteArray) :
+    runReviewed (Spec.verify pk m sig.data.toList) = .ok (Fast.verifyBuffer pk m sig) :=
+  Implementation.verifyBuffer_eq_reviewed pk m sig
+
+example (xs : List Fast.Verification) :
+    (xs.map fun x ↦ runReviewed (Spec.verify x.pk x.message x.signature.data.toList)) =
+      (Fast.verifyMany xs).map (fun b ↦ .ok b) :=
+  Implementation.verifyMany_eq_reviewed xs
+
+example (seed : Bytes) (b : Nat) : runReviewed (Spec.keygen seed b) = .ok (Fast.keygen seed b) :=
+  Implementation.keygen_eq_reviewed seed b
+
+example (parallel : Bool) (seed : Bytes) (b : Nat) :
+    runReviewed (Spec.keygen seed b) = .ok (Fast.keygenUsing parallel seed b) :=
+  Implementation.keygenUsing_eq_reviewed parallel seed b
+
+example (key : SecretKey) (e : Nat) (m : Bytes) :
+    runReviewed (Spec.sign key e m) = .ok (Fast.sign key e m) :=
+  Implementation.sign_eq_reviewed key e m
+
+example (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    runReviewed (Gen.randomizerTries keccak256 P root e m base limit start) =
+      .ok (Fast.randomizerTries P root e m base limit start) :=
+  Implementation.randomizerTries_eq_reviewed P root e m base limit start
+
+example (parallel : Bool) (P root : Bytes) (e : Nat) (m : Bytes) (base limit start : Nat) :
+    runReviewed (Gen.randomizerTries keccak256 P root e m base limit start) =
+      .ok (Fast.randomizerTriesUsing parallel P root e m base limit start) :=
+  Implementation.randomizerTriesUsing_eq_reviewed parallel P root e m base limit start
+
+example (limit : Nat) (key : SecretKey) (e : Nat) (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ key.b) key e m) =
+      .ok (Fast.signTriesWith limit key e m) :=
+  Implementation.signTriesWith_eq_reviewed limit key e m
+
+example (previous : Option Fast.SigningBlock) (limit : Nat) (key : SecretKey) (e : Nat)
+    (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ key.b) key e m) =
+      .ok (Fast.signCached previous limit key e m).1 :=
+  Implementation.signCached_eq_reviewed previous limit key e m
+
+example (parallel : Bool) (previous : Option Fast.SigningBlock) (limit : Nat) (key : SecretKey)
+    (e : Nat) (m : Bytes) :
+    runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ key.b) key e m) =
+      .ok (Fast.signCachedUsing parallel previous limit key e m).1 :=
+  Implementation.signCachedUsing_eq_reviewed parallel previous limit key e m
+
+example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
+  Implementation.keccak_eq_reviewed data
+
+example (data : Bytes) (length : Nat) :
+    runReviewed (Spec.shake256 data length) = .ok (Fast.shake data length) :=
+  Implementation.shake_eq_reviewed data length
+
+/-! `Spec.signTries` is `Gen.signTriesWith` at the full budget; the runner's `signTries` is its
+`limit = ATTEMPTS` instance. -/
+example (key : SecretKey) (e : Nat) (m : Bytes) :
+    Spec.signTries key e m =
+      Gen.signTriesWith keccak256 oracleShake ATTEMPTS CACHED H (2 ^ key.b) key e m := by
+  rw [Gen.signTries_eq]
+  rfl
+
+end NativeImplementation
+
 /-! ## The headline theorems -/
 
 /--

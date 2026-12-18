@@ -1,7 +1,7 @@
 module
 
 public import Fast.Hashes
-public import HashSigTools.Fast.Chain18
+public import HashSigTools.Fast.Chain20
 
 @[expose] public section
 
@@ -9,21 +9,21 @@ namespace leanXMSS.Fast
 
 open Spec FastKeccak
 
-export FastKeccak.Chain18 (counterLane chainBlock digestNode chainStep)
+export FastKeccak.Chain20 (stepHigh stepLow chainBlock digestNode chainStep)
 
-/-- An 18-byte node in little-endian lanes. -/
-abbrev Node := Node18
+/-- A 20-byte node in little-endian lanes. -/
+abbrev Node := Node20
 
 def readNode (value : Bytes) : Node :=
   let bytes := value.toArray
-  ⟨readWord bytes 0, readWord bytes 8, (readWord bytes 16).toUInt16⟩
+  ⟨readWord bytes 0, readWord bytes 8, readWord bytes 16 &&& 0xFFFFFFFF⟩
 
 def writeNode (node : Node) : Bytes :=
   wordBytes node.lo ++ wordBytes node.mid ++
-    [node.hi.toUInt8, (node.hi >>> 8).toUInt8]
+    (wordBytes node.hi).take 4
 
 def hashNode (data : Bytes) : Node :=
   let digest := keccak256Short data
-  ⟨digest[0], digest[1], digest[2].toUInt16⟩
+  ⟨digest[0], digest[1], digest[2] &&& 0xFFFFFFFF⟩
 
 end leanXMSS.Fast
