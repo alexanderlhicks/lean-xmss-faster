@@ -4,6 +4,8 @@
   "theorem_names": [
     "leanXMSS.unforgeability",
     "leanXMSS.unforgeabilityMultiUser",
+    "leanXMSS.qrpmUnforgeability",
+    "leanXMSS.multiUserQrpmUnforgeability",
     "leanXMSS.fixedCosts",
     "leanXMSS.signingCost",
     "leanXMSS.correctness",

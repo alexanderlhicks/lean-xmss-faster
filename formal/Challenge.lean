@@ -2,6 +2,7 @@ module
 
 public import Model.Correctness
 public import Model.Costs
+public import Model.Quantum.SufCma
 public import Model.RandomPermutationModel
 public import Model.SufCma
 public import Scheme.Spec
@@ -11,7 +12,7 @@ public import Scheme.Spec
 /-!
 # Comparator challenge: headline theorems of leanXMSS
 
-This file imports only `Model/` and `Scheme/Spec.lean` (no `Proof/` modules) and states all 7
+This file imports only `Model/` and `Scheme/Spec.lean` (no `Proof/` modules) and states all 9
 headline theorems with `sorry` proofs. Run `lake comparator` from `formal/` to check that the
 proof library (`leanXMSS`) proves these exact statements using only
 `[propext, Quot.sound, Classical.choice]`.
@@ -38,6 +39,26 @@ theorem unforgeabilityMultiUser (b : Fin 33) :
       (maxSignings := 2 ^ 32)
       (countingMode := {.direct, .sign, .verifier})
       (securityBits := 158) :=
+  sorry
+
+theorem qrpmUnforgeability (b : Fin 33) (P q : ℕ) :
+    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
+      (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q)
+      (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84)
+    ∧
+    (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
+      Model.Quantum.StronglyUnforgeable (Spec.scheme b)
+        (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q) (1 / 2)) :=
+  sorry
+
+theorem multiUserQrpmUnforgeability (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
+    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
+      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q)
+      (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40)
+    ∧
+    (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
+      Model.Quantum.StronglyUnforgeable (Spec.scheme b)
+        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) (1 / 2)) :=
   sorry
 
 /-! ## Correctness -/
