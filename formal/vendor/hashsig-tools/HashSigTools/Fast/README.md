@@ -93,11 +93,6 @@ the objects of at most five modules and leaving Lake's build untouched:
   `hashsig.eightChains=true`, so `Chain8.eightChains` evaluates to `true` and `batch8` takes the
   eight-way schedule, then compiled with 512-bit vectors. Elsewhere it keeps Lake's object and the
   four-way schedule.
-- A consumer's `Fast/Chains3.lean`, on AVX-512 hosts only and only if the consumer has that module
-  (leanXMSS does, leanSPHINCS does not): re-elaborated with `compiler.small=50000` so the fused WOTS
-  step transition inlines both round groups, then compiled with 512-bit vectors. This is the one
-  consumer module the native build names; it reads `Chain8.eightChains` through the same exported
-  global as the shared modules.
 
 The script prints which chain schedule it selected. On a host without AVX-512, `fast-native`
 runs the same Lean definitions as `fast`. On an AVX-512 host it runs one different definition,

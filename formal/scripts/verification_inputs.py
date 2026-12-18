@@ -28,13 +28,13 @@ def main():
         for index in range(args.count):
             fields = dict(index=index, message=MESSAGE.hex())
             signed = runner.request(dict(op="signBounded", key=key, limit=2**32, **fields))
-            request = dict(op="verify", pk=pk.hex(), **fields, signature=signed["signature"])
+            request = dict(op="verify", pk=pk.hex(), message=MESSAGE.hex(), signature=signed["signature"])
             print(json.dumps(dict(request=request, expected=True)))
             if args.mutations:
                 sig = bytearray.fromhex(request["signature"])
-                # Skip the randomizer so each change still passes the digit check.
+                # Skip the leaf index and the randomizer so each change still passes the digit check.
                 mask = 1 << (index % 8)
-                for offset in range(18 + index % 18, len(sig), 18):
+                for offset in range(24 + index % 20, len(sig), 20):
                     sig[offset] ^= mask
                     bad = dict(request, signature=sig.hex())
                     print(json.dumps(dict(request=bad, expected=False)))

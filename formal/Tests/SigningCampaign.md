@@ -1,28 +1,27 @@
 # Key generation and signing campaign
 
-Seed 20261215: 8 pruned keys of one or two aligned 1024-leaf blocks (the first key starts at
-index 0, the second ends at the top of the index space), 6 messages each (53 signing
-requests, including wrong-length messages and indices outside the range), and reduced-tree key generation
-at heights 0, 3, 7, 10. Each row counts the outputs that took part in a comparison.
-The Lean runners sign only for keys whose range ends below 2^20 (they take the stored levels in every
-request) and only at indices the specification knows; leanVM's ABI takes no index from 2^32 up. A `verify`
+Seed 20261215: 8 keys of the specification's key generation, at b = 0, 3, 7, 10, 1, 1, 2, 4, and one key
+over the top 1024 leaf indices, 6 messages each (59 signing requests, including
+wrong-length messages and leaf indices outside the key). Each row counts the outputs that took part in a
+comparison. The Lean runners take no part in the top key, which the specification's key generation does
+not make; the reference runner generates keys up to b = 7 and signs the first
+1 message(s) of each key. leanVM's ABI takes no leaf index from 2^32 up. A `verify`
 row counts the fresh signatures that verifier had to accept. A mismatch fails the campaign.
 
 | Comparison | Count |
 | --- | ---: |
-| prunedKeygen/leanVM | 8 |
-| prunedKeygen/python | 8 |
-| reducedKeygen/fast | 4 |
-| reducedKeygen/python | 4 |
-| reducedKeygen/reference | 3 |
+| keygen/fast | 8 |
+| keygen/leanVM | 9 |
+| keygen/python | 9 |
+| keygen/reference | 7 |
 | refusals | 5 |
-| sign/fast | 28 |
-| sign/leanVM | 52 |
-| sign/python | 53 |
-| sign/reference | 4 |
-| verify/fast | 48 |
-| verify/leanVM | 48 |
-| verify/python | 48 |
-| verify/reference | 48 |
+| sign/fast | 53 |
+| sign/leanVM | 58 |
+| sign/python | 59 |
+| sign/reference | 8 |
+| verify/fast | 54 |
+| verify/leanVM | 54 |
+| verify/python | 54 |
+| verify/reference | 54 |
 
 Mismatches: 0.

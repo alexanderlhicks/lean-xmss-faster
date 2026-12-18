@@ -5,7 +5,7 @@
     python3 scripts/check.py --write    writes formal/StatementsCheck.lean
 
 Checks:
-- the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- the message context is the same in formal/Scheme/Core/Reference.lean, evm/xmss.py, and scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
@@ -46,12 +46,12 @@ def read(*path):
 
 context = re.search(
     r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList(?: \+\+ List\.replicate (\d+) 0)?$',
-    read("formal", "Scheme", "Spec.lean"), re.M,
+    read("formal", "Scheme", "Core", "Reference.lean"), re.M,
 )
 spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) if context else None
 check(spec_context is not None and xmss.CONTEXT == spec_context
       and xmss.FRAME == bytes([0, len(xmss.CONTEXT)]) + xmss.CONTEXT and len(xmss.FRAME) == S.FRAME,
-      "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
+      "the context of formal/Scheme/Core/Reference.lean, evm/xmss.py and scripts/scheme.py differ")
 
 # ---------------------------------------------------------------- formal/StatementsCheck.lean
 
