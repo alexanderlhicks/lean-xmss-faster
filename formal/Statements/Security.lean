@@ -23,7 +23,10 @@ adversary's own calls, its signing requests (one unit each) and the final verifi
 
 Both hold for every pruning `b`.
 
-Obligation: the scheme is stateful, so the application must never sign at one leaf index of a key twice. -/
+Obligations: the scheme is stateful, so the application must never sign at one leaf index of a key
+twice; and every key comes from its own uniformly random seed, so the application must never
+generate two keys from one seed, not even with two different prunings `b` (the theorems sample an
+independent seed for every key and say nothing about two keys of one seed). -/
 
 namespace leanXMSS
 

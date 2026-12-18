@@ -21,6 +21,12 @@ replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE2
 bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
 The verifier is the same for every `b`.
 
+**One key per seed.** A seed generates one key, at one pruning `b`. The application must never generate a second key
+from a seed it has used, whatever the pruning: in particular it must not use a seed for `b = 20` and later the same
+seed for `b = 21` to extend the key. To sign at more leaf indices, it generates a new key from a fresh, uniformly
+random seed. The theorems sample an independent seed for every key and prove nothing about two keys of one seed
+(see [`SECURITYMODEL.md`](SECURITYMODEL.md#one-key-per-seed)).
+
 - `unforgeability` (`Statements/Security.lean`): for any fixed `b`, proof of strong unforgeability (SUF-CMA) in the
   random permutation model, at 159 bits, for one user with a key pruned at `b`. The adversary chooses the leaf index
   of each signing request; a forgery for a user to which it requested one leaf index twice does not win. See

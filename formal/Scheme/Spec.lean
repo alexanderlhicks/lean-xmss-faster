@@ -17,7 +17,8 @@ One Merkle tree of height 32 over WOTS+C one-time keys, pruned to the leaf indic
 indices `2^z..2^(z+1) - 1`, for each level `z` from `b` to `31`, is replaced by a surrogate, a value
 derived from the seed. With `b = 32` the key is the whole tree, over `2^32` one-time keys. The
 signer signs with the key at the leaf index its caller gives, below `2^b`, and the caller must never
-give one leaf index twice. The verifier does not depend on `b`.
+give one leaf index twice. The verifier does not depend on `b`. A seed makes one key: the caller
+must never call `keygen` twice with one seed, not even with two different `b`.
 -/
 
 open OracleComp OracleSpec
@@ -185,7 +186,8 @@ structure SecretKey where
 from one SHAKE256 call, whose input binds the key's first and last leaf index, `0` and `2^b - 1`;
 the public key is `P ‖ root`. The `2^b` one-time keys are hashed into the tree's levels `0` to `b`,
 and each level `z` from `b` to `H - 1` adds a surrogate at its node `1`. With `b = H` there is no
-surrogate, and every one of the `2^H` one-time keys is hashed. -/
+surrogate, and every one of the `2^H` one-time keys is hashed. Each seed `S` is used for one key,
+at one `b`: never call `keygen` twice with the same `S`. -/
 def keygen (S : Bytes) (b : ℕ) : Perm (Bytes × SecretKey) := do
   let o ← shake256 (TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ b - 1) ++ adrs KEYS ++ S) (N + 32)
   let P := o.take N
