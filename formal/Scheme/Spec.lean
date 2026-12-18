@@ -153,9 +153,15 @@ def treeNode (P : Bytes) : ℕ → ℕ → Bytes → Perm Bytes :=
 def surrogate (P S : Bytes) (z : ℕ) : Perm Bytes :=
   (·.getD 0 []) <$> secrets P S 1 (adrs SURROGATE 0 z 1)
 
-/-- The levels `z` to `H` of a pruned key's tree above its node `top` at `0` of level `z`, `k = H - z`
-levels below the root: level `z' < H` holds its node at `0` and its surrogate at `1`, level `H` the
-root. -/
+/-- The rest of the tree of a pruned key, up to the root. Key generation first hashes the `2^b`
+one-time keys into the subtree whose root `top` is node `0` of level `b`; `spine P S b top (H - b)`
+then climbs from there to the root, one level at a time: at each level `z` from `b` to `H - 1` it
+takes the surrogate of node `1` of level `z` (the subtree that the pruned key does not hold) and
+hashes node `0` and that surrogate into node `0` of level `z + 1`.
+
+In a call `spine P S z top k`, `top` is node `0` of level `z` and `k = H - z` levels remain up to
+the root. It returns the levels `z` to `H`: `[node 0, surrogate]` for each level below `H`, and
+`[root]` for level `H`. -/
 def spine (P S : Bytes) (z : ℕ) (top : Bytes) : (k : ℕ) → Perm (List (List Bytes))
   | 0 => pure [[top]]
   | k + 1 => do
@@ -236,7 +242,8 @@ def verify (pk m sig : Bytes) : Perm Bool := do
 
 /-- leanXMSS pruned to the leaf indices below `2^b`, `b ≤ H`: a uniform 32-byte seed, leaf indices
 below `2^b`, messages of `MSG_LEN` bytes, and signatures as bytes. `scheme (Fin.last H)` is the
-whole tree. -/
+whole tree. Only key generation and the type of leaf indices depend on `b`: the signer is `sign`
+and the verifier `verify` for every `b`. -/
 noncomputable def scheme (b : Fin (H + 1)) :
     SignatureScheme (Vector UInt8 32) Bytes SecretKey (Fin (2 ^ b.val)) (Vector UInt8 MSG_LEN) Bytes
     where

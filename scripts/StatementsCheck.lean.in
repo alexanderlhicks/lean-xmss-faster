@@ -88,6 +88,9 @@ example (b : Fin (leanXMSS.Spec.H + 1)) : (leanXMSS.Spec.scheme b).sign =
   rfl
 example (b : Fin (leanXMSS.Spec.H + 1)) :
     (leanXMSS.Spec.scheme b).verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
+-- The verifier is the same for every pruning.
+example (b b' : Fin (leanXMSS.Spec.H + 1)) : (leanXMSS.Spec.scheme b).verify = (leanXMSS.Spec.scheme b').verify :=
+  rfl
 
 /-! The key generation, pruned to the leaf indices below `2^b`: the derivation of `P` and `SK.prf` (the tag, its
 padding to `N` bytes, the first and last leaf index), the `2^b` one-time keys and the tree above them, and from level

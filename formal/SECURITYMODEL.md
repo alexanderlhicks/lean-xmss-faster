@@ -65,12 +65,14 @@ The theorems hold for every pruning `b`, with all users pruned at the same `b`.
 
 ### Users with different prunings
 
-If the users choose different prunings, a generic reduction would give security from the theorems for each `b`,
-as in leanSPHINCS's
-[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices):
-for each pruning, a reduction plays the game for that pruning alone and simulates the users of the other prunings
-honestly, generating their keys and answering their signing requests with the shared permutation. The adversary's
-advantage is at most the sum of the reductions' advantages.
+If the users choose different prunings, security would follow from the theorems for each `b` by one reduction for
+every pruning, as in leanSPHINCS's
+[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices).
+The reduction for `b` plays the game for `b` alone: it forwards the public keys and signing requests of the users
+pruned at `b`, and simulates the users of the other prunings honestly, generating their keys and answering their
+signing requests with the shared permutation. When the adversary forges for a user pruned at `b`, the reduction for
+`b` outputs that forgery. So the adversary's advantage is at most the sum, over the prunings, of the advantages of
+these reductions.
 
 This holds only if the mixed game charges the adversary for that simulation, i.e. if its counting mode also counts
 the calls of `π` of key generation and of the signer (`{direct, sign, keygen, signer, verifier}`). Then each

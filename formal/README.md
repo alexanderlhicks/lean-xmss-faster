@@ -21,13 +21,14 @@ replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE2
 bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
 The verifier is the same for every `b`.
 
-- `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 159 bits, for one user, for keys pruned at any `b`. The adversary chooses the leaf index of each signing
-  request; a forgery for a user to which it requested one leaf index twice does not win. See
+- `unforgeability` (`Statements/Security.lean`): for any fixed `b`, proof of strong unforgeability (SUF-CMA) in the
+  random permutation model, at 159 bits, for one user with a key pruned at `b`. The adversary chooses the leaf index
+  of each signing request; a forgery for a user to which it requested one leaf index twice does not win. See
   [`SECURITYMODEL.md`](SECURITYMODEL.md) for nuances on the bit-security notion.
-- `unforgeabilityMultiUser` (`Statements/Security.lean`): strong unforgeability for the multi-user setting, at 158 bits
-  for up to `2^40` users, for keys pruned at any `b` (see [`SECURITYMODEL.md`](SECURITYMODEL.md) for more details).
-- `correctness` (`Statements/Correctness.lean`): for every `b`, a seed, a leaf index below `2^b` and a message, the
+- `unforgeabilityMultiUser` (`Statements/Security.lean`): for any fixed `b`, strong unforgeability for the multi-user
+  setting, at 158 bits for up to `2^40` users, all with keys pruned at `b` (see [`SECURITYMODEL.md`](SECURITYMODEL.md)
+  for more details, and for users with different prunings).
+- `correctness` (`Statements/Correctness.lean`): for any fixed `b`, a seed, a leaf index below `2^b` and a message, the
   signer returns a valid signature, except with negligible probability.
 
 ### Performance
@@ -35,7 +36,7 @@ The verifier is the same for every `b`.
 - `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`266 · 2^b + 2 · (32 − b)` calls of
   `π`) and of verification (126).
 - `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
-  chooses, except with negligible probability, for every `b`.
+  chooses, except with negligible probability, for any fixed `b`.
 
 ### Modeling
 
