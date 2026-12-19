@@ -18,6 +18,10 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.ShakeChains.endpoints`: squeezes SHAKE256 as lanes, unpacks ten lanes into four 20-byte nodes, including groups that cross a rate block, and runs each four from step zero with `Chain20.run` | the SHAKE256 output split into 20-byte nodes, each stepped on its own | `ShakeChains.starts_eq` ([Proof/ShakeChains.lean](../Proof/ShakeChains.lean)): the unpacked nodes serialize to exactly `shake256 data (groups * 80)`. `endpoints_eq`: each endpoint is its own node folded through the steps with its own chain index |
 | `FastKeccak.Chain8.run`: advances eight 20-byte hash chains through a range of steps, keeping the templates and states interleaved | each chain stepped on its own with `Chain20.chainStep` | `Chain8.run_eq` ([Proof/Chain8.lean](../Proof/Chain8.lean)), for every start and step count |
 | `FastKeccak.Chain8.endpoints`: like `ShakeChains.endpoints`, but takes two ten-lane groups at a time through `batch8` and finishes an unpaired group with the four-way kernel. `batch8` runs `Chain8.run` when the build-time switch `Chain8.eightChains` is true, and two `Chain20.run` batches otherwise | `ShakeChains.endpoints` | `Chain8.endpoints_eq`. `batch8_eq` holds for both values of `eightChains`, which is `opaque`, so the proof never uses its value |
+| `FastKeccak.Chain8.runNodes`: `run` for callers that keep eight independent hashes in lanes throughout. The templates arrive interleaved and the nodes as rows of words (`Nodes8`) | each lane's chain stepped on its own with its own template (`Eight.lane`) | `Chain8.runNodes_eq`, `runNodes_lanes` ([Proof/Chain8.lean](../Proof/Chain8.lean)) |
+| `FastKeccak.Eight.permuteWide`: the eight-way permutation on an interleaved state | the scalar permutation in each lane (`Eight.lift permute`) | `Eight.permuteWide_eq` ([Proof/Eight.lean](../Proof/Eight.lean)) |
+| `FastKeccak.Compression.digest`: Keccak-256 of a 42-byte header and an even number of 20-byte nodes, packing each pair of nodes into five lanes and shifting the stream by the header's two-byte overhang, without serializing | `keccak256Short (header ++ nodes.flatMap writeNode)` | `Compression.digest_eq` ([Proof/Compression.lean](../Proof/Compression.lean)) |
+| `FastKeccak.Leaf8.withLeaf`: ORs a key-pair index into the address of a padded input built for index zero | building the input with that index | `withLeaf_popRate`, `withLeaf_shakeBlock`, `withLeaf_singleInit` ([Proof/LeafInput.lean](../Proof/LeafInput.lean)) |
 | `FastKeccak.Leaf8.squeeze8`, `absorb8`, `compress8`: eight independent SHAKE256 squeezes and Keccak-256 compressions through `Eight.permute8`, passing fixed-length streams of packed blocks between stages | eight scalar squeezes and absorptions | `Leaf8.squeeze8_eq`, `absorb8_eq`, `compress8_eq` ([Proof/Leaf8.lean](../Proof/Leaf8.lean)) |
 | `FastKeccak.Tree8.build`, `reduceRow`: reduce 8·2^n WOTS leaves to eight nodes, hashing each pair of leaf batches straight into eight parents (`Tree8.hash`). With `keep` they return every row for a reusable tree; without it, only the requested sibling per row. `Tree8.hash` uses `Eight.permute8` when `Chain8.eightChains` is true and two `permute4` calls otherwise | scalar parent hashes over arrays, with array lookups for the siblings (`Tree8.model`) | `Tree8.build_eq` ([Proof/Tree8.lean](../Proof/Tree8.lean)), for any block function, sibling choice and consumer. `hash_eq` is proved by cases on the switch |
 | `FastKeccak.Eight.firstEight`, `middleEight`, `lastEight`: the three eight-round groups of the eight-way permutation, each taking the round-group function so a consumer can fuse the groups on either side of a digest | `permuteWide` as one block | `Eight.permute8_eq` ([Proof/Eight.lean](../Proof/Eight.lean)) unfolds them |
@@ -26,9 +30,20 @@ Each fast function has a proved equality to the readable one for every input.
 | `FastKeccak.Chain.recover`: groups hash chains by their starting step, advances each group of four to a common step, then finishes the four together | each chain advanced on its own to the endpoint | `Chain.recover_eq` ([Proof/Chains.lean](../Proof/Chains.lean)), given a four-way step equal to four scalar steps. `grouped_eq` shows the result is in input order for any grouping |
 
 The 20-byte nodes (`FastKeccak.Node20`: two lanes and the low half of a third, serialized by `writeNode`)
-follow a 42-byte header, so they start off lane boundaries. Packed compression of whole nodes, per-tree
-input templates and packing chain endpoints across eight leaves, which the 18-byte layout allowed, are not
-yet rebuilt for this layout. Consumers hash serialized nodes there for now.
+follow a 42-byte header, so they start off lane boundaries. `Compression.digest` absorbs them packed
+all the same.
+
+A scheme generates WOTS leaves eight at a time, one leaf per lane, with a straight-line schedule
+written by `python -m hashsig_tools.leaf8_layout --chains V --namespace NS OUT`. The generated
+`leaf8Gen` reads each chain start from the interleaved SHAKE rows, runs each chain for all eight
+leaves through a caller-supplied step, and writes each endpoint into the rows of the compression
+blocks, with `Leaf8.xorRate8` absorbing a block into eight states at once. It takes the permutation as
+an argument as well, so that with `Eight.lift permute` each lane unfolds to the one-leaf list
+schedule. The scheme states that equation with
+[`kernel_rfl_theorem`](../Proof/KernelRfl.lean), which adds `fun xs ↦ rfl` and has the kernel check it:
+the elaborator's unfolding would substitute each of the schedule's thousands of `let`s into the rest
+of the body, while the kernel checks it in seconds. A false equation is rejected by the kernel like
+any other proof.
 
 The proofs use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. Each consumer's
 `AxiomsCheck.lean` checks every `HashSigTools` declaration it imports.
