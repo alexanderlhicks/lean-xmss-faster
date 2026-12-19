@@ -21,4 +21,11 @@ theorem permute8_eq (x : Eight Packed) : permute8 x = x.map permute := by
   simp only [permute8, permuteWide, firstEight, middleEight, lastEight, eightRounds,
     wideRounds_interleave, unpack_interleave, map, Four.map, permute, permuteWith]
 
+theorem interleave_unpack (w : Wide) : interleave (unpack w) = w := rfl
+
+theorem permuteWide_eq : permuteWide = lift permute := by
+  funext w
+  rw [← interleave_unpack w, lift, unpack_interleave, ← permute8_eq]
+  rfl
+
 end FastKeccak.Eight

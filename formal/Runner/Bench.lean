@@ -198,14 +198,49 @@ private def benchBlock : IO Unit := do
       pathTimes := pathTimes.push v
   IO.println s!"WOTS block (µs): previous {median oldTimes}, retained {median fullTimes}, single {median pathTimes}"
 
+private def wideLoop (count : Nat) (w : FastKeccak.Eight.Wide) : FastKeccak.Eight.Wide := Id.run do
+  let mut s := w
+  for _ in [:count] do
+    s := FastKeccak.Eight.permuteWide s
+  return s
+
+private def chainLoop (t : FastKeccak.Eight.Wide) (count : Nat) (x : FastKeccak.Chain8.Nodes8) :
+    FastKeccak.Chain8.Nodes8 := Id.run do
+  let mut s := x
+  for j in [:count] do
+    s := FastKeccak.Chain8.runNodes (Fast.LeafBatch.withHeight8 t (j % V)) s 0 (W - 1)
+  return s
+
+/-- The floor under a WOTS leaf: eight interleaved permutations, and one chain of each of eight
+leaves (`W - 1` steps) as `Fast.LeafBatch.leaf8With` runs it. -/
+private def benchKernels : IO Unit := do
+  let z := FastKeccak.pack (Vector.replicate 25 0)
+  let start := FastKeccak.Eight.interleave ⟨⟨z, z, z, z⟩, ⟨z, z, z, z⟩⟩
+  let t := FastKeccak.Eight.interleave ((⟨⟨0, 1, 2, 3⟩, ⟨4, 5, 6, 7⟩⟩ : FastKeccak.Eight Nat).map
+    (Fast.chainHeader ((List.range N).map Nat.toUInt8)))
+  let x : FastKeccak.Chain8.Nodes8 := ⟨1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+    17, 18, 19, 20, 21, 22, 23, 24⟩
+  let count := 4000
+  let mut wide := #[]
+  let mut chains := #[]
+  for i in [:6] do
+    let (w, tw) ← time fun _ ↦ wideLoop count start
+    let (y, ty) ← time fun _ ↦ chainLoop t count x
+    if i > 0 then
+      wide := wide.push tw
+      chains := chains.push ty
+    if i == 0 then IO.println s!"(checksums {(FastKeccak.Eight.get0 w).a00} {y.lo0})"
+  IO.println s!"eight-way permutation {median wide / count.toFloat} µs, eight {W - 1}-step chains {median chains / count.toFloat} µs"
+
 def main (args : List String) : IO Unit := do
+  if args == ["--kernels"] then return ← benchKernels
   if args == ["--leaves"] then return ← benchLeaves
   if args == ["--block"] then return ← benchBlock
   if args == ["--parents"] then return ← benchParents
   let (file, check) ← match args with
     | [file] => pure (file, false)
     | [file, "--check"] => pure (file, true)
-    | _ => throw (IO.userError "expected --leaves, --parents, --block or the verification corpus path and optional --check")
+    | _ => throw (IO.userError "expected --kernels, --leaves, --parents, --block or the verification corpus path and optional --check")
   let count := 65536
   let mut samples := #[]
   let mut lane : UInt64 := 0

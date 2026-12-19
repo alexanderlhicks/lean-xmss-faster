@@ -313,6 +313,21 @@ structure Wide where
 @[inline] def unpack (w : Wide) : Eight Packed :=
   ⟨⟨get0 w, get1 w, get2 w, get3 w⟩, ⟨get4 w, get5 w, get6 w, get7 w⟩⟩
 
+/-- State `k` of eight interleaved states. -/
+@[inline] def lane (w : Wide) : Nat → Packed
+  | 0 => get0 w
+  | 1 => get1 w
+  | 2 => get2 w
+  | 3 => get3 w
+  | 4 => get4 w
+  | 5 => get5 w
+  | 6 => get6 w
+  | _ => get7 w
+
+/-- A scalar function applied to each of the eight states. -/
+@[inline] def lift (f : Packed → Packed) (w : Wide) : Wide :=
+  interleave ((unpack w).map f)
+
 @[inline] def round8 (w : Wide) (rc : UInt64) : Wide :=
   interleave ⟨⟨round (get0 w) rc, round (get1 w) rc, round (get2 w) rc, round (get3 w) rc⟩,
     ⟨round (get4 w) rc, round (get5 w) rc, round (get6 w) rc, round (get7 w) rc⟩⟩

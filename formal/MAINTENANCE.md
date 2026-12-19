@@ -79,6 +79,11 @@ the same commit in both repositories with `python3 scripts/vendor.py <repository
 Build, run the import checks and replay the corpora in both before committing.
 `python3 scripts/vendor.py <repository>/formal --check` reports a copy that differs from its pin.
 
+**Regenerate the leaf schedule.** [Fast/Leaf8Layout.lean](Fast/Leaf8Layout.lean) is generated. After a
+change to the shared generator or to the number of chains, run
+`PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.leaf8_layout --chains 80 --namespace leanXMSS.Fast.LeafBatch Fast/Leaf8Layout.lean`
+in `formal/` and rebuild `Proof.Fast.LeafBatch`, whose kernel check covers the new schedule.
+
 **Add a scheme implementation.** A new repository vendors the same copy and follows the same layout:
 
 - a readable reference in `Scheme/Core/`;
