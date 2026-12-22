@@ -387,8 +387,6 @@ in the first three lanes and the domain and key-pair index in the fourth.
 [`verifyHeaders_eq`](Proof/Fast/Driver.lean) proves agreement with
 constructing the three headers separately for every request. On a
 cache miss the upper and lower paths use the same tree header.
-[`verifyCached_headers_eq`](Proof/Fast/CachedVerify.lean) covers both
-the result and the returned cache.
 
 [Fast.messageDigest](Fast/Driver.lean) packs the 122-byte message hash
 input directly into Keccak lanes. Five lanes cross field boundaries.
@@ -418,28 +416,8 @@ and [endpoint proof](Proof/Fast/VerifyCompression.lean) cover both passes.
 compression input and path offset, including the fallback for short
 buffers and nonstandard seed lengths.
 
-For signatures arriving one at a time from the same 1,024-leaf block,
-import `Fast.CachedVerify` and open `leanXMSS`. Start with `none` and pass the returned
-`Fast.PathCache` to the next call.
-
-```lean
-def checkPair (x y : Fast.Verification) : Bool × Bool :=
-  let (a, cache) := Fast.verifyCached x none
-  let (b, _) := Fast.verifyCached y cache
-  (a, b)
-```
-
-[Fast.verifyCached](Fast/CachedVerify.lean) always checks the inputs and
-digit weight. It recovers the WOTS endpoints, compresses them and computes
-the first ten parents before testing for a hit. It skips the remaining 22
-hashes only if the public seed, subtree index, computed node and all 396
-bytes of the upper siblings match. It still compares the result with the
-current public key's root. The single entry contains public data and an
-equality proof that Lean erases at runtime.
-[`Implementation.verifyCached_eq_reviewed`](Statements/Implementation.lean)
-covers every request and cache. [`Fast.verifyCached_reject`](Proof/Fast/CachedVerify.lean)
-shows that a rejection preserves the previous entry. The JSON runner
-remains stateless for verification.
+The single-signature path cache (`Fast.verifyCached`, `Fast.PathCache`) was removed with its
+proofs in the port to the 160-bit parameters, as listed under [Earlier measurements](#earlier-measurements).
 
 For multiple checks, import `Fast.BatchVerify` and pass a list of
 `Fast.Verification` records to [`Fast.verifyMany`](Fast/BatchVerify.lean).
