@@ -45,8 +45,9 @@ throughput gate or the Solidity comparison: run those by hand before a release.
   end-to-end equality in `Statements/Implementation.lean`, pinned in `StatementsCheck.lean`. List it in `Fast/README.md`.
   If the reference has a function of the same type, add a `@[csimp]` theorem to `Fast/Csimp.lean`
   and a probe to `Tests/Csimp.lean`.
-- **Every disagreement becomes a corpus case.** A campaign appends each mismatch, replayable, to
-  `.lake/*-mismatches.jsonl`. Pass that file to `fuzz_verify.py --replay`. Once you understand the
+- **Every disagreement becomes a corpus case.** A campaign appends each mismatch to
+  `.lake/*-mismatches.jsonl`. Pass a verification mismatch file to `fuzz_verify.py --replay`; a
+  signing mismatch records its key seed and message, so rerun `fuzz_sign.py` with the same seed. Once you understand the
   cause, add the case to the corpus under `Tests/`.
 
 ## Common tasks

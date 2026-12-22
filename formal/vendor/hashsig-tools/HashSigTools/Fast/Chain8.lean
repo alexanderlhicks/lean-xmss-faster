@@ -50,6 +50,29 @@ structure Nodes8 where
 @[inline] def Nodes8.ofEight (x : Eight Node20) : Nodes8 :=
   ⟨x.lo.a.lo, x.lo.b.lo, x.lo.c.lo, x.lo.d.lo, x.hi.a.lo, x.hi.b.lo, x.hi.c.lo, x.hi.d.lo, x.lo.a.mid, x.lo.b.mid, x.lo.c.mid, x.lo.d.mid, x.hi.a.mid, x.hi.b.mid, x.hi.c.mid, x.hi.d.mid, x.lo.a.hi, x.lo.b.hi, x.lo.c.hi, x.lo.d.hi, x.hi.a.hi, x.hi.b.hi, x.hi.c.hi, x.hi.d.hi⟩
 
+/-- Node `k` of eight, the last for `k ≥ 7`. -/
+@[inline] def Nodes8.get (x : Nodes8) : Nat → Node20
+  | 0 => ⟨x.lo0, x.mid0, x.hi0⟩
+  | 1 => ⟨x.lo1, x.mid1, x.hi1⟩
+  | 2 => ⟨x.lo2, x.mid2, x.hi2⟩
+  | 3 => ⟨x.lo3, x.mid3, x.hi3⟩
+  | 4 => ⟨x.lo4, x.mid4, x.hi4⟩
+  | 5 => ⟨x.lo5, x.mid5, x.hi5⟩
+  | 6 => ⟨x.lo6, x.mid6, x.hi6⟩
+  | _ => ⟨x.lo7, x.mid7, x.hi7⟩
+
+/-- Eight nodes from a function of the lane index. -/
+@[inline] def Nodes8.ofLanes (f : Nat → Node20) : Nodes8 :=
+  let n0 := f 0
+  let n1 := f 1
+  let n2 := f 2
+  let n3 := f 3
+  let n4 := f 4
+  let n5 := f 5
+  let n6 := f 6
+  let n7 := f 7
+  ⟨n0.lo, n1.lo, n2.lo, n3.lo, n4.lo, n5.lo, n6.lo, n7.lo, n0.mid, n1.mid, n2.mid, n3.mid, n4.mid, n5.mid, n6.mid, n7.mid, n0.hi, n1.hi, n2.hi, n3.hi, n4.hi, n5.hi, n6.hi, n7.hi⟩
+
 /-- A function of the lane index applied to each node. -/
 @[inline] def Nodes8.mapLanes (f : Nat → Node20 → Node20) (x : Nodes8) : Nodes8 :=
   let y := x.unpack

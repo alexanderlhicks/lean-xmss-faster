@@ -43,6 +43,22 @@ private theorem continue4_eq (ts : Four Packed) (w : Wide) (i count : Nat) :
     rw [continue4, ih, nextState_eq, List.range'_succ]
     rfl
 
+theorem stepHigh_or (a b : Nat) : stepHigh (a ||| b) = stepHigh a ||| stepHigh b := by
+  simp only [stepHigh, Nat.toUInt32, UInt32.ofNat_or]
+  rw [UInt32.shiftRight_or, UInt32.shiftRight_or, UInt32.toUInt8_or, UInt32.toUInt8_or,
+    UInt8.toUInt64_or, UInt8.toUInt64_or, UInt64.shiftLeft_or, UInt64.shiftLeft_or]
+  generalize (UInt32.ofNat a >>> 24).toUInt8.toUInt64 <<< 48 = p
+  generalize (UInt32.ofNat b >>> 24).toUInt8.toUInt64 <<< 48 = q
+  generalize (UInt32.ofNat a >>> 16).toUInt8.toUInt64 <<< 56 = r
+  generalize (UInt32.ofNat b >>> 16).toUInt8.toUInt64 <<< 56 = t
+  ac_rfl
+
+theorem stepLow_or (a b : Nat) : stepLow (a ||| b) = stepLow a ||| stepLow b := by
+  simp only [stepLow, Nat.toUInt32, UInt32.ofNat_or]
+  rw [UInt32.shiftRight_or, UInt32.toUInt8_or, UInt32.toUInt8_or,
+    UInt8.toUInt64_or, UInt8.toUInt64_or, UInt64.shiftLeft_or]
+  ac_rfl
+
 theorem run_eq (ts : Four Packed) (vs : Four Node20) (start count : Nat) :
     run ts vs start count =
       ts.zipWith (fun t v ↦ (List.range' start count).foldl (chainStep t) v) vs := by

@@ -161,9 +161,10 @@ private def benchBlock : IO Unit := do
     let start := 2 ^ 32 - 8
     let src := Fast.LeafBatch.treeSource P seed start
     let batch := (FastKeccak.Tree8.next src).1
-    let expected := Fast.LeafBatch.run8 P seed (FastKeccak.Tree8.indices start)
+    -- Leaf by leaf, independently of `run8`, which `treeSource` is built from.
+    let expected := (List.range 8).map fun i ↦ Fast.writeNode (Fast.wotsPkNode P seed (start + i))
     let encode := fun b ↦ (FastKeccak.Tree8.prepend b []).map Fast.writeNode
-    unless encode batch == encode expected do
+    unless encode batch == expected do
       throw (IO.userError s!"WOTS input mismatch at seed length {size}")
   let header := FastKeccak.singleInit (Fast.treePrefix P).toArray
   let mut oldTimes := #[]

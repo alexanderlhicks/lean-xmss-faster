@@ -16,6 +16,21 @@ namespace Eight
 @[inline] def map {α β : Type} (f : α → β) (x : Eight α) : Eight β :=
   ⟨x.lo.map f, x.hi.map f⟩
 
+/-- Element `k`, the last for `k ≥ 7`. -/
+@[inline] def get {α : Type} (x : Eight α) : Nat → α
+  | 0 => x.lo.a
+  | 1 => x.lo.b
+  | 2 => x.lo.c
+  | 3 => x.lo.d
+  | 4 => x.hi.a
+  | 5 => x.hi.b
+  | 6 => x.hi.c
+  | _ => x.hi.d
+
+/-- Eight values of a function of the index. -/
+@[inline] def ofFn {α : Type} (f : Nat → α) : Eight α :=
+  ⟨⟨f 0, f 1, f 2, f 3⟩, ⟨f 4, f 5, f 6, f 7⟩⟩
+
 @[inline] def zipWith {α β γ : Type} (f : α → β → γ) (x : Eight α) (y : Eight β) : Eight γ :=
   ⟨x.lo.zipWith f y.lo, x.hi.zipWith f y.hi⟩
 

@@ -203,6 +203,8 @@ def write_report(path, args, jobs, totals, requests, mismatches):
     heights = ", ".join(str(job["b"]) for job in jobs if job["b"] is not None)
     lines = [
         "# Key generation and signing campaign", "",
+        f"Parameters: {xmss.N}-byte nodes, {xmss.MSG_LEN}-byte messages, {xmss.SIG}-byte signatures; "
+        f"leanVM bindings 0.25.0 {'compared' if args.leanvm else 'not loaded'}" + ".", "",
         f"Seed {args.seed}: {args.keys} keys of the specification's key generation, at b = {heights}, and one key",
         f"over the top 1024 leaf indices, {args.messages} messages each ({requests} signing requests, including",
         "wrong-length messages and leaf indices outside the key). Each row counts the outputs that took part in a",

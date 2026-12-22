@@ -141,7 +141,7 @@ def main():
             trials = time_calls("Lean search (30000 attempts)", 3, lambda _: request(
                 "randomizerTries", P=key["P"], root=key["root"], index=0, message=MESSAGE.hex(),
                 base="ff" * 20, limit=30000, start=0))
-            if any(row != trials[0] for row in trials) or trials[0]["found"] is not None:
+            if any(row != {"found": None, "tries": 30000} for row in trials):
                 raise ValueError("unexpected fixed search result")
 
             def sign(i):

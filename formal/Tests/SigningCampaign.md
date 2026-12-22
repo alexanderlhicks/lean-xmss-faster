@@ -1,5 +1,7 @@
 # Key generation and signing campaign
 
+Parameters: 20-byte nodes, 40-byte messages, 2264-byte signatures; leanVM bindings 0.25.0 compared.
+
 Seed 20261215: 8 keys of the specification's key generation, at b = 0, 3, 7, 10, 1, 1, 2, 4, and one key
 over the top 1024 leaf indices, 6 messages each (59 signing requests, including
 wrong-length messages and leaf indices outside the key). Each row counts the outputs that took part in a
