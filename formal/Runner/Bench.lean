@@ -71,6 +71,10 @@ private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
     let x ← time left
     return (x, y)
 
+/-- Seed lengths around the SHAKE256 rate of 136 bytes, for the input `P ++ address ++ S` with an
+`N`-byte public seed and a 22-byte address: at the middle length the input fills one block exactly. -/
+private def rateSeeds : List Nat := [135, 136, 137].map (· - (N + 22))
+
 /-- Compare the entire
 ordered list, including tails and SHAKE inputs on either side of one rate block. -/
 private def benchLeaves : IO Unit := do
@@ -88,7 +92,7 @@ private def benchLeaves : IO Unit := do
     check expected (prepared p seed first count) first
   for count in [:17] do
     checkPaths P S (2 ^ H - count) count
-  for size in [95, 96, 97] do
+  for size in rateSeeds do
     checkPaths P (List.replicate size 1) 1022 13
   checkPaths (P.drop 1) S 0 8
   for boundary in [256, 65536, 16777216] do
@@ -152,7 +156,7 @@ block construction. Check every retained node and the selected path. -/
 private def benchBlock : IO Unit := do
   let P := (List.range N).map Nat.toUInt8
   let S := (List.range 32).map Nat.toUInt8
-  for size in [32, 95, 96, 97] do
+  for size in 32 :: rateSeeds do
     let seed := List.replicate size (1 : UInt8)
     let start := 2 ^ 32 - 8
     let src := Fast.LeafBatch.treeSource P seed start

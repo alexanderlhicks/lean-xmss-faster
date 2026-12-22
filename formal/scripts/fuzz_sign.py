@@ -67,8 +67,11 @@ class LeanVM:
     def sign(self, key, index, message):
         """The signature, or None when leanVM refuses."""
         out = Buffer()
-        if self.lib.lpq_xmss_secret_key_sign(key, message, len(message), index, ctypes.byref(out)) != 0:
-            return None
+        status = self.lib.lpq_xmss_secret_key_sign(key, message, len(message), index, ctypes.byref(out))
+        if status == 1:
+            return None  # a checked refusal; 2 is a caught Rust panic, which must not pass as one
+        if status != 0:
+            raise RuntimeError(f"leanVM returned an unexpected status {status} at index {index}")
         signature = self._take(out)
         if len(signature) != SIG:
             raise RuntimeError(f"leanVM signature of {len(signature)} bytes at index {index}")
