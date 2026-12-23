@@ -21,21 +21,21 @@ open Seeded DeterministicSigning
 
 /-! ## Chain starts from a key's derivation -/
 
-/-- The chain starts a key's derivation answer gives: chain `i` starts at its bits `144 i`. -/
+/-- The chain starts a key's derivation answer gives: chain `i` starts at its bits `160 i`. -/
 def startsOf (output : HashOutput) : ChainIndex → Digest :=
-  fun chain => output.extractLsb' (144 * chain.val) 144
+  fun chain => output.extractLsb' (160 * chain.val) 160
 
 theorem startsOf_injective : Function.Injective startsOf := by
   intro x y h
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
-  have hj' : j < 144 * 72 := by unfold hashOutputBits at hj; omega
-  have hc := congrArg (fun f => (f ⟨j / 144, by unfold numChains; omega⟩).getLsbD (j % 144)) h
+  have hj' : j < 160 * 80 := by unfold hashOutputBits at hj; omega
+  have hc := congrArg (fun f => (f ⟨j / 160, by unfold numChains; omega⟩).getLsbD (j % 160)) h
   simp only [startsOf] at hc
   unfold digestBits at hc
   rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb'] at hc
-  have h1 : j % 144 < 144 := Nat.mod_lt _ (by decide)
-  have h2 : 144 * (j / 144) + j % 144 = j := Nat.div_add_mod j 144
+  have h1 : j % 160 < 160 := Nat.mod_lt _ (by decide)
+  have h2 : 160 * (j / 160) + j % 160 = j := Nat.div_add_mod j 160
   simpa [h1, h2] using hc
 
 theorem card_starts : Fintype.card HashOutput = Fintype.card (ChainIndex → Digest) := by
@@ -68,7 +68,7 @@ theorem evalDist_bind_of_map {α β γ : Type} {s : ProbComp α} {t : ProbComp �
   (h.symm.bind_left F).trans (.of_eq (bind_map_left _ _ _))
 
 theorem evalDist_samplePublicParameter : (Concrete.samplePublicParameter) =ᵈ ($ᵗ Digest) := by
-  unfold Concrete.samplePublicParameter
+  rw [Concrete.samplePublicParameter_eq]
   exact EvalDistEq.of_forall_prEvent_eq fun p =>
     SampleableType.prEvent_uniformSample_inst_irrel (α := Digest) _ _ p
 
@@ -87,9 +87,7 @@ theorem evalDist_sampleSecret_bind {γ : Type} (F : (LeafIndex → ChainIndex �
   have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
     (α := LeafIndex → HashOutput) secretsOf_bijective
   have hsecret : Concrete.sampleSecret =ᵈ ($ᵗ (LeafIndex → ChainIndex → Digest)) := by
-    unfold Concrete.sampleSecret
-    exact EvalDistEq.of_forall_prEvent_eq fun p =>
-      SampleableType.prEvent_uniformSample_inst_irrel (α := LeafIndex → ChainIndex → Digest) _ _ p
+    rw [Concrete.sampleSecret_eq]
   exact h.trans hsecret.symm
 
 theorem evalDist_drop_randomizers {γ : Type} (X : ProbComp γ) :

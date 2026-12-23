@@ -18,6 +18,9 @@ jobs:
           auto-config: false
           build: true
           use-mathlib-cache: true
+      - name: Build the comparator challenge
+        working-directory: formal
+        run: lake build Challenge
       - name: Check executable imports and replay known answers
         working-directory: formal
         run: |
@@ -25,7 +28,7 @@ jobs:
           lake env lean scripts/CheckReferenceImports.lean
           lake env lean scripts/CheckFastImports.lean
           python3 scripts/check_audit_copy.py
-          python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+          python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl Tests/RetainedLevels.jsonl
           python3 scripts/check_signing_cache.py
       - name: Replay the CPU-specific build
         working-directory: formal
@@ -34,40 +37,6 @@ jobs:
           PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.linkcheck ref fast fast-native
           .lake/build/bin/benchVerify --parents
           .lake/build/bin/benchVerify-native --parents
-          .lake/build/bin/benchVerify --recovery
-          .lake/build/bin/benchVerify-native --recovery
-          .lake/build/bin/benchVerify --recovery Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --recovery Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --root Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --seed Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --digest-seed Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --root Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --seed Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --digest-seed Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --randomizer Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --randomizer Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --digits Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --digits Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --wots Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --wots Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --siblings Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --siblings Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --final Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --final Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --paths Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --paths Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --weights Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --weights Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --mixed
-          .lake/build/bin/benchVerify-native --mixed
-          .lake/build/bin/benchVerify --fused Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --fused Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --cached Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --cached Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --batch Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify-native --batch Tests/VerificationCorpus.jsonl
-          .lake/build/bin/benchVerify --chains
-          .lake/build/bin/benchVerify-native --chains
           .lake/build/bin/benchVerify --block
           .lake/build/bin/benchVerify-native --block
           .lake/build/bin/benchVerify --leaves

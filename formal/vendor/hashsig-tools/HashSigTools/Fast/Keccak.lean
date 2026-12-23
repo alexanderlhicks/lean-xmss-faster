@@ -160,7 +160,7 @@ round bodies in the generated code. -/
   round (round (round (round a r0) r1) r2) r3
 
 /-- Keep the round constants shared between the full permutation and the
-three-lane output used for 18-byte nodes. -/
+three-lane output used for 20-byte nodes. -/
 @[inline] def permuteWith (finish : Packed → UInt64 → UInt64 → UInt64 → UInt64 → Packed)
     (a : Packed) : Packed :=
   let a := fourRounds a 0x0000000000000001 0x0000000000008082 0x800000000000808A 0x8000000080008000

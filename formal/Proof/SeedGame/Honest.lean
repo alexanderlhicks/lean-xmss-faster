@@ -21,14 +21,14 @@ open Seeded DeterministicSigning
 
 /-! ## The model key over a table -/
 
-/-- The chain starts: chain `i` of key `idx` is bytes `18 i` to `18 i + 17` of the key's
+/-- The chain starts: chain `i` of key `idx` is bytes `20 i` to `20 i + 19` of the key's
 derivation, as the real signer reads them. -/
 def Derivations.secret (d : Derivations) : LeafIndex → ChainIndex → Digest :=
   fun index chain =>
     leanXMSS.HashSig.secretOf chain.val (leanXMSS.HashSig.xofPrefix .chains (xofAnswer (d.ots index)))
 
 /-- The model's key generation with the table's secrets. -/
-def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
+noncomputable def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
   Concrete.honestKeygen d.parameter d.secret
 
 /-- The model key a logged run of `honestRun` gives. -/

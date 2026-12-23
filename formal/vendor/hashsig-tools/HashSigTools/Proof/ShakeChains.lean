@@ -1,7 +1,7 @@
 module
 
 public import HashSigTools.Fast.ShakeChains
-public import HashSigTools.Proof.Chain18
+public import HashSigTools.Proof.Chain20
 public import HashSigTools.Proof.Shake
 
 @[expose] public section
@@ -14,10 +14,10 @@ private theorem byteCases (i : Nat) (h : i < 8) :
     i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
 
 set_option maxHeartbeats 10000000 in
-private theorem unpackFour_eq (a b c d e f g h i : UInt64) :
-    let vs := unpackFour a b c d e f g h i
+private theorem unpackFour_eq (a b c d e f g h i j : UInt64) :
+    let vs := unpackFour a b c d e f g h i j
     writeNode vs.a ++ writeNode vs.b ++ writeNode vs.c ++ writeNode vs.d =
-      [a, b, c, d, e, f, g, h, i].flatMap wordBytes := by
+      [a, b, c, d, e, f, g, h, i, j].flatMap wordBytes := by
   simp [unpackFour, writeNode, wordBytes]
   repeat' apply And.intro
   all_goals
@@ -44,27 +44,28 @@ private theorem squeezeLanes_length (n : Nat) (s : Packed) :
   | succ n ih => simp only [squeezeLanes, prependLanes, List.length_cons, ih]; omega
 
 /-- The identity batch exposes the starting nodes for the refinement proof. -/
-def starts (data : List UInt8) (groups : Nat) : List Node18 :=
+def starts (data : List UInt8) (groups : Nat) : List Node20 :=
   consume (fun _ ↦ id) 0 groups (lanes data groups)
 
 private theorem consume_bytes (start groups : Nat) (ws : List UInt64)
-    (h : groups * 9 ≤ ws.length) :
+    (h : groups * 10 ≤ ws.length) :
     (consume (fun _ ↦ id) start groups ws).flatMap writeNode =
-      (ws.flatMap wordBytes).take (groups * 72) := by
+      (ws.flatMap wordBytes).take (groups * 80) := by
   induction groups generalizing start ws with
   | zero => simp [consume]
   | succ n ih =>
     match ws with
     | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _]
-    | [_, _, _, _, _, _] | [_, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _] =>
+    | [_, _, _, _, _, _] | [_, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _]
+    | [_, _, _, _, _, _, _, _, _] =>
       simp only [List.length_cons, List.length_nil] at h
       omega
-    | a :: b :: c :: d :: e :: f :: g :: j :: k :: ws =>
+    | a :: b :: c :: d :: e :: f :: g :: j :: k :: l :: ws =>
       simp only [List.length_cons] at h
-      let words := [a,b,c,d,e,f,g,j,k]
-      have ht : (words.flatMap wordBytes).length = 72 := by
+      let words := [a,b,c,d,e,f,g,j,k,l]
+      have ht : (words.flatMap wordBytes).length = 80 := by
         simp [words, wordBytes]
-      have ht' : n.succ * 72 = (words.flatMap wordBytes).length + n * 72 := by omega
+      have ht' : n.succ * 80 = (words.flatMap wordBytes).length + n * 80 := by omega
       rw [consume]
       simp only [id, List.flatMap_cons, ih (start + 4) ws (by omega), ← List.append_assoc]
       rw [unpackFour_eq]
@@ -81,11 +82,11 @@ private theorem bytes_length (ws : List UInt64) :
     omega
 
 theorem starts_eq (data : List UInt8) (groups : Nat) :
-    (starts data groups).flatMap writeNode = (shake256 data (groups * 72)).toList := by
-  have enough : groups * 9 ≤ (lanes data groups).length := by
+    (starts data groups).flatMap writeNode = (shake256 data (groups * 80)).toList := by
+  have enough : groups * 10 ≤ (lanes data groups).length := by
     rw [lanes, squeezeLanes_length, Keccak.rate]
     omega
-  have len : groups * 72 ≤ ((lanes data groups).flatMap wordBytes).length := by
+  have len : groups * 80 ≤ ((lanes data groups).flatMap wordBytes).length := by
     rw [bytes_length]
     omega
   rw [starts, consume_bytes _ _ _ enough]
@@ -95,14 +96,14 @@ theorem starts_eq (data : List UInt8) (groups : Nat) :
     List.length_take, Nat.min_eq_left len, Nat.sub_self, List.replicate_zero, List.append_nil]
 
 private theorem consume_eq (template : Nat → Packed) (steps start groups : Nat) (ws : List UInt64) :
-    consume (fun j nodes ↦ Chain18.run
+    consume (fun j nodes ↦ Chain20.run
       ⟨template j, template (j + 1), template (j + 2), template (j + 3)⟩ nodes 0 steps)
       start groups ws =
       ((consume (fun _ ↦ id) start groups ws).zipIdx start).map fun (v, i) ↦
-        (List.range' 0 steps).foldl (Chain18.chainStep (template i)) v := by
+        (List.range' 0 steps).foldl (Chain20.chainStep (template i)) v := by
   induction start, groups, ws using consume.induct (fun _ ↦ id) with
-  | case1 start n a b c d e f g h i rest ih =>
-    rw [consume, consume, Chain18.run_eq, ih]
+  | case1 start n a b c d e f g h i j rest ih =>
+    rw [consume, consume, Chain20.run_eq, ih]
     rfl
   | case2 n start ws h =>
     rw [consume.eq_2 _ _ _ _ h, consume.eq_2 _ _ _ _ h]
@@ -111,7 +112,7 @@ private theorem consume_eq (template : Nat → Packed) (steps start groups : Nat
 theorem endpoints_eq (template : Nat → Packed) (steps groups : Nat) (data : List UInt8) :
     endpoints template steps groups data =
       (starts data groups).zipIdx.map fun (v, i) ↦
-        (List.range' 0 steps).foldl (Chain18.chainStep (template i)) v :=
+        (List.range' 0 steps).foldl (Chain20.chainStep (template i)) v :=
   consume_eq template steps 0 groups _
 
 end FastKeccak.ShakeChains

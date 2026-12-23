@@ -1,49 +1,64 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 pragma solidity 0.8.39;
 
-import {LeanXmss} from "../src/LeanXmss.sol";
+import {ILeanXmss} from "../src/ILeanXmss.sol";
 
 interface FileVm {
     function readFileBinary(string calldata path) external view returns (bytes memory data);
 }
 
+/// Deploys the assembled verifier (`evm/bytecode/leanxmss_initcode.hex`) and checks each case
+/// through the typed interface, which emits the canonical `abi.encodeCall` encoding. The verifier
+/// reverts on arguments of the wrong length; a revert counts as a rejection.
 contract DifferentialTest {
     FileVm private constant vm = FileVm(address(uint160(uint256(keccak256("hevm cheat code")))));
-    LeanXmss private immutable verifier = new LeanXmss();
-    event log_named_uint(string key, uint256 value);
+    error Disagreement(uint256 caseIndex);
+
+    function slice(bytes memory data, uint256 start, uint256 length) private pure returns (bytes memory out) {
+        out = new bytes(length);
+        assembly ("memory-safe") {
+            mcopy(add(out, 32), add(add(data, 32), start), length)
+        }
+    }
+
+    function word(bytes memory data, uint256 start) private pure returns (uint256 value) {
+        assembly ("memory-safe") {
+            value := mload(add(add(data, 32), start))
+        }
+    }
 
     function testLeanCorpus() external {
+        bytes memory initcode = vm.readFileBinary("cache/initcode.bin");
+        address deployed;
+        assembly ("memory-safe") {
+            deployed := create(0, add(initcode, 32), mload(initcode))
+        }
+        require(deployed != address(0), "verifier deployment failed");
+        ILeanXmss verifier = ILeanXmss(deployed);
         bytes memory cases = vm.readFileBinary("cache/differential.bin");
         uint256 cursor;
         uint256 caseIndex;
         while (cursor < cases.length) {
-            bytes32 root;
-            bytes32 seed;
-            uint32 index;
-            bytes32 m0;
-            bytes32 m1;
-            bool expected;
-            uint256 length;
-            assembly ("memory-safe") {
-                let ptr := add(add(cases, 32), cursor)
-                root := mload(ptr)
-                seed := mload(add(ptr, 32))
-                index := mload(add(ptr, 64))
-                m0 := mload(add(ptr, 96))
-                m1 := mload(add(ptr, 128))
-                expected := mload(add(ptr, 160))
-                length := mload(add(ptr, 192))
+            bool expected = word(cases, cursor) != 0;
+            uint256 pkLength = word(cases, cursor + 32);
+            uint256 messageLength = word(cases, cursor + 64);
+            uint256 signatureLength = word(cases, cursor + 96);
+            cursor += 128;
+            bytes memory pk = slice(cases, cursor, pkLength);
+            cursor += pkLength;
+            bytes memory message = slice(cases, cursor, messageLength);
+            cursor += messageLength;
+            bytes memory signature = slice(cases, cursor, signatureLength);
+            cursor += signatureLength;
+            bool accepted;
+            try verifier.verify(pk, message, signature) returns (bool result) {
+                accepted = result;
+            } catch {
+                accepted = false;
             }
-            cursor += 224;
-            require(length <= cases.length - cursor, "truncated case");
-            bytes memory signature = new bytes(length);
-            assembly ("memory-safe") {
-                mcopy(add(signature, 32), add(add(cases, 32), cursor), length)
+            if (accepted != expected) {
+                revert Disagreement(caseIndex);
             }
-            if (verifier.verify(root, seed, index, m0, m1, signature) != expected) {
-                emit log_named_uint("XMSS_DIFFERENTIAL_MISMATCH", caseIndex);
-            }
-            cursor += length;
             ++caseIndex;
         }
         require(caseIndex != 0, "missing verification cases");

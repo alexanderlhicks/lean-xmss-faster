@@ -109,18 +109,15 @@ private theorem liftingHashes :
   · funext d r
     exact lifts_shake256 σ d r.bytes
 
-theorem keygenWith (count height cached : Nat) (S : Bytes) :
-    simulateQ (forwardOnly σ) (Gen.keygenWith keccak256 Gen.shake count height cached S) =
-      .ok (Ref.keygenWith σ count height cached S) := by
+theorem keygen (S : Bytes) (b : Nat) :
+    simulateQ (forwardOnly σ) (Spec.keygen S b) = .ok (Ref.keygen σ S b) := by
+  rw [Gen.keygen_eq]
   change (Gen.simulateMap (forwardOnly σ)).app _ = (Gen.pureMap (Except String)).app _
-  rw [Gen.MonadMap.keygenWith, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.keygenWith]
-
-theorem keygen (S : Bytes) :
-    simulateQ (forwardOnly σ) (Spec.keygen S) = .ok (Ref.keygen σ S) :=
-  keygenWith σ (2 ^ H) H CACHED S
+  rw [Gen.MonadMap.keygen, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.keygen]
 
 theorem sign (sk : SecretKey) (e : Nat) (m : Bytes) :
     simulateQ (forwardOnly σ) (Spec.sign sk e m) = .ok (Ref.sign σ sk e m) := by
+  rw [Gen.sign_gen_eq]
   change (Gen.simulateMap (forwardOnly σ)).app
     (Gen.sign keccak256 Gen.shake sk e m) = (Gen.pureMap (Except String)).app _
   rw [Gen.MonadMap.sign, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.sign]
@@ -131,16 +128,17 @@ theorem randomizerTries (P root : Bytes) (e : Nat) (m : Bytes) (base limit start
   change (Gen.simulateMap (forwardOnly σ)).app _ = (Gen.pureMap (Except String)).app _
   rw [Gen.MonadMap.randomizerTries, (liftingHashes σ).1, ← Gen.MonadMap.randomizerTries]
 
-theorem signTriesWith (limit cached height bound : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) :
-    simulateQ (forwardOnly σ) (Gen.signTriesWith keccak256 oracleShake limit cached height bound sk e m) =
-      .ok (Ref.signTriesWith σ limit cached height bound sk e m) := by
+theorem signTriesWith (limit : Nat) (sk : SecretKey) (e : Nat) (m : Bytes) :
+    simulateQ (forwardOnly σ)
+        (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ sk.b) sk e m) =
+      .ok (Ref.signTriesWith σ limit sk e m) := by
   change (Gen.simulateMap (forwardOnly σ)).app
-    (Gen.signTriesWith keccak256 Gen.shake limit cached height bound sk e m) =
+    (Gen.signTriesWith keccak256 Gen.shake limit CACHED H (2 ^ sk.b) sk e m) =
       (Gen.pureMap (Except String)).app _
   rw [Gen.MonadMap.signTriesWith, (liftingHashes σ).1, (liftingHashes σ).2, ← Gen.MonadMap.signTriesWith]
 
-theorem verify (pk : Bytes) (e : Nat) (m sig : Bytes) :
-    simulateQ (forwardOnly σ) (Spec.verify pk e m sig) = .ok (Ref.verify σ pk e m sig) := by
+theorem verify (pk m sig : Bytes) :
+    simulateQ (forwardOnly σ) (Spec.verify pk m sig) = .ok (Ref.verify σ pk m sig) := by
   rw [Gen.verify_eq]
   change (Gen.simulateMap (forwardOnly σ)).app _ = (Gen.pureMap (Except String)).app _
   rw [Gen.MonadMap.verify, (liftingHashes σ).1, ← Gen.MonadMap.verify]

@@ -53,19 +53,20 @@ private theorem onlyForward {α : Type} (x : Perm α) (y : FwdComp α)
   intro t _
   exact (allQueriesSatisfy_query_iff _ _).mpr trivial
 
-theorem keygen (seed : Bytes) : AllQueriesSatisfy (Spec.keygen seed) IsForward := by
-  refine onlyForward _ (Gen.keygen keccak shake seed) ?_
-  rw [Gen.MonadMap.keygen, modelKeccak, modelShake]
+theorem keygen (seed : Bytes) (b : Nat) : AllQueriesSatisfy (Spec.keygen seed b) IsForward := by
+  refine onlyForward _ (Gen.keygen keccak shake seed b) ?_
+  rw [Gen.MonadMap.keygen, modelKeccak, modelShake, Gen.keygen_eq]
   rfl
 
 theorem sign (key : SecretKey) (e : Nat) (m : Bytes) :
     AllQueriesSatisfy (Spec.sign key e m) IsForward := by
   refine onlyForward _ (Gen.sign keccak shake key e m) ?_
-  rw [Gen.MonadMap.sign, modelKeccak, modelShake]
+  rw [Gen.MonadMap.sign, modelKeccak, modelShake, Gen.sign_gen_eq]
+  rfl
 
-theorem verify (pk : Bytes) (e : Nat) (m sig : Bytes) :
-    AllQueriesSatisfy (Spec.verify pk e m sig) IsForward := by
-  refine onlyForward _ (Gen.verify keccak pk e m sig) ?_
-  rw [Gen.MonadMap.verify, modelKeccak]
+theorem verify (pk m sig : Bytes) :
+    AllQueriesSatisfy (Spec.verify pk m sig) IsForward := by
+  refine onlyForward _ (Gen.verify keccak pk m sig) ?_
+  rw [Gen.MonadMap.verify, modelKeccak, Gen.verify_eq]
 
 end leanXMSS.Spec.ForwardQueries

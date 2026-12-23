@@ -8,8 +8,8 @@ namespace leanXMSS.Fast
 
 open Spec FastKeccak
 
+/-- The 42-byte header leaves 20-byte nodes off lane boundaries, so this hashes the serialized bytes. -/
 def compress (P : Bytes) (leaf : Nat) (nodes : List Node) : Node :=
-  let d := Compression.digest (P ++ (adrs WOTS_PK leaf)) nodes
-  ⟨d[0], d[1], d[2].toUInt16⟩
+  hashNode (P ++ adrs WOTS_PK leaf ++ nodes.flatMap writeNode)
 
 end leanXMSS.Fast

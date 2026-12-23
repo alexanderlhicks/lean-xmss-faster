@@ -34,8 +34,8 @@ def pinned(binary, cpus, *flags):
 
 def measure(binary, cpus, count, fixture, baseline, cache):
     key = fixture["key"]
-    pub = key["root"] + key["P"]
-    keygen = dict(op="keygenReduced", height=10, seed="00" * 32)
+    pub = key["P"] + key["root"]
+    keygen = dict(op="keygen", b=10, seed="00" * 32)
     times = {}
     flags = ["--cache-block"] if cache else []
     # Give a previous parallel binary the same CPU allocation as the candidate.
@@ -61,8 +61,8 @@ def measure(binary, cpus, count, fixture, baseline, cache):
                         pair.reverse()
                     times.setdefault(request["op"], []).append((pair[0][0], pair[1][0]))
             signature = result["signature"]
-            if not signature or not reference.request(dict(op="verify", pk=pub, index=index,
-                                                        message=fixture["message"], signature=signature)):
+            if not signature or not reference.request(dict(op="verify", pk=pub, message=fixture["message"],
+                                                        signature=signature)):
                 raise SystemExit(f"Verification failed at index {index}")
     for op, pairs in times.items():
         a, b = zip(*pairs)
