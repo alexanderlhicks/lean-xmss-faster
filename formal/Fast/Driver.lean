@@ -3,6 +3,7 @@ module
 public import Fast.Search
 public import Fast.Signature
 public import Fast.VerifyPath
+public import Fast.VerifyCompression
 public import Fast.BlockTree
 
 @[expose] public section
@@ -38,23 +39,37 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
 @[inline] def checkWeight (d : Keccak.Digest256) : Option Keccak.Digest256 :=
   if laneWeight d[0] d[1] d[2] ≠ T then none else some d
 
+/-- The state left after WOTS recovery. Each path has its own seed, index and expected root. -/
+structure PendingPath where
+  header : FastKeccak.Packed
+  index : Nat
+  leaf : Node
+  path : List Node
+  root : Bytes
+
+@[inline] def PendingPath.finish (w : PendingPath) : Bool :=
+  writeNode (climbNodes w.header w.index w.leaf w.path) == w.root
+
 /-- The signature body is read only after the length and digest weight checks. -/
-@[inline] def verifyWith (pk m : Bytes) (sizeOK : Bool) (slice : Nat → Nat → Bytes)
-    (body : Unit → List Node × List Node) : Bool :=
+@[inline] def prepareWith (pk m : Bytes) (sizeOK : Bool) (slice : Nat → Nat → Bytes)
+    (body : Unit → List Node × List Node) : Option PendingPath :=
   if Signature.hasBytes (2 * N) pk ≠ true ∨ Signature.hasBytes MSG_LEN m ≠ true ∨ sizeOK ≠ true then
-    false
+    none
   else
     let P := pk.take N
     let root := pk.drop N
     let e := toNat (slice 0 4)
     match checkWeight (messageDigest P root e m (slice 4 N)) with
-    | none => false
+    | none => none
     | some d =>
       let (values, path) := body ()
       let ends := recoverNodes (chainHeader P e) (digestDigits d) values
-      let leaf := compress P e ends
-      let top := climbNodes (verifyHeader P TREE 0) e leaf path
-      writeNode top == root
+      let leaf := VerifyCompression.leaf P e ends
+      some ⟨verifyHeader P TREE 0, e, leaf, path, root⟩
+
+@[inline] def verifyWith (pk m : Bytes) (sizeOK : Bool) (slice : Nat → Nat → Bytes)
+    (body : Unit → List Node × List Node) : Bool :=
+  (prepareWith pk m sizeOK slice body).elim false PendingPath.finish
 
 def verify (pk m sig : Bytes) : Bool :=
   verifyWith pk m (Signature.hasBytes SIG sig) (fun off len ↦ (sig.drop off).take len)

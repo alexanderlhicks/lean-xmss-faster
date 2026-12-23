@@ -35,15 +35,20 @@ them. It also states what the compiled executable trusts beyond them.
 | `sign` and `signBounded` under `fast --parallel`, with or without `--cache-block` | `Fast.signCachedUsing true`, which builds a new signing block with the parallel builder and searches for the randomizer in parallel (`Fast.randomizerTriesUsing`, below); on a cache miss with the full attempt budget, standard key lengths and a 1,024-leaf block it runs the search on the calling thread while the subtree tasks build the block, keeping the block only if the search succeeds (`SigningBlock.prepare`, `BlockTree.parallelWith`, `SigningBlock.prepare_eq`); without `--cache-block` the runner passes no retained block and keeps none | `Ref.signTriesWith` | `Fast.signCachedUsing_eq` | `signCachedUsing_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the 124-byte input packed once per run of low 16-bit counters, a digit-weight table over the 20 digest bytes and eight candidates per `Eight.permute8` batch (`weightTest_eq`, `search8_eq`, `randomizerTries_gen`) | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
 | `randomizerTries` under `fast --parallel` | `Fast.randomizerTriesUsing true`: for a budget above 2,048 trials, windows of 32 adjacent 2,048-trial ranges, each searched by its own `Task.spawn`, joined in counter order so the earliest hit and its logical attempt count win; the caller searches a window's partial range, and a hit stops before the next window (`ParallelSearch.loop`, `window`, `merge`) | `Fast.randomizerTries`, including across the 160-bit counter wraparound | `ParallelSearch.randomizerTriesUsing_eq` | `randomizerTriesUsing_eq_reviewed` |
-| `verify` | `Fast.verify`, which reads the leaf index from the signature, hashes the 124-byte digest input in one block (`messageDigest`), tests the digit weight from the digest lanes before decoding the digits (`checkWeight`, `laneWeight_eq`, `digestDigits_eq`), recovers the WOTS endpoints eight or four chains at a time, each from its own digit with its own chain address (`recoverNodes`, `Recover.run`, `recover_eq`), hashes the serialized endpoints (`compress`, `compress_eq`) and climbs the authentication path with the parent header packed once (`climbNodes`, `climbNodes_eq`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
+| `verify` | `Fast.verify`, which reads the leaf index from the signature, hashes the 124-byte digest input in one block (`messageDigest`), tests the digit weight from the digest lanes before decoding the digits (`checkWeight`, `laneWeight_eq`, `digestDigits_eq`), recovers the WOTS endpoints eight or four chains at a time, each from its own digit with its own chain address (`recoverNodes`, `Recover.run`, `recover_eq`), compresses the 80 endpoints directly into 13 blocks (`VerifyCompression.leaf_eq`, `compress_eq`) and climbs the authentication path with the parent header packed once (`climbNodes`, `climbNodes_eq`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
 | `verify` on a `ByteArray` | `Fast.verifyBuffer`, with direct reads of the 80 WOTS values and 32 siblings (`Signature.bufferBody_eq`) | `Ref.verify` on `sig.data.toList` | `Fast.verifyBuffer_eq` | `verifyBuffer_eq_reviewed` |
-| batches of `verify` | `Fast.verifyMany`, each signature on its own (`Verification.verify_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
+| batches of `verify` | `Fast.verifyMany`, with eight independent authentication paths per full group on eight-lane builds (`Batch.climb_eq`, `Batch.groups_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
 
-The 42-byte header `P ‖ ADRS` leaves 20-byte nodes off the 8-byte lane boundaries, so some layouts of
-the 143-bit version are simpler here for now: verification builds its header with `singleInit` and
-runs each signature on its own, and the verifier has no path cache. The 143-bit layouts, removed with
-their proofs, are described in the [formal README](../README.md#earlier-measurements). Key
-generation and signing blocks batch leaves across key pairs again, as described next.
+The 42-byte header leaves two bytes after its five complete lanes. Each pair of 20-byte
+nodes contributes five more lanes and a two-byte carry. [VerifyCompression](VerifyCompression.lean)
+places the resulting 205 words into twelve full rate blocks, then passes the remaining
+word and two bytes to `Compression.finishTail`. The [equality](../Proof/Fast/VerifyCompression.lean)
+checks that schedule against `Compression.digest`, including the general fallback.
+
+[Batch verification](BatchVerify.lean) reuses the individual length, weight and WOTS checks.
+Each lane keeps its own index, sibling list, header and expected root. If any lane fails
+before the climb, the others finish independently. There is no path cache. For the earlier
+143-bit layouts see the [historical measurements](../README.md#earlier-measurements).
 
 ## Eight leaves per vector
 
@@ -130,7 +135,7 @@ trusts the following:
 | `Tests/*RunnerCalls.lean`, `Tests/Csimp.lean` | `Formal` (`lake build`) | a runner's compiled code reaches the other runner's permutation, or a substitution does not take effect |
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree with a fixture that `evm/xmss.py` computed (`scripts/make_fixtures.py`), or a cached, parallel, or parallel and cached session differs from stateless signing, or parallel key generation differs from serial at `b` = 3, 9, 10 and 11, or the parallel randomizer search differs from `Tests/SigningSearches.jsonl` or from the serial search at task and window boundaries and across the counter wraparound. `Tests/RetainedLevels.jsonl` has `ref`, `fast` and `fast-native` reproduce a key at `b = 11`, whose level 10 holds two kept nodes |
-| `benchVerify` and `benchVerify-native` on `Tests/VerificationCorpus.jsonl` | `Formal` | the buffer verifier disagrees with a fixture or the list verifier rejects a valid signature. Timing is informational |
+| `benchVerify` and `benchVerify-native` on `Tests/VerificationCorpus.jsonl` | `Formal` | a list or buffer check fails, ordered batches disagree with the fixtures or per-lane mutations, or compression differs at the layout boundaries. Timing is informational |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
 | `benchVerify --block`, `benchVerify-native --block` | `Formal` | the WOTS leaf source differs from leaf-by-leaf `wotsPkNode` for seeds of 32 bytes and of 93, 94 and 95 bytes (a SHAKE input of 135, 136 and 137 bytes), or `BlockTree.full` or `BlockTree.opening` differs from the general block builder at 17 block offsets and selected leaves |
 | `benchVerify --leaves`, `benchVerify-native --leaves` | `Formal` | eight-leaf WOTS generation or the per-block source (`generateTree`) differs from leaf-by-leaf `wotsPkNode`, on tails of 0–16 leaves, seeds around the rate boundary, a short public seed and leaf indices across byte boundaries |
@@ -146,7 +151,7 @@ native rotate and AND-NOT instructions. On AVX-512 hosts the scalar module also 
 `hashsig.eightChains=true`, so WOTS chains are advanced eight at a time instead of four. That is the
 one Lean definition in which `fast-native` can differ from `fast`. The proofs are checked with the
 switch `false`. They cover both values because the switch is `opaque`. Its readers are `Chain8.batch8`,
-the shared `Tree8.hash`, `Fast.recoverNodes`, `Fast.hashEight` and `Fast.SignChains.run`, and their
+the shared `Tree8.hash`, `Fast.recoverNodes`, `Fast.hashEight`, `Fast.verifyMany` and `Fast.SignChains.run`, and their
 equalities are proved by cases on it. Only `Chain8` is re-elaborated; the other modules read the value
 from the C global that `Chain8`'s object defines. The script prints which schedule it chose, and the
 [shared README](../vendor/hashsig-tools/HashSigTools/Fast/README.md#the-cpu-specific-build) gives
