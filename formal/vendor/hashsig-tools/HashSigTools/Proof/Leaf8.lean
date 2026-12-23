@@ -61,4 +61,20 @@ theorem compress8_eq {n : Nat} (bs : Eight (Blocks n)) :
     compress8 bs = bs.map digestBlocks := by
   simp only [compress8, absorb8_eq, Eight.map, Eight.zipWith, Four.map, Four.zipWith, digestBlocks]
 
+theorem lane_permuteWide (w : Eight.Wide) (k : Nat) (hk : k < 8) :
+    Eight.lane (Eight.permuteWide w) k = permute (Eight.lane w k) := by
+  rw [Eight.permuteWide_eq, Eight.lift, Eight.lane_interleave _ _ hk, Eight.get_map]
+  match k, hk with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+
+theorem lastNodes_lane (w : Eight.Wide) (k : Nat) (hk : k < 8) :
+    (Chain8.lastNodes w).get k = digestNode (Eight.lane w k) := by
+  match k, hk with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+
+theorem ofLanes_get (f : Nat → Node20) (k : Nat) (hk : k < 8) :
+    (Chain8.Nodes8.ofLanes f).get k = f k := by
+  match k, hk with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl
+
 end FastKeccak.Leaf8

@@ -27,7 +27,7 @@ them. It also states what the compiled executable trusts beyond them.
 | Runner operation | Fast function | Reference at Keccak-f[1600] | Equality | Against the reviewed spec |
 | --- | --- | --- | --- | --- |
 | `keccak`, `shake` | `Fast.keccak`, `Fast.shake` | `Ref.keccak`, `Ref.shake` | `Fast.keccak_eq`, `Fast.shake_eq` | `keccak_eq_reviewed`, `shake_eq_reviewed` |
-| `keygen` | `Fast.keygen S b`: the tree of height `b` over the one-time keys below `2^b`, then the spine of surrogates up to the root (`Gen.spine`). A complete 1,024-leaf tree is built by `Fast.BlockTree.full`, which hashes pairs of eight-leaf batches straight into eight parents and keeps every row (shared `FastKeccak.Tree8.build`); other trees use array-backed Merkle levels hashed four at a time (`merkleNodes`). Each one-time key reads its 80 secrets from SHAKE256 four chains per ten lanes and advances them through the shared 20-byte chain kernel (`Chain8.endpoints`), then hashes the serialized endpoints (`Fast.compress`). Leaves are generated one at a time (`LeafBatch.generate`, `generate_eq`) | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
+| `keygen` | `Fast.keygen S b`: the tree of height `b` over the one-time keys below `2^b`, then the spine of surrogates up to the root (`Gen.spine`). A complete 1,024-leaf tree is built by `Fast.BlockTree.full`, which hashes pairs of eight-leaf batches straight into eight parents and keeps every row (shared `FastKeccak.Tree8.build`); other trees use array-backed Merkle levels hashed four at a time (`merkleNodes`). Each one-time key reads its 80 secrets from SHAKE256 four chains per ten lanes and advances them through the shared 20-byte chain kernel (`Chain8.endpoints`), then hashes the serialized endpoints (`Fast.compress`). Leaves are generated eight at a time, one per vector lane, from SHAKE through the chains to the compression, without serializing the endpoints (`LeafBatch.generate`, `run8With`, the generated `Leaf8Layout`); seeds of 94 bytes or more and other public seed lengths take `wotsPkNode` leaf by leaf (`generate_eq`) | `Ref.keygen` | `Fast.keygen_eq` | `keygen_eq_reviewed` |
 | `sign` | `Fast.sign`, which for a full lower block keeps only the selected sibling of each level (`Fast.BlockTree.opening`, the same `Tree8.build` without retained rows) and otherwise keeps the block's levels packed, encoding only the selected siblings (`path_full`, `path_eq`). The opened chains run four or eight at a time from the SHAKE lanes, each to its own digit (`SignChains.run`) | `Ref.sign` | `Fast.sign_eq` | `sign_eq_reviewed` |
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` | `Fast.signCached_eq` | `signCached_eq_reviewed` |
@@ -40,11 +40,40 @@ them. It also states what the compiled executable trusts beyond them.
 | batches of `verify` | `Fast.verifyMany`, each signature on its own (`Verification.verify_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
 
 The 42-byte header `P ‖ ADRS` leaves 20-byte nodes off the 8-byte lane boundaries, so some layouts of
-the 143-bit version are simpler here for now: leaves are not batched across key pairs, the WOTS
-public key hashes the serialized endpoints instead of packed compression blocks, verification
-builds its header with `singleInit` and runs each signature on its own, and the verifier has no path
-cache. The 143-bit layouts, removed with their proofs, are described in the
-[formal README](../README.md#earlier-measurements).
+the 143-bit version are simpler here for now: verification builds its header with `singleInit` and
+runs each signature on its own, and the verifier has no path cache. The 143-bit layouts, removed with
+their proofs, are described in the [formal README](../README.md#earlier-measurements). Key
+generation and signing blocks batch leaves across key pairs again, as described next.
+
+## Eight leaves per vector
+
+[LeafBatch.lean](LeafBatch.lean) generates WOTS leaves eight at a time, one leaf per lane of the
+interleaved state (`Eight.Wide`, whose row `r` holds word `r` of all eight states). Nothing is
+transposed between stages:
+
+1. the eight SHAKE inputs differ only in the leaf index (`withLeaf`), absorb in one block, and
+   squeeze twelve blocks, each one eight-way permutation;
+2. each of the 80 chains reads its 20-byte start from those rows and runs its three steps for all
+   eight leaves at once (`Chain8.runNodes`, with the chain index ORed into one row of a leaf
+   template interleaved once per batch, `withHeight8`);
+3. each endpoint goes straight into the rows of the 13 compression blocks behind the 42-byte header,
+   two bytes past a lane boundary, and the eight compressions absorb together.
+
+The straight-line schedule, [Leaf8Layout.lean](Leaf8Layout.lean), is generated by
+`python3 -m hashsig_tools.leaf8_layout --chains 80 --namespace leanXMSS.Fast.LeafBatch Fast/Leaf8Layout.lean`
+(run in `formal/` with `PYTHONPATH=vendor/hashsig-tools/python`). Its `leaf8Gen` takes the eight-way
+permutation and the chain step as arguments. [Proof/Fast/LeafBatch.lean](../Proof/Fast/LeafBatch.lean)
+instantiates them with the scalar permutation in each lane (`Eight.lift permute`) and arbitrary
+chains, and checks by unfolding that every lane computes the one-leaf list schedule `leafWords`
+(`leaf8Gen_lanes`). The equation is added with `kernel_rfl_theorem`
+([shared](../vendor/hashsig-tools/HashSigTools/Proof/KernelRfl.lean)), which has Lean's kernel check
+`rfl` directly: the elaborator would substitute each of the schedule's 3,500 `let`s into the rest of
+the body. `Eight.permuteWide_eq` and `Chain8.runNodes_lanes` then replace the arguments by the real
+kernels, and `run8With_eq` gives `wotsPkNode` at each index. Public seeds of other lengths and SHAKE
+inputs of 136 bytes or more take the leaf-by-leaf path.
+
+`benchVerify-native --kernels` times the two costs under a leaf: an eight-way permutation, and one
+chain of each of eight leaves.
 
 Each equality holds for every argument. That includes keys, messages and signatures of the
 wrong length, every pruning `b` and leaf index, and every search limit and start. No theorem assumes a well-formed input. The proofs use no axiom beyond
@@ -102,9 +131,9 @@ trusts the following:
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree with a fixture that `evm/xmss.py` computed (`scripts/make_fixtures.py`), or a cached, parallel, or parallel and cached session differs from stateless signing, or parallel key generation differs from serial at `b` = 3, 9, 10 and 11, or the parallel randomizer search differs from `Tests/SigningSearches.jsonl` or from the serial search at task and window boundaries and across the counter wraparound. `Tests/RetainedLevels.jsonl` has `ref`, `fast` and `fast-native` reproduce a key at `b = 11`, whose level 10 holds two kept nodes |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
-| `benchVerify --block`, `benchVerify-native --block` | `Formal` | the WOTS leaf source differs from `LeafBatch.run8` for seeds of 32 bytes and of 93, 94 and 95 bytes (a SHAKE input of 135, 136 and 137 bytes), or `BlockTree.full` or `BlockTree.opening` differs from the general block builder at 17 block offsets and selected leaves |
+| `benchVerify --block`, `benchVerify-native --block` | `Formal` | the WOTS leaf source differs from leaf-by-leaf `wotsPkNode` for seeds of 32 bytes and of 93, 94 and 95 bytes (a SHAKE input of 135, 136 and 137 bytes), or `BlockTree.full` or `BlockTree.opening` differs from the general block builder at 17 block offsets and selected leaves |
 | `benchVerify --leaves`, `benchVerify-native --leaves` | `Formal` | eight-leaf WOTS generation or the per-block source (`generateTree`) differs from leaf-by-leaf `wotsPkNode`, on tails of 0–16 leaves, seeds around the rate boundary, a short public seed and leaf indices across byte boundaries |
-| `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign` | fast Lean, the reference runner, `evm/xmss.py`, leanVM 0.25.0 or the assembled EVM verifier disagree |
+| `scripts/fuzz_sign.py`, `scripts/fuzz_verify.py` | `Formal differential campaign` | fast Lean, the reference runner, `evm/xmss.py` or leanVM 0.25.0 disagree. The assembled EVM verifier is compared only under `fuzz_verify.py --solidity`, which the scheduled campaign does not pass; run it locally as in the README |
 
 ### The CPU-specific build
 

@@ -25,9 +25,10 @@ def shake256(data, length):
 
 
 for size in (0, 1, 135, 136, 137, 272):
-    data = bytes(range(size % 256)) * (size // 256) + bytes(i % 256 for i in range(size % 256))
+    data = bytes(i % 256 for i in range(size))
+    assert len(data) == size
     assert keccak256(data) == _keccak256(data), "Keccak-256 replacement differs from xmss.py"
-    for length in (0, 20, 136, 137):
+    for length in (0, 20, 136, 137, 272):
         assert shake256(data, length) == _shake256(data, length), "SHAKE256 replacement differs from xmss.py"
 
 xmss.keccak256, xmss.shake256 = keccak256, shake256

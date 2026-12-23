@@ -178,8 +178,9 @@ uses that text with readable Keccak-f. The fast executable uses a proved packed 
 fixed-size chains and parent hashes over 20-byte nodes, and array-backed Merkle levels. Every
 tweakable hash starts with the 42-byte header `P ‖ ADRS`, so 20-byte nodes fall off the 8-byte lane
 boundaries. Some layouts of the 143-bit version, which relied on 18-byte nodes after a 32-byte header,
-are simpler for now: leaf batching runs the single-leaf path, the WOTS public key hashes the serialized
-chain ends, and verification runs each signature on its own.
+are simpler for now: verification runs each signature on its own. Key generation and signing
+generate WOTS leaves eight at a time, one per vector lane, and compress the chain ends without
+serializing them ([LeafBatch.lean](Fast/LeafBatch.lean)).
 [Randomizer search](Fast/Search.lean) packs the 124-byte digest input once per run of low 16-bit
 counters. Each trial replaces two bytes in lane 2 and sums the weights of the 20 digest bytes.
 Only a match needs the full digit list. The [proof](Proof/Fast/Search.lean) covers arbitrary
@@ -264,8 +265,10 @@ python3 scripts/fuzz_verify.py --seed 829 --mutations 16384 --workers 4 \
   --coverage-table Tests/VerificationCoverage.md
 ```
 
-Each stage appends disagreements to a mismatch file under `.lake`. Pass `fuzz_verify.py --replay` with
-that file and a separate `--mismatches` output to reproduce them.
+Each stage appends disagreements to a mismatch file under `.lake`. Pass the verification stage's
+file to `fuzz_verify.py --replay`, with a separate `--mismatches` output, to reproduce them. A signing
+mismatch row records the key seed and message rather than a request: rerun `fuzz_sign.py` with the
+same `--seed` and size options to reproduce it.
 
 Seed 20261215 of the signing stage found no disagreements:
 
@@ -290,7 +293,7 @@ and any mismatches. A pull request that changes the campaign scripts runs a shor
 The measurements and experiments in the following sections were taken on the 143-bit parameters
 (18-byte nodes after a 32-byte header, 36-byte messages, the leaf index outside the signature). Several
 of the layouts they describe were removed in the port to the 160-bit parameters, with their proofs:
-eight-leaf SHAKE and compression batches, the three-step chain kernel (`Chains3`), mixed-length WOTS
+the 18-byte eight-leaf SHAKE and compression batches (replaced by the 20-byte `LeafBatch.run8With`), the three-step chain kernel (`Chains3`), mixed-length WOTS
 recovery (`MixedRecover`), packed WOTS compression (`VerifyCompression`) and the verification path
 cache (`CachedVerify`). They are kept as a record for re-optimizing the 20-byte layouts. The benchmark
 modes that remain in `benchVerify` are the corpus timing and `--leaves`, `--parents` and `--block`.
@@ -312,11 +315,11 @@ shows that one batch of eight gives the same results as two batches of four
 for every step count. It covers both settings of the build option, preserves
 input order and handles incomplete groups.
 
-The [four-chain loop](vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean) takes
+The [four-chain loop](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean) takes
 a starting step and a count. It keeps the Keccak states interleaved between
 steps and feeds the first 18 bytes of each digest directly into the next input.
 The generated C can reuse the 800-byte state when it has a single owner.
-The [loop proof](vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) equates
+The [loop proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) equates
 the result to four scalar chains for arbitrary templates, inputs, starting steps
 and counts, including zero.
 The proof covers the Lean definitions. Lean's compiler and LLVM generate the
@@ -411,7 +414,7 @@ uses the original digit list.
 
 [`digestDigit_eq`](Proof/Fast/Driver.lean) proves that all 72 indexed
 reads reproduce that list in order. The [grouping proof](Proof/Fast/VerifyPath.lean)
-and [endpoint proof](Proof/Fast/VerifyCompression.lean) cover both passes.
+and [endpoint proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/VerifyCompression.lean) cover both passes.
 [`recoveredDigest_eq`](Proof/Fast/Driver.lean) equates the resulting
 compression input and path offset, including the fallback for short
 buffers and nonstandard seed lengths.
@@ -429,8 +432,8 @@ list, including malformed inputs.
 
 Single, cached and batch verification pack 72 WOTS endpoints into nine
 groups of eight. They reuse the key generator's layout for ten
-[compression blocks](Fast/VerifyCompression.lean). The
-[compression proof](Proof/Fast/VerifyCompression.lean) shows that the
+[compression blocks](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/VerifyCompression.lean). The
+[compression proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/VerifyCompression.lean) shows that the
 fused reader produces the same blocks and path cursor as the list reader
 (`recovered_eq`), and that the blocks give the general compressor's digest
 (`digest_prepare`).
@@ -461,7 +464,7 @@ It prepends the second node first so even two chains with the same digit
 stay in order. A short or unaddressable range uses the per-node reader.
 [`readWots_eq`](Proof/Fast/VerifyPath.lean) proves equality of all four
 groups and the path offset for arbitrary buffers, offsets and digit lists.
-[`recoveredBuffer_eq`](Proof/Fast/VerifyCompression.lean) carries that
+[`recoveredBuffer_eq`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/VerifyCompression.lean) carries that
 equality through to the prepared compression input.
 
 Digit 3 already supplies the endpoint. The AVX-512 build uses batches of
@@ -470,7 +473,7 @@ two to four remaining chains both builds use four lanes. An incomplete
 batch repeats its last input to fill unused lanes and discards the extra
 outputs. A lone chain runs on the scalar path.
 
-For the eight-way batches, [`Chains3.runEight`](Fast/Chains3.lean)
+For the eight-way batches, [`Chains3.runEight`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/Chains3.lean)
 packs each chain index into its address word once. It keeps those
 eight words across the remaining steps. Digit 0 crosses two step
 boundaries, digit 1 crosses one, and digit 2 needs a single permutation.
@@ -480,7 +483,7 @@ the next counter, and runs its first eight rounds. Key generation and
 recovery share `runPacked`. Key generation starts at digit 0 and
 supplies precomputed address words for consecutive indices.
 
-[`runEight_eq`](Proof/Fast/Chains3.lean) proves equality to `Chain8.run`
+[`runEight_eq`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/Chains3.lean) proves equality to `Chain8.run`
 for all eight indices, all input nodes and every starting digit. For
 digits at least 3 it returns the input unchanged. The proof covers
 the Lean definitions. The compiled checks compare all eight outputs
@@ -527,7 +530,7 @@ and its [proof](vendor/hashsig-tools/HashSigTools/Proof/Leaf8.lean).
 The shared code also unpacks the first 32 chain starts and packs the
 first four compression blocks. Each scheme supplies the remaining blocks.
 
-The prepared XMSS leaf generator uses a [fixed three-step loop](Fast/Chains3.lean)
+The prepared XMSS leaf generator uses a [fixed three-step loop](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/Chains3.lean)
 for all 72 chains. It constructs the eight chain addresses from a common
 header, runs steps 0, 1 and 2, and packs the results inside each branch.
 The four-way loop passes digest words directly to the next step.
@@ -538,7 +541,7 @@ new counter. Each step still runs all 24 rounds. The two transitions
 share a single function, and the round constants come from the
 [ordinary permutation](vendor/hashsig-tools/HashSigTools/Fast/Eight.lean).
 
-The [proof](Proof/Fast/Chains3.lean) equates the packed result to the
+The [proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/Chains3.lean) equates the packed result to the
 general loop for arbitrary headers, starting chain indices and inputs,
 for both settings of `eightChains`. It covers the Lean definitions.
 The runner and benchmark checks exercise the compiled instructions.
@@ -676,9 +679,9 @@ All paired outputs matched.
 
 The portable and native builds share the same four-round scalar function.
 The native build lets LLVM use the host's rotate and AND-NOT instructions.
-Both builds [pack address words](vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean)
+Both builds [pack address words](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/vendor/hashsig-tools/HashSigTools/Fast/Chain18.lean)
 by converting to `UInt32` before extracting the four bytes. The
-[proof](vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) covers arbitrary
+[proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/vendor/hashsig-tools/HashSigTools/Proof/Chain18.lean) covers arbitrary
 natural numbers, including inputs above `2^32 − 1`. On the test host LLVM
 emitted `bswap` for the conversion to big-endian byte order.
 
@@ -736,9 +739,9 @@ fixture public key and all 64 signatures byte for byte.
 #### Sharing the step boundary with WOTS recovery
 
 The original fused key generator rebuilt eight address words from
-consecutive chain indices at each step. [`Chains3.eight`](Fast/Chains3.lean)
+consecutive chain indices at each step. [`Chains3.eight`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/Chains3.lean)
 now passes those indices to `runEight` once. The proof of
-[`eight_eq`](Proof/Fast/Chains3.lean) specializes `runEight_eq` to digit 0.
+[`eight_eq`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/Chains3.lean) specializes `runEight_eq` to digit 0.
 The portable four-way branch is unchanged.
 
 The Lean helpers `inputs` and `transition` still accept consecutive
@@ -782,11 +785,11 @@ matched. The faster loop did not yield an end-to-end speedup. A first
 #### Reusing the 72 WOTS chain indices
 
 Only the chain index goes into each of the eight words supplied to
-[`runPacked`](Fast/Chains3.lean). The leaf index and public seed stay
+[`runPacked`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/Chains3.lean). The leaf index and public seed stay
 in a separate header. For the nine groups starting at 0, 8, …, 64 the
 compiler emits nine constant records. All leaves and trees share them.
 Other starting indices still use the general conversion.
-[`consecutiveAddresses_eq`](Proof/Fast/Chains3.lean) proves that the
+[`consecutiveAddresses_eq`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/Chains3.lean) proves that the
 lookup agrees with that conversion for every natural number.
 
 We compared height-10 key generation on CPUs 4, 16, 22 and 25 of the
@@ -1139,7 +1142,7 @@ with the list decoder on 256 successive Keccak outputs.
 
 #### Keccak function alignment
 
-[`bench_alignment.py`](scripts/bench_alignment.py) tests whether the
+[`bench_alignment.py`](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/scripts/bench_alignment.py) tests whether the
 address of one Keccak round function affects XMSS verification. Run
 from `formal/` on Linux x86-64 with Python 3.12 or later, GNU `readelf`
 and the Lean toolchain. Pick available CPU numbers. The linker experiment
@@ -1515,12 +1518,12 @@ The recovery measurements below predate the eight-way step fusion.
 #### Mixed-length WOTS batches
 
 The default verifier keeps the three unfinished chain groups separate.
-The [experimental scheduler](Fast/MixedRecover.lean) checks whether the
+The [experimental scheduler](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Fast/MixedRecover.lean) checks whether the
 three-step group has one to three chains left over modulo eight. It takes
 that many chains from the front, advances them by one or two steps, and
 finishes them in spare lanes of the corresponding shorter group. It only
 moves chains when the receiving batch can keep its width. The
-[Lean proof](Proof/Fast/MixedRecover.lean) establishes equality of all
+[Lean proof](https://github.com/alexanderlhicks/lean-xmss-faster/blob/2db0ad379d14/formal/Proof/Fast/MixedRecover.lean) establishes equality of all
 three endpoint lists, the prepared blocks and path cursor, and the final
 verification result. The experiment is linked only into the benchmark.
 

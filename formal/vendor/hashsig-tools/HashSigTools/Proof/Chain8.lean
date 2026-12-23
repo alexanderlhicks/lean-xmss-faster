@@ -35,6 +35,30 @@ theorem run_eq (ts : Eight Packed) (vs : Eight Node20) (start count : Nat) :
     rw [run, continue8_eq, nextState_eq, List.range'_succ]
     rfl
 
+private theorem continueNodes_eq (ts : Eight.Wide) (w : Eight.Wide) (i count : Nat) :
+    (continueNodes ts w i count).unpack = continue8 ts w i count := by
+  induction count generalizing w i with
+  | zero => rfl
+  | succ n ih => rw [continueNodes, continue8, ih]
+
+theorem runNodes_eq (ts : Eight.Wide) (x : Nodes8) (start count : Nat) :
+    (runNodes ts x start count).unpack =
+      (Eight.unpack ts).zipWith (fun t v ↦ (List.range' start count).foldl (chainStep t) v)
+        x.unpack := by
+  rw [← run_eq]
+  cases count with
+  | zero => rfl
+  | succ n =>
+    rw [runNodes, run, continueNodes_eq, Eight.interleave_unpack]
+
+/-- Each lane runs its own chain. -/
+theorem runNodes_lanes (ts : Eight.Wide) (x : Nodes8) (start count : Nat) :
+    runNodes ts x start count = x.mapLanes fun k v ↦
+      (List.range' start count).foldl (chainStep (Eight.lane ts k)) v := by
+  rw [show runNodes ts x start count = Nodes8.ofEight (runNodes ts x start count).unpack from rfl,
+    runNodes_eq]
+  rfl
+
 theorem batch8_eq (t : Nat → Packed) (steps j : Nat) (xs : Eight Node20) :
     batch8 t steps j xs =
       ⟨batch4 t steps j xs.lo, batch4 t steps (j + 4) xs.hi⟩ := by

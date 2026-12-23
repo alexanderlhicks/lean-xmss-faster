@@ -19,6 +19,14 @@ on:
       - "formal/scripts/fuzz_verify.py"
       - "formal/scripts/pyxmss.py"
       - "formal/vendor/hashsig-tools/python/**"
+      - "formal/Fast/**"
+      - "formal/Runner/**"
+      - "formal/Scheme/**"
+      - "formal/scripts/check_runners.py"
+      - "formal/vendor/hashsig-tools/HashSigTools/**"
+      - "formal/lakefile.toml"
+      - "formal/lake-manifest.json"
+      - "evm/*.py"
 
 permissions:
   contents: read

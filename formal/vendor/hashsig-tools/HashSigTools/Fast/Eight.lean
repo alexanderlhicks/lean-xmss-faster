@@ -16,6 +16,21 @@ namespace Eight
 @[inline] def map {α β : Type} (f : α → β) (x : Eight α) : Eight β :=
   ⟨x.lo.map f, x.hi.map f⟩
 
+/-- Element `k`, the last for `k ≥ 7`. -/
+@[inline] def get {α : Type} (x : Eight α) : Nat → α
+  | 0 => x.lo.a
+  | 1 => x.lo.b
+  | 2 => x.lo.c
+  | 3 => x.lo.d
+  | 4 => x.hi.a
+  | 5 => x.hi.b
+  | 6 => x.hi.c
+  | _ => x.hi.d
+
+/-- Eight values of a function of the index. -/
+@[inline] def ofFn {α : Type} (f : Nat → α) : Eight α :=
+  ⟨⟨f 0, f 1, f 2, f 3⟩, ⟨f 4, f 5, f 6, f 7⟩⟩
+
 @[inline] def zipWith {α β γ : Type} (f : α → β → γ) (x : Eight α) (y : Eight β) : Eight γ :=
   ⟨x.lo.zipWith f y.lo, x.hi.zipWith f y.hi⟩
 
@@ -312,6 +327,21 @@ structure Wide where
 
 @[inline] def unpack (w : Wide) : Eight Packed :=
   ⟨⟨get0 w, get1 w, get2 w, get3 w⟩, ⟨get4 w, get5 w, get6 w, get7 w⟩⟩
+
+/-- State `k` of eight interleaved states. -/
+@[inline] def lane (w : Wide) : Nat → Packed
+  | 0 => get0 w
+  | 1 => get1 w
+  | 2 => get2 w
+  | 3 => get3 w
+  | 4 => get4 w
+  | 5 => get5 w
+  | 6 => get6 w
+  | _ => get7 w
+
+/-- A scalar function applied to each of the eight states. -/
+@[inline] def lift (f : Packed → Packed) (w : Wide) : Wide :=
+  interleave ((unpack w).map f)
 
 @[inline] def round8 (w : Wide) (rc : UInt64) : Wide :=
   interleave ⟨⟨round (get0 w) rc, round (get1 w) rc, round (get2 w) rc, round (get3 w) rc⟩,

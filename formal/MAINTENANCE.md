@@ -45,8 +45,9 @@ throughput gate or the Solidity comparison: run those by hand before a release.
   end-to-end equality in `Statements/Implementation.lean`, pinned in `StatementsCheck.lean`. List it in `Fast/README.md`.
   If the reference has a function of the same type, add a `@[csimp]` theorem to `Fast/Csimp.lean`
   and a probe to `Tests/Csimp.lean`.
-- **Every disagreement becomes a corpus case.** A campaign appends each mismatch, replayable, to
-  `.lake/*-mismatches.jsonl`. Pass that file to `fuzz_verify.py --replay`. Once you understand the
+- **Every disagreement becomes a corpus case.** A campaign appends each mismatch to
+  `.lake/*-mismatches.jsonl`. Pass a verification mismatch file to `fuzz_verify.py --replay`; a
+  signing mismatch records its key seed and message, so rerun `fuzz_sign.py` with the same seed. Once you understand the
   cause, add the case to the corpus under `Tests/`.
 
 ## Common tasks
@@ -78,6 +79,11 @@ its commit. Never edit the copy. Change `lean-hashsig-tools` first. Then, from a
 the same commit in both repositories with `python3 scripts/vendor.py <repository>/formal --rev COMMIT`.
 Build, run the import checks and replay the corpora in both before committing.
 `python3 scripts/vendor.py <repository>/formal --check` reports a copy that differs from its pin.
+
+**Regenerate the leaf schedule.** [Fast/Leaf8Layout.lean](Fast/Leaf8Layout.lean) is generated. After a
+change to the shared generator or to the number of chains, run
+`PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.leaf8_layout --chains 80 --namespace leanXMSS.Fast.LeafBatch Fast/Leaf8Layout.lean`
+in `formal/` and rebuild `Proof.Fast.LeafBatch`, whose kernel check covers the new schedule.
 
 **Add a scheme implementation.** A new repository vendors the same copy and follows the same layout:
 

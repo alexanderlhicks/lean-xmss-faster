@@ -223,12 +223,18 @@ def tampered(pk, m, sig):
 
 def verification():
     rows = []
+    shaken = []
     for old in (TESTS / "VerificationCorpus.jsonl").read_text().splitlines():
         request = json.loads(old)["request"]
         if request["op"] == "keccak":
             rows.append(line(request, xmss.keccak256(bytes.fromhex(request["data"])).hex()))
-        elif request["op"] == "shake":
-            rows.append(line(request, xmss.shake256(bytes.fromhex(request["data"]), request["size"]).hex()))
+        elif request["op"] == "shake" and request["data"] not in shaken:
+            shaken.append(request["data"])
+            # The lengths the scheme reads: none, one node, the key seed and randomizer (N + 32)
+            # and all V secrets of a one-time key.
+            for size in (0, N, N + 32, V * N):
+                shake = {"op": "shake", "data": request["data"], "size": size}
+                rows.append(line(shake, xmss.shake256(bytes.fromhex(request["data"]), size).hex()))
     values = spec_values()
     for name in ("low", "high", "mid"):
         pk, sig = values[name + "PublicKey"], values[name + "Signature"]

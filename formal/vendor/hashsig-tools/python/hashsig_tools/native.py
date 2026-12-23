@@ -25,29 +25,51 @@ def main():
               "HashSigTools/Fast/Eight": 512}
     # The same Lean proof covers both values of the chain batch option.
     options = {}
+    # A scheme lists its own eight-lane modules, such as SPHINCS's FORS trees, one per line, as paths
+    # from its Lake package root without `.lean` (`Fast/Fors8`); `#` starts a comment.
+    listed = []
+    if not Path("lakefile.toml").exists() and not Path("lakefile.lean").exists():
+        raise SystemExit("run hashsig_tools.native from the Lake package root (the scheme's formal/)")
+    kernels = Path("native-kernels.txt")
+    if kernels.exists():
+        for number, line in enumerate(kernels.read_text().splitlines(), 1):
+            module = line.split("#", 1)[0].strip()
+            if not module:
+                continue
+            if module.endswith(".lean") or "." in module or " " in module:
+                raise SystemExit(f"native-kernels.txt:{number}: write a module as a path such as Fast/Fors8: {line!r}")
+            if module in widths:
+                raise SystemExit(f"native-kernels.txt:{number}: {module} is already a native kernel")
+            widths[module] = 512
+            listed.append(module)
     if avx512:
         widths["HashSigTools/Fast/Chain8"] = 512
-        options = {"Eight": "-Dcompiler.small=50000", "Chain8": "-Dweak.hashsig.eightChains=true"}
+        options = {"HashSigTools/Fast/Eight": "-Dcompiler.small=50000",
+                   "HashSigTools/Fast/Chain8": "-Dweak.hashsig.eightChains=true"}
     print("WOTS chain batches: eight-way (AVX-512, Chain8 re-elaborated with hashsig.eightChains)"
           if avx512 else "WOTS chain batches: four-way (no AVX-512)", flush=True)
     with tempfile.TemporaryDirectory(dir=bindir) as tmp:
         objects = {}
+        found = set()
         for name in targets:
             args = (bindir / f"{name}.rsp").read_text().splitlines()
             for module, width in widths.items():
                 kernel = module.rsplit("/", 1)[1]
-                suffix = f"/{module}.c.o.export"
+                # Lake compiles each package's modules to <package>/.lake/build/ir/<module>.c.o.export.
+                suffix = f"/.lake/build/ir/{module}.c.o.export"
                 matches = [arg for arg in args if arg.strip('"').endswith(suffix)]
                 if not matches:
                     continue
                 arg, = matches
+                found.add(module)
                 if arg not in objects:
                     source = Path(arg.strip('"').removesuffix(".o.export"))
-                    obj = Path(tmp) / f"{kernel}.o"
+                    package = Path(arg.strip('"').removesuffix(suffix))
+                    obj = Path(tmp) / (module.replace("/", "__") + ".o")
                     flags = ["-march=native" if x86 else "-mcpu=native"]
                     # Avoid 512-bit zero stores at the end of permuteThree.
                     # Keep SLP tuning confined to parallel kernels.
-                    if avx512 and kernel == "Keccak":
+                    if avx512 and module == "HashSigTools/Fast/Keccak":
                         flags.append("-mprefer-vector-width=256")
                     if width is not None:
                         if x86:
@@ -55,20 +77,21 @@ def main():
                         # With the fused AVX-512 round body, depth 20 keeps the
                         # rotates full-width. Prioritizing shorter live ranges
                         # then reduces spills in Eight.eightRounds.
-                        fused = avx512 and kernel == "Eight"
+                        fused = avx512 and module == "HashSigTools/Fast/Eight"
                         depth = 20 if fused else 24
                         flags.extend(["-mllvm", "-slp-threshold=-1000",
                                       "-mllvm", f"-slp-recursion-max-depth={depth}"])
                         if fused:
                             flags.extend(["-mllvm", "-greedy-reverse-local-assignment"])
-                    if kernel in options:
-                        # Keep Lake's module name, package and imports.
+                    if module in options:
+                        # Keep Lake's module name, package and imports, and elaborate the source file
+                        # of the package Lake built it from, not this Python package's checkout.
                         setup = source.with_suffix(".setup.json")
-                        source = Path(tmp) / f"{kernel}.c"
-                        lean = Path(f"{module}.lean")
-                        if module.startswith("HashSigTools/"):
-                            lean = Path(__file__).resolve().parents[2] / lean
-                        subprocess.run([prefix / "bin/lean", f"--setup={setup}", options[kernel],
+                        source = Path(tmp) / (module.replace("/", "__") + ".c")
+                        lean = package / f"{module}.lean"
+                        if not lean.is_file():
+                            raise SystemExit(f"no source {lean} for the module Lake built at {arg}")
+                        subprocess.run([prefix / "bin/lean", f"--setup={setup}", options[module],
                                         "-c", source, lean], check=True)
                     subprocess.run(["leanc", "-c", str(source), "-o", str(obj), "-O3", "-DNDEBUG",
                                     "-DLEAN_EXPORTING", "-fPIC", "-ffunction-sections", "-fdata-sections",
@@ -78,6 +101,9 @@ def main():
             rsp = Path(tmp) / f"{name}-native.rsp"
             rsp.write_text("\n".join(args) + "\n")
             subprocess.run([prefix / "bin/clang", "-o", bindir / f"{name}-native", f"@{rsp}"], check=True)
+        missing = [module for module in listed if module not in found]
+        if missing:
+            raise SystemExit(f"native-kernels.txt lists modules no executable links: {', '.join(missing)}")
 
 
 if __name__ == "__main__":

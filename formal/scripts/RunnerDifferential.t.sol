@@ -8,8 +8,9 @@ interface FileVm {
 }
 
 /// Deploys the assembled verifier (`evm/bytecode/leanxmss_initcode.hex`) and checks each case
-/// through the typed interface, which emits the canonical `abi.encodeCall` encoding. The verifier
-/// reverts on arguments of the wrong length; a revert counts as a rejection.
+/// through the typed interface, which emits the canonical `abi.encodeCall` encoding. `ILeanXmss`
+/// specifies a revert for arguments of the wrong length, which counts as a rejection; for the
+/// 40 / 40 / 2,264-byte lengths it promises a Boolean, so a revert there is a disagreement.
 contract DifferentialTest {
     FileVm private constant vm = FileVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     error Disagreement(uint256 caseIndex);
@@ -54,6 +55,9 @@ contract DifferentialTest {
             try verifier.verify(pk, message, signature) returns (bool result) {
                 accepted = result;
             } catch {
+                if (pkLength == 40 && messageLength == 40 && signatureLength == 2264) {
+                    revert Disagreement(caseIndex);
+                }
                 accepted = false;
             }
             if (accepted != expected) {
