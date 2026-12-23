@@ -2,6 +2,7 @@ module
 
 public import Fast.Driver
 public import Proof.Fast.Search
+public import Proof.Fast.Signature
 public import Proof.Fast.VerifyPath
 public import Proof.Fast.BlockTree
 public import Proof.Fast.Wots
@@ -86,7 +87,8 @@ theorem recover_eq (P : Bytes) (e : Nat) (ds : List Nat) (values : Bytes)
 
 theorem verify_eq (pk m sig : Bytes) :
     verify pk m sig = Ref.verify Keccak.keccakF1600 pk m sig := by
-  unfold verify Ref.verify Gen.verify
+  unfold verify verifyWith Ref.verify Gen.verify
+  simp only [Signature.listBody_eq, List.drop_zero, ne_eq, Signature.hasBytes_iff]
   rw [← keccak_eq]
   dsimp only [Id.run, Bind.bind, Pure.pure, Functor.map]
   split
@@ -110,8 +112,11 @@ theorem verify_eq (pk m sig : Bytes) :
 
 /-- The verifier on a caller's buffer. -/
 theorem verifyBuffer_eq (pk m : Bytes) (sig : ByteArray) :
-    verifyBuffer pk m sig = Ref.verify Keccak.keccakF1600 pk m sig.data.toList :=
-  verify_eq pk m sig.data.toList
+    verifyBuffer pk m sig = Ref.verify Keccak.keccakF1600 pk m sig.data.toList := by
+  rw [← verify_eq]
+  simp only [verifyBuffer, verify, verifyWith, Signature.bufferBody_eq, Signature.slice_eq,
+    Array.length_toList, ne_eq, Signature.hasBytes_iff, decide_eq_true_eq]
+  rfl
 
 /-- The full byte representation is used only to relate the two accessors
 to the specification. -/

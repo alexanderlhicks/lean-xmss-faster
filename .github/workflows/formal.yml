@@ -35,6 +35,8 @@ jobs:
         run: |
           PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
           PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.linkcheck ref fast fast-native
+          .lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl
+          .lake/build/bin/benchVerify-native Tests/VerificationCorpus.jsonl
           .lake/build/bin/benchVerify --parents
           .lake/build/bin/benchVerify-native --parents
           .lake/build/bin/benchVerify --block

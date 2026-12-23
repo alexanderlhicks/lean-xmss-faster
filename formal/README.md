@@ -195,6 +195,24 @@ coin query. The theorems show that the scheme operations always return the corre
 result, for arbitrary byte inputs, prunings and leaf indices. Three structural theorems classify all
 queries of keygen, sign, and verify as forward queries, for every possible oracle answer.
 
+### Verifying a 160-bit signature
+
+Call `Fast.verify pk message signature` for a byte list or `Fast.verifyBuffer pk message signature`
+for a `ByteArray`. Both check the input lengths and the digit sum before decoding the WOTS values
+and path. The first four signature bytes encode the index and the next 20 hold the randomizer.
+Only these 24 bytes become lists in the buffer verifier.
+
+The [list reader](Fast/Signature.lean) consumes each 20-byte node in one pattern match and
+returns the suffix for the next field. The buffer reader checks the bounds once per node.
+[Both readers](Proof/Fast/Signature.lean) agree with the reference layout, including on short
+inputs. The [tree walk](Fast/VerifyPath.lean) uses the current index's low bit to order each
+pair and divides the index by two to advance to the parent. Its [proof](Proof/Fast/VerifyPath.lean)
+relates that index to the original leaf index at every level.
+
+Run `.lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl` after `lake build benchVerify`.
+It times both input representations on valid signatures and checks that the buffer verifier
+rejects the invalid fixtures. The buffered timing excludes conversion to a `ByteArray`.
+
 ### Shared tooling
 
 The shared kernels work on 20-byte nodes (`Node20`). The [packed permutation](vendor/hashsig-tools/HashSigTools/Fast/Keccak.lean) groups the

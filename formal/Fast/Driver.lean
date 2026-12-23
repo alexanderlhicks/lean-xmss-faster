@@ -1,6 +1,7 @@
 module
 
 public import Fast.Search
+public import Fast.Signature
 public import Fast.VerifyPath
 public import Fast.BlockTree
 
@@ -37,25 +38,31 @@ def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
 @[inline] def checkWeight (d : Keccak.Digest256) : Option Keccak.Digest256 :=
   if laneWeight d[0] d[1] d[2] ≠ T then none else some d
 
-/-- The leaf index is the signature's first four bytes. The verifier recovers the WOTS endpoints
-eight chains at a time and climbs the path in packed lanes. -/
-def verify (pk m sig : Bytes) : Bool :=
-  if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then false
+/-- The signature body is read only after the length and digest weight checks. -/
+@[inline] def verifyWith (pk m : Bytes) (sizeOK : Bool) (slice : Nat → Nat → Bytes)
+    (body : Unit → List Node × List Node) : Bool :=
+  if Signature.hasBytes (2 * N) pk ≠ true ∨ Signature.hasBytes MSG_LEN m ≠ true ∨ sizeOK ≠ true then
+    false
   else
     let P := pk.take N
     let root := pk.drop N
-    let e := toNat (sig.take 4)
-    match checkWeight (messageDigest P root e m ((sig.drop 4).take N)) with
+    let e := toNat (slice 0 4)
+    match checkWeight (messageDigest P root e m (slice 4 N)) with
     | none => false
     | some d =>
-      let ends := recoverNodes (chainHeader P e) (digestDigits d) (readNodes V (sig.drop (4 + N)))
+      let (values, path) := body ()
+      let ends := recoverNodes (chainHeader P e) (digestDigits d) values
       let leaf := compress P e ends
-      let top := climbNodes (verifyHeader P TREE 0) e leaf (readNodes H (sig.drop (4 + N + V * N)))
+      let top := climbNodes (verifyHeader P TREE 0) e leaf path
       writeNode top == root
 
-/-- The verifier on a caller's buffer. -/
+def verify (pk m sig : Bytes) : Bool :=
+  verifyWith pk m (Signature.hasBytes SIG sig) (fun off len ↦ (sig.drop off).take len)
+    (fun _ ↦ Signature.listBody sig)
+
+/-- Only the index and randomizer are converted to lists. -/
 def verifyBuffer (pk m : Bytes) (sig : ByteArray) : Bool :=
-  verify pk m sig.data.toList
+  verifyWith pk m (decide (sig.size = SIG)) (Signature.slice sig) (fun _ ↦ Signature.bufferBody sig)
 
 /-- Keep the lower tree packed until the caller selects a sibling or retains
 an upper level. Nonstandard public seed lengths use the byte-oriented fallback. -/
