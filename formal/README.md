@@ -116,6 +116,7 @@ lake env lean scripts/CheckReferenceImports.lean
 lake env lean scripts/CheckFastImports.lean
 python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl \
   Tests/SigningSearches.jsonl Tests/RetainedLevels.jsonl
+python3 scripts/check_verify_protocol.py
 python3 scripts/check_signing_cache.py
 ```
 
@@ -200,6 +201,14 @@ Call `Fast.verify pk message signature` for a byte list or `Fast.verifyBuffer pk
 for a `ByteArray`. Both check the input lengths and the digit sum before decoding the WOTS values
 and path. The first four signature bytes encode the index and the next 20 hold the randomizer.
 Only these 24 bytes become lists in the buffer verifier.
+
+For each JSON `verify` request, `fast` and `fast-native` [decode the signature](Runner/Fast/Hex.lean)
+directly into a `ByteArray` and call `Fast.verifyBuffer`. The public key and message still use
+the shared list decoder. Malformed signature hex goes through the shared decoder to preserve
+the first error. The reference runner and its `verifyTrace` operation use lists throughout.
+[The proof](Tests/Hex.lean) covers every parsed request, including missing fields, wrong types
+and invalid hex. [The protocol test](scripts/check_verify_protocol.py) compares compiled
+replies in a session that mixes valid and malformed requests.
 
 The [list reader](Fast/Signature.lean) consumes each 20-byte node in one pattern match and
 returns the suffix for the next field. The buffer reader checks the bounds once per node.

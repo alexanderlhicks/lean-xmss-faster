@@ -7,21 +7,33 @@ open Lean Spec HashSigTools.Runner.Protocol
 
 export HashSigTools.Runner.Protocol (fromHex toHex)
 
-structure Operations (State : Type) where
+/-- Each runner selects the signature representation for verification.
+The reference and trace paths keep the shared list decoder. -/
+structure Operations (State Signature : Type) where
   keccak : Bytes → Bytes
   shake : Bytes → Nat → Bytes
-  verify : Bytes → Bytes → Bytes → Bool
+  signatureFromHex : String → Except String Signature
+  verify : Bytes → Bytes → Signature → Bool
   verifyTrace : Option (Bytes → Bytes → Bytes → Json) := none
   keygen : Bytes → Nat → Bytes × SecretKey
   sign : State → SecretKey → Nat → Bytes → Option Bytes × State
   signBounded : State → Nat → SecretKey → Nat → Bytes → (Option Bytes × Nat) × State
   randomizerTries : Bytes → Bytes → Nat → Bytes → Nat → Nat → Nat → Option (Bytes × List Nat) × Nat
 
-def verificationInput (request : Json) : Except String (Bytes × Bytes × Bytes) := do
+def verificationInputWith {σ : Type} (decode : String → Except String σ)
+    (request : Json) : Except String (Bytes × Bytes × σ) := do
   let pk ← bytes request "pk"
   let message ← bytes request "message"
-  let signature ← bytes request "signature"
+  let signature ← decode (← request.getObjValAs? String "signature")
   pure (pk, message, signature)
+
+def verificationInput (request : Json) : Except String (Bytes × Bytes × Bytes) :=
+  verificationInputWith fromHex request
+
+def verifyRequest {σ : Type} (decode : String → Except String σ)
+    (verify : Bytes → Bytes → σ → Bool) (request : Json) : Except String Bool := do
+  let (pk, message, signature) ← verificationInputWith decode request
+  pure (verify pk message signature)
 
 private def keyFromJson (key : Json) : Except String SecretKey := do
   let seed ← bytes key "seed"
@@ -39,13 +51,13 @@ private def publicKey (result : Bytes × SecretKey) : Json :=
     ("prf", toJson (toHex sk.prf)), ("root", toJson (toHex sk.root)), ("b", toJson sk.b),
     ("upper", toJson (sk.upper.map (·.map toHex)))])]
 
-def reply {State : Type} (ops : Operations State) (state : State) (line : String) :
+def reply {State σ : Type} (ops : Operations State σ) (state : State) (line : String) :
     Except String (Json × State) := do
   let request ← Json.parse line
   match ← request.getObjValAs? String "op" with
   | "verify" =>
-    let (pk, message, signature) ← verificationInput request
-    pure (toJson (ops.verify pk message signature), state)
+    let accepted ← verifyRequest ops.signatureFromHex ops.verify request
+    pure (toJson accepted, state)
   | "verifyTrace" =>
     let (pk, message, signature) ← verificationInput request
     let some trace := ops.verifyTrace | throw "trace is available in the reference runner"
@@ -87,7 +99,7 @@ def reply {State : Type} (ops : Operations State) (state : State) (line : String
     pure (Json.mkObj [("found", toJson encoded), ("tries", toJson tries)], state)
   | _ => throw "unknown operation"
 
-def run {State : Type} (initial : State) (ops : Operations State) : IO Unit :=
+def run {State σ : Type} (initial : State) (ops : Operations State σ) : IO Unit :=
   HashSigTools.Runner.Protocol.run (reply ops) initial
 
 end leanXMSS.Runner

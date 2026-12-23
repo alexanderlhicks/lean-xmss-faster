@@ -29,6 +29,7 @@ jobs:
           lake env lean scripts/CheckFastImports.lean
           python3 scripts/check_audit_copy.py
           python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl Tests/RetainedLevels.jsonl
+          python3 scripts/check_verify_protocol.py
           python3 scripts/check_signing_cache.py
       - name: Replay the CPU-specific build
         working-directory: formal
@@ -45,6 +46,7 @@ jobs:
           .lake/build/bin/benchVerify-native --leaves
           python3 scripts/check_runners.py --runner fast --runner fast-native Tests/RetainedLevels.jsonl
           python3 scripts/check_runners.py --runner fast-native Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl Tests/SigningSearches.jsonl
+          python3 scripts/check_verify_protocol.py --runner fast-native
           python3 scripts/check_signing_cache.py --runner fast-native
       - uses: actions/setup-python@v5
         with:

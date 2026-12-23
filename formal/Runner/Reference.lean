@@ -7,6 +7,7 @@ def main : IO Unit :=
   run () {
     keccak := Ref.keccak f
     shake := Ref.shake f
+    signatureFromHex := fromHex
     verify := Ref.verify f
     verifyTrace := some Reference.verifyTrace
     keygen := Ref.keygen f

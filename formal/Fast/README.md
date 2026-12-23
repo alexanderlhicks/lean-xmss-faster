@@ -35,8 +35,8 @@ them. It also states what the compiled executable trusts beyond them.
 | `sign` and `signBounded` under `fast --parallel`, with or without `--cache-block` | `Fast.signCachedUsing true`, which builds a new signing block with the parallel builder and searches for the randomizer in parallel (`Fast.randomizerTriesUsing`, below); on a cache miss with the full attempt budget, standard key lengths and a 1,024-leaf block it runs the search on the calling thread while the subtree tasks build the block, keeping the block only if the search succeeds (`SigningBlock.prepare`, `BlockTree.parallelWith`, `SigningBlock.prepare_eq`); without `--cache-block` the runner passes no retained block and keeps none | `Ref.signTriesWith` | `Fast.signCachedUsing_eq` | `signCachedUsing_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the 124-byte input packed once per run of low 16-bit counters, a digit-weight table over the 20 digest bytes and eight candidates per `Eight.permute8` batch (`weightTest_eq`, `search8_eq`, `randomizerTries_gen`) | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
 | `randomizerTries` under `fast --parallel` | `Fast.randomizerTriesUsing true`: for a budget above 2,048 trials, windows of 32 adjacent 2,048-trial ranges, each searched by its own `Task.spawn`, joined in counter order so the earliest hit and its logical attempt count win; the caller searches a window's partial range, and a hit stops before the next window (`ParallelSearch.loop`, `window`, `merge`) | `Fast.randomizerTries`, including across the 160-bit counter wraparound | `ParallelSearch.randomizerTriesUsing_eq` | `randomizerTriesUsing_eq_reviewed` |
-| `verify` | `Fast.verify`, which reads the leaf index from the signature, hashes the 124-byte digest input in one block (`messageDigest`), tests the digit weight from the digest lanes before decoding the digits (`checkWeight`, `laneWeight_eq`, `digestDigits_eq`), recovers the WOTS endpoints eight or four chains at a time, each from its own digit with its own chain address (`recoverNodes`, `Recover.run`, `recover_eq`), compresses the 80 endpoints directly into 13 blocks (`VerifyCompression.leaf_eq`, `compress_eq`) and climbs the authentication path with the parent header packed once (`climbNodes`, `climbNodes_eq`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
-| `verify` on a `ByteArray` | `Fast.verifyBuffer`, with direct reads of the 80 WOTS values and 32 siblings (`Signature.bufferBody_eq`) | `Ref.verify` on `sig.data.toList` | `Fast.verifyBuffer_eq` | `verifyBuffer_eq_reviewed` |
+| `verify` on a byte list | `Fast.verify`, which reads the leaf index from the signature, hashes the 124-byte digest input in one block (`messageDigest`), tests the digit weight from the digest lanes before decoding the digits (`checkWeight`, `laneWeight_eq`, `digestDigits_eq`), recovers the WOTS endpoints eight or four chains at a time, each from its own digit with its own chain address (`recoverNodes`, `Recover.run`, `recover_eq`), compresses the 80 endpoints directly into 13 blocks (`VerifyCompression.leaf_eq`, `compress_eq`) and climbs the authentication path with the parent header packed once (`climbNodes`, `climbNodes_eq`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
+| `verify` on a `ByteArray` (fast JSON runner) | `Fast.verifyBuffer`, with direct reads of the 80 WOTS values and 32 siblings (`Signature.bufferBody_eq`) | `Ref.verify` on `sig.data.toList` | `Fast.verifyBuffer_eq` | `verifyBuffer_eq_reviewed` |
 | batches of `verify` | `Fast.verifyMany`, with eight independent authentication paths per full group on eight-lane builds (`Batch.climb_eq`, `Batch.groups_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
 
 The 42-byte header leaves two bytes after its five complete lanes. Each pair of 20-byte
@@ -107,9 +107,11 @@ from a definition.
   function and never the readable `Keccak.round`. Each `@[csimp]` theorem is also restated
   against the reference expression it replaces.
 - [Tests/ReferenceRunnerCalls.lean](../Tests/ReferenceRunnerCalls.lean): the `ref` runner's
-  `main` reaches `Keccak.round`. Its import graph contains no packed permutation.
+  `main` reaches `Keccak.round` and avoids both `Hex.decode` and `Fast.verifyBuffer`.
+  Its import graph contains no packed permutation.
 - [Tests/FastRunnerCalls.lean](../Tests/FastRunnerCalls.lean): the `fast` runner's `main`
-  reaches `FastKeccak.permute` and the four-way `wideRounds`, and never `Keccak.round`.
+  reaches `Hex.decode`, `Fast.verifyBuffer`, `FastKeccak.permute` and the four-way `wideRounds`.
+  It never reaches the list verifier `Fast.verify` or `Keccak.round`.
 
 The differential campaigns therefore compare two separately compiled programs.
 
@@ -126,14 +128,17 @@ trusts the following:
 - The C compiler and linker shipped with Lean, and the C library.
 - The line protocol in [Runner/Protocol.lean](../Runner/Protocol.lean) and
   `HashSigTools.Runner.Protocol`, which parses hex JSON requests, carries the signing cache
-  between requests, and prints results. It has no proof. The corpora, the cache session test
-  and the campaigns exercise it.
+  between requests, and prints results. [Tests/Hex.lean](../Tests/Hex.lean) proves that the
+  fast signature decoder agrees with the shared decoder on every string and that the two
+  `verifyRequest` handlers return identical verdicts or errors for every parsed request.
+  JSON parsing, operation dispatch, cache handling and output remain outside this proof.
 
 | Check | Where it runs | It fails when |
 | --- | --- | --- |
 | `scripts/CheckFastImports.lean`, `scripts/CheckReferenceImports.lean` | `Formal` | a runner imports a module outside `Scheme.Core`, `Fast`, `HashSigTools.Fast` and the protocol (the reference may import neither `Fast` nor `HashSigTools.Fast`). They also fail when a runner links an `@[extern]` or `@[implemented_by]` override outside the toolchain, or the reference links an `@[csimp]` theorem |
 | `Tests/*RunnerCalls.lean`, `Tests/Csimp.lean` | `Formal` (`lake build`) | a runner's compiled code reaches the other runner's permutation, or a substitution does not take effect |
 | `python3 -m hashsig_tools.linkcheck ref fast fast-native` | `Formal` | an executable contains a symbol defined by an archive outside the Lean toolchain. Lake links every dependency's `extern_lib` |
+| `scripts/check_verify_protocol.py` | `Formal` | a fast runner disagrees with `ref` on a verification verdict or input error, including mixed-case hex and Unicode |
 | `scripts/check_runners.py`, `scripts/check_signing_cache.py` | `Formal` | `ref` and `fast` disagree with a fixture that `evm/xmss.py` computed (`scripts/make_fixtures.py`), or a cached, parallel, or parallel and cached session differs from stateless signing, or parallel key generation differs from serial at `b` = 3, 9, 10 and 11, or the parallel randomizer search differs from `Tests/SigningSearches.jsonl` or from the serial search at task and window boundaries and across the counter wraparound. `Tests/RetainedLevels.jsonl` has `ref`, `fast` and `fast-native` reproduce a key at `b = 11`, whose level 10 holds two kept nodes |
 | `benchVerify` and `benchVerify-native` on `Tests/VerificationCorpus.jsonl` | `Formal` | a list or buffer check fails, ordered batches disagree with the fixtures or per-lane mutations, or compression differs at the layout boundaries. Timing is informational |
 | `benchVerify --parents`, `benchVerify-native --parents` | `Formal` | the four-way Merkle levels of a 1,024-leaf block differ from a scalar control at any of 101 block offsets |
