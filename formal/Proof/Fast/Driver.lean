@@ -1,6 +1,7 @@
 module
 
 public import Fast.Driver
+public import Proof.Fast.Message
 public import Proof.Fast.Search
 public import Proof.Fast.VerifyPath
 public import Proof.Fast.BlockTree
@@ -67,7 +68,8 @@ theorem checkWeight_eq (d : Keccak.Digest256) :
 theorem digits_eq (P root : Bytes) (e : Nat) (m R : Bytes) :
     Gen.digitsOf (digestBytes (messageDigest P root e m R)) =
       Gen.digits (M := Id) keccak P root e m R := by
-  unfold messageDigest Gen.digits keccak
+  rw [messageDigest_eq]
+  unfold Gen.digits keccak
   rfl
 
 /-- The recovered endpoints, written out, are the reference's chains over the signature's

@@ -86,10 +86,25 @@ private def checkHeaders : IO Unit := do
         unless FastKeccak.unpack actual == FastKeccak.unpack expected do
           throw (IO.userError s!"header mismatch for seed length {size}, kind {kind}, leaf {leaf}")
 
+/-- Compare all digest words, including nonstandard field lengths. -/
+private def checkMessage : IO Unit := do
+  let field := fun off n ↦ (List.range' off n).map Nat.toUInt8
+  for size in [N - 1, N, N + 1] do
+    for len in [MSG_LEN - 1, MSG_LEN, MSG_LEN + 1, 52] do
+      for e in [0, 0x12345678, 2^32 - 1, 2^32 + 7] do
+        let P := field 1 size
+        let root := field 41 N
+        let m := field 81 len
+        let R := field 161 N
+        let expected := FastKeccak.keccak256Short (Gen.digestInput P root e m R)
+        unless Fast.messageDigest P root e m R == expected do
+          throw (IO.userError s!"digest mismatch for seed length {size}, message length {len}, leaf {e}")
+
 /-- Compare the entire
 ordered list, including tails and SHAKE inputs on either side of one rate block. -/
 private def benchLeaves : IO Unit := do
   checkHeaders
+  checkMessage
   let P := (List.range N).map Nat.toUInt8
   let S := (List.range 32).map Nat.toUInt8
   let one := fun p s first count ↦ (List.range count).map fun i ↦ Fast.wotsPkNode p s (first + i)
