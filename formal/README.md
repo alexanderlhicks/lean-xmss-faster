@@ -116,6 +116,7 @@ lake env lean scripts/CheckReferenceImports.lean
 lake env lean scripts/CheckFastImports.lean
 python3 scripts/check_runners.py Tests/VerificationCorpus.jsonl Tests/SigningCorpus.jsonl \
   Tests/SigningSearches.jsonl Tests/RetainedLevels.jsonl
+python3 scripts/check_verify_protocol.py
 python3 scripts/check_signing_cache.py
 ```
 
@@ -177,8 +178,7 @@ The [reference text](Scheme/Core/Reference.lean) depends only on Init. The refer
 uses that text with readable Keccak-f. The fast executable uses a proved packed permutation,
 fixed-size chains and parent hashes over 20-byte nodes, and array-backed Merkle levels. Every
 tweakable hash starts with the 42-byte header `P ‖ ADRS`, so 20-byte nodes fall off the 8-byte lane
-boundaries. Some layouts of the 143-bit version, which relied on 18-byte nodes after a 32-byte header,
-are simpler for now: verification runs each signature on its own. Key generation and signing
+boundaries. Verification packs pairs of endpoints into this layout. Key generation and signing
 generate WOTS leaves eight at a time, one per vector lane, and compress the chain ends without
 serializing them ([LeafBatch.lean](Fast/LeafBatch.lean)).
 [Randomizer search](Fast/Search.lean) packs the 124-byte digest input once per run of low 16-bit
@@ -194,6 +194,49 @@ to the oracle spec specialized to Keccak-f. The forward handler returns an error
 coin query. The theorems show that the scheme operations always return the corresponding successful
 result, for arbitrary byte inputs, prunings and leaf indices. Three structural theorems classify all
 queries of keygen, sign, and verify as forward queries, for every possible oracle answer.
+
+### Verifying a 160-bit signature
+
+Call `Fast.verify pk message signature` for a byte list or `Fast.verifyBuffer pk message signature`
+for a `ByteArray`. Both check the input lengths and the digit sum before decoding the WOTS values
+and path. The first four signature bytes encode the index and the next 20 hold the randomizer.
+Only these 24 bytes become lists in the buffer verifier.
+
+For each JSON `verify` request, `fast` and `fast-native` [decode the signature](Runner/Fast/Hex.lean)
+directly into a `ByteArray` and call `Fast.verifyBuffer`. The public key and message still use
+the shared list decoder. Malformed signature hex goes through the shared decoder to preserve
+the first error. The reference runner and its `verifyTrace` operation use lists throughout.
+[The proof](Tests/Hex.lean) covers every parsed request, including missing fields, wrong types
+and invalid hex. [The protocol test](scripts/check_verify_protocol.py) compares compiled
+replies in a session that mixes valid and malformed requests.
+
+The [list reader](Fast/Signature.lean) consumes each 20-byte node in one pattern match and
+returns the suffix for the next field. The buffer reader checks the bounds once per node.
+[Both readers](Proof/Fast/Signature.lean) agree with the reference layout, including on short
+inputs. The [tree walk](Fast/VerifyPath.lean) uses the current index's low bit to order each
+pair and divides the index by two to advance to the parent. Its [proof](Proof/Fast/VerifyPath.lean)
+relates that index to the original leaf index at every level.
+
+[Verification compression](Fast/VerifyCompression.lean) feeds the 42-byte header and 80 WOTS
+endpoints into Keccak as twelve full blocks and a ten-byte tail. It carries two bytes across
+each pair of endpoints and uses the shared final padding code. For other header lengths or
+node counts it calls the general compressor. [The proof](Proof/Fast/VerifyCompression.lean)
+checks the complete layout against that compressor for arbitrary inputs.
+
+For a list of `Fast.Verification` records (public key, message, signature buffer), use
+[`Fast.verifyMany`](Fast/BatchVerify.lean). It returns one Boolean per request in input order.
+On an eight-lane build, groups of eight prepare their leaves independently and climb the 32
+levels together. Requests can have unrelated keys and indices. A length or weight rejection
+leaves the other paths in that group to finish individually without repeating WOTS recovery.
+Short tails and four-lane builds use individual verification. [The batch proof](Proof/Fast/BatchVerify.lean)
+covers every list, including mixed results. The JSON runner continues to process one line at a time.
+
+Run `.lake/build/bin/benchVerify Tests/VerificationCorpus.jsonl` after `lake build benchVerify`.
+It times both input representations on valid signatures and checks that the buffer verifier
+rejects the invalid fixtures. The buffered timing excludes conversion to a `ByteArray`.
+The last line compares individual calls with `verifyMany` over 16 valid requests, cycling
+through the valid fixtures as needed. It reports time per signature, excluding queueing.
+Append `--check` to enforce the individual list and buffer time budgets on a pinned core.
 
 ### Shared tooling
 

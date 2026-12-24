@@ -1,8 +1,9 @@
 import Runner.Fast
 import HashSigTools.Runner.CompiledCalls
 
-/-! The fast runner executes the packed permutations and never the readable one. -/
+/-! Check the signature buffer path and the packed permutations in the compiled fast runner. -/
 
 open HashSigTools HashSigTools.Runner
 
-run_cmd CompiledCalls.check ``main [``FastKeccak.permute, ``FastKeccak.wideRounds] [``Keccak.round]
+run_cmd CompiledCalls.check ``main [``FastKeccak.permute, ``FastKeccak.wideRounds,
+  ``leanXMSS.Runner.Hex.decode, ``leanXMSS.Fast.verifyBuffer] [``Keccak.round, ``leanXMSS.Fast.verify]

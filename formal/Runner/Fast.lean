@@ -1,4 +1,5 @@
 import Runner.Protocol
+import Runner.Fast.Hex
 import Fast.SigningBlock
 
 open leanXMSS leanXMSS.Runner
@@ -17,7 +18,8 @@ def main (args : List String) : IO Unit := do
   run (none : Option Fast.SigningBlock) {
     keccak := Fast.keccak
     shake := Fast.shake
-    verify := Fast.verify
+    signatureFromHex := Hex.fromHexBuffer
+    verify := Fast.verifyBuffer
     keygen := Fast.keygenUsing parallel
     sign := fun previous key e m ↦
       let ((signature, _), next) := signBounded previous Spec.ATTEMPTS key e m

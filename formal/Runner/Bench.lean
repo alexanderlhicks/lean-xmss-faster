@@ -1,5 +1,6 @@
 import Runner.Protocol
 import Fast.SigningBlock
+import Fast.BatchVerify
 
 /-!
 Verification timing on a corpus, with a regression gate against a scalar permutation baseline, and
@@ -26,19 +27,14 @@ private def packedLoop (count seed : Nat) : FastKeccak.Packed := Id.run do
     state := FastKeccak.permute state
   return state
 
-private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
-  let parsed : Except String (Option (Bytes × Bytes × Bytes)) := do
-    let row ← Json.parse line
-    let request ← row.getObjVal? "request"
-    if (← request.getObjValAs? String "op") ≠ "verify" then return none
-    let input ← verificationInput request
-    if !(← row.getObjValAs? Bool "expected") then
-      let (pk, m, sig) := input
-      if Fast.verifyBuffer pk m sig.toByteArray then throw "invalid buffer signature accepted"
-      return none
-    return some input
-  let inputs ← IO.ofExcept parsed
-  let some (pk, m, sig) := inputs | return none
+private def verificationRow (line : String) : Except String (Option (Bytes × Bytes × Bytes × Bool)) := do
+  let row ← Json.parse line
+  let request ← row.getObjVal? "request"
+  if (← request.getObjValAs? String "op") ≠ "verify" then return none
+  let (pk, m, sig) ← verificationInput request
+  return some (pk, m, sig, ← row.getObjValAs? Bool "expected")
+
+private def bench (pk m sig : Bytes) (buffer : ByteArray) (baseline : Float) : IO Bool := do
   let mut reference := #[]
   for _ in [:10] do
     let (accepted, wall) ← time fun _ ↦ Ref.verify Keccak.keccakF1600 pk m sig
@@ -49,16 +45,16 @@ private def bench (line : String) (baseline : Float) : IO (Option Bool) := do
     let (accepted, wall) ← time fun _ ↦ Fast.verify pk m sig
     unless accepted do throw (IO.userError "benchmark signature failed verification")
     if i > 0 then total := total.push wall
-  let buffer := sig.toByteArray
   let mut buffered := #[]
   for i in [:201] do
     let (accepted, wall) ← time fun _ ↦ Fast.verifyBuffer pk m buffer
     unless accepted do throw (IO.userError "benchmark signature failed buffer verification")
     if i > 0 then buffered := buffered.push wall
   let fast := median total
+  let bufferedTime := median buffered
   let e := toNat (sig.take 4)
-  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / baseline}× scalar baseline), buffered {median buffered} µs"
-  return some (fast ≤ regressionMultiplier * baseline)
+  IO.println s!"index {e}: reference {median reference} µs, fast {fast} µs ({fast / baseline}× scalar baseline), buffered {bufferedTime} µs"
+  return max fast bufferedTime ≤ regressionMultiplier * baseline
 
 private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
     IO ((α × Nat) × (α × Nat)) := do
@@ -70,6 +66,49 @@ private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
     let y ← time right
     let x ← time left
     return (x, y)
+
+/-- Exercise the specialized and fallback compression layouts, including noncanonical
+high words, independently of WOTS and the reference fixtures. -/
+private def checkCompression : IO Unit := do
+  for len in [41, 42, 43] do
+    let header := (List.range len).map Nat.toUInt8
+    for n in [79, 80, 81] do
+      let nodes := (List.range n).map fun i ↦
+        (⟨i.toUInt64, ~~~i.toUInt64, 0xFEEDFACE00000000 ||| i.toUInt64⟩ : Fast.Node)
+      unless Fast.VerifyCompression.digest header nodes == FastKeccak.Compression.digest header nodes do
+        throw (IO.userError s!"compression mismatch at header length {len}, node count {n}")
+
+private def checkBatch (xs : List Fast.Verification) (expected : List Bool) : IO Unit := do
+  -- Exercise the vector algorithm even if the build selects the individual verifier.
+  unless Fast.verifyMany xs == expected && Fast.Batch.groups xs [] == expected do
+    throw (IO.userError s!"batch result or order mismatch at size {xs.length}")
+
+private def benchBatches (rows : List (Fast.Verification × Bool)) : IO Unit := do
+  checkCompression
+  checkBatch (rows.map Prod.fst) (rows.map Prod.snd)
+  let valid := (rows.filter Prod.snd).map Prod.fst
+  if valid.isEmpty then throw (IO.userError "verification corpus had no valid signatures")
+  let xs := ((List.replicate 16 (valid.take 16)).flatten.take 16)
+  let expected := List.replicate 16 true
+  for n in [:17] do
+    checkBatch (xs.take n) (expected.take n)
+  for i in [:16] do
+    let reject := expected.set i false
+    -- A length failure exercises the scalar remainder of a mixed group.
+    checkBatch (xs.modify i fun x ↦ { x with signature := ByteArray.empty }) reject
+    -- A changed final sibling reaches the root comparison in the selected lane.
+    checkBatch (xs.modify i fun x ↦
+      { x with signature := (x.signature.data.toList.modify (SIG - 1) (· ^^^ 1)).toByteArray }) reject
+  let mut individual := #[]
+  let mut many := #[]
+  for i in [:81] do
+    let ((a, ta), (b, tb)) ← timePair i
+      (fun _ ↦ xs.map Fast.Verification.verify) (fun _ ↦ Fast.verifyMany xs)
+    unless a == expected && b == expected do throw (IO.userError "valid batch rejected")
+    if i > 0 then
+      individual := individual.push ta
+      many := many.push tb
+  IO.println s!"16 signatures, µs per signature: individual {median individual / 16}, verifyMany {median many / 16}"
 
 /-- Seed lengths around the SHAKE256 rate of 136 bytes, for the input `P ++ address ++ S` with an
 `N`-byte public seed and a 22-byte address: at the middle length the input fills one block exactly. -/
@@ -259,13 +298,17 @@ def main (args : List String) : IO Unit := do
   IO.println s!"packed Keccak-f: {permutation} µs per permutation (lane checksum {lane})"
   IO.println s!"126-permutation scalar baseline: {baseline} µs, regression budget: {regressionMultiplier * baseline} µs"
   let data ← IO.FS.readFile file
-  let mut valid := 0
+  let mut rows := #[]
   let mut withinBudget := true
   for line in data.splitOn "\n" do
     if line.isEmpty then continue
-    if let some ok ← bench line baseline then
-      valid := valid + 1
+    let some (pk, m, sig, expected) ← IO.ofExcept (verificationRow line) | continue
+    let x : Fast.Verification := ⟨pk, m, sig.toByteArray⟩
+    rows := rows.push (x, expected)
+    if expected then
+      let ok ← bench pk m sig x.signature baseline
       withinBudget := withinBudget && ok
-  unless valid > 0 do throw (IO.userError "verification corpus had no valid signatures")
+    else if x.verify then throw (IO.userError "invalid buffer signature accepted")
+  benchBatches rows.toList
   if check && !withinBudget then
-    throw (IO.userError s!"fast verification exceeded {regressionMultiplier}× the scalar baseline")
+    throw (IO.userError s!"list or buffer verification exceeded {regressionMultiplier}× the scalar baseline")
