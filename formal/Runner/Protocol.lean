@@ -14,6 +14,7 @@ structure Operations (State Signature : Type) where
   shake : Bytes → Nat → Bytes
   signatureFromHex : String → Except String Signature
   verify : Bytes → Bytes → Signature → Bool
+  verifyMany : List (Bytes × Bytes × Signature) → List Bool
   verifyTrace : Option (Bytes → Bytes → Bytes → Json) := none
   keygen : Bytes → Nat → Bytes × SecretKey
   sign : State → SecretKey → Nat → Bytes → Option Bytes × State
@@ -34,6 +35,15 @@ def verifyRequest {σ : Type} (decode : String → Except String σ)
     (verify : Bytes → Bytes → σ → Bool) (request : Json) : Except String Bool := do
   let (pk, message, signature) ← verificationInputWith decode request
   pure (verify pk message signature)
+
+/-- Verify the rows of `requests` together, one verdict per row. The first malformed row
+decides the error for the whole request. -/
+def verifyManyRequest {σ : Type} (decode : String → Except String σ)
+    (verifyMany : List (Bytes × Bytes × σ) → List Bool) (request : Json) :
+    Except String (List Bool) := do
+  let rows ← request.getObjValAs? (List Json) "requests"
+  let inputs ← rows.mapM (verificationInputWith decode)
+  pure (verifyMany inputs)
 
 private def keyFromJson (key : Json) : Except String SecretKey := do
   let seed ← bytes key "seed"
@@ -57,6 +67,9 @@ def reply {State σ : Type} (ops : Operations State σ) (state : State) (line : 
   match ← request.getObjValAs? String "op" with
   | "verify" =>
     let accepted ← verifyRequest ops.signatureFromHex ops.verify request
+    pure (toJson accepted, state)
+  | "verifyMany" =>
+    let accepted ← verifyManyRequest ops.signatureFromHex ops.verifyMany request
     pure (toJson accepted, state)
   | "verifyTrace" =>
     let (pk, message, signature) ← verificationInput request

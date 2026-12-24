@@ -1,5 +1,6 @@
 import Runner.Fast.Hex
 import Runner.Protocol
+import Proof.Fast.BatchVerify
 import Proof.Fast.Driver
 
 /-! The fast runner decodes the signature into a buffer. Check the bridge to the
@@ -117,8 +118,55 @@ theorem verifyRequest_eq (request : Lean.Json) :
   cases fromHex signature <;> simp only [Functor.map, Except.map, Pure.pure, Except.pure]
   rw [Fast.verifyBuffer_eq, List.data_toByteArray, List.toList_toArray]
 
+private theorem input_eq (row : Lean.Json) :
+    verificationInputWith fromHexBuffer row =
+      (fun x ↦ (x.1, x.2.1, x.2.2.toByteArray)) <$> verificationInputWith fromHex row := by
+  unfold verificationInputWith
+  cases bytes row "pk" <;> simp only [Bind.bind, Except.bind, Functor.map, Except.map]
+  cases bytes row "message" <;> simp only
+  cases row.getObjValAs? String "signature" <;> simp only
+  rename_i signature
+  rw [fromHexBuffer_eq]
+  cases fromHex signature <;> rfl
+
+private theorem inputs_eq (rows : List Lean.Json) :
+    rows.mapM (verificationInputWith fromHexBuffer) =
+      List.map (fun x ↦ (x.1, x.2.1, x.2.2.toByteArray)) <$>
+        rows.mapM (verificationInputWith fromHex) := by
+  induction rows with
+  | nil => rfl
+  | cons row rows ih =>
+    rw [List.mapM_cons, List.mapM_cons, ih, input_eq]
+    cases verificationInputWith fromHex row <;> try rfl
+    cases rows.mapM (verificationInputWith fromHex) <;> rfl
+
+/-- For every parsed batch the fast runner returns the reference verdicts in order,
+or the same input error. -/
+theorem verifyManyRequest_eq (request : Lean.Json) :
+    verifyManyRequest fromHexBuffer
+        (fun xs ↦ Fast.verifyMany (xs.map fun (pk, m, sig) ↦ ⟨pk, m, sig⟩)) request =
+      verifyManyRequest fromHex
+        (List.map fun (pk, m, sig) ↦ Spec.Ref.verify Keccak.keccakF1600 pk m sig) request := by
+  unfold verifyManyRequest
+  cases request.getObjValAs? (List Lean.Json) "requests" <;>
+    simp only [Bind.bind, Except.bind]
+  rename_i rows
+  rw [inputs_eq]
+  cases rows.mapM (verificationInputWith fromHex) <;>
+    simp only [Functor.map, Except.map, Pure.pure, Except.pure]
+  rw [Fast.verifyMany_eq, List.map_map, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro x _
+  simp only [Function.comp_apply, Fast.Verification.verify, Fast.verifyBuffer_eq,
+    List.data_toByteArray, List.toList_toArray]
+
 end leanXMSS.Runner.Hex
 
 /-- info: 'leanXMSS.Runner.Hex.verifyRequest_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.Runner.Hex.verifyRequest_eq
+
+/-- info: 'leanXMSS.Runner.Hex.verifyManyRequest_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.Runner.Hex.verifyManyRequest_eq

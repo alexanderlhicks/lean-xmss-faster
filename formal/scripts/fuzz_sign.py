@@ -115,7 +115,8 @@ def campaign(seed, keys, messages, heights):
     return jobs
 
 
-def run_job(job, library, binaries, reference_messages, reference_height, fast_runner="fast"):
+def run_job(job, library, binaries, reference_messages, reference_height, fast_runner="fast",
+            fast_args=()):
     leanvm = LeanVM(library) if library else None
     key_seed, b, first, last = job["seed"], job["b"], job["first"], job["last"]
     rows, comparisons, valid = [], {}, []
@@ -130,7 +131,7 @@ def run_job(job, library, binaries, reference_messages, reference_height, fast_r
         pk, sk, key = runner_key(key_seed, b)
         keys = {"python": {"pk": pk.hex(), "key": key}}
         request = {"op": "keygen", "seed": key_seed.hex(), "b": b}
-        with RunnerSession(binaries / fast_runner) as fast:
+        with RunnerSession(binaries / fast_runner, *fast_args) as fast:
             keys["fast"] = fast.request(request)
         if b <= reference_height:
             with RunnerSession(binaries / "ref") as ref:
@@ -159,7 +160,7 @@ def run_job(job, library, binaries, reference_messages, reference_height, fast_r
 
     if b is not None:
         runner_key_json = keys["fast"]["key"]
-        with RunnerSession(binaries / fast_runner) as fast:
+        with RunnerSession(binaries / fast_runner, *fast_args) as fast:
             for (index, message), out in zip(job["messages"], outputs, strict=True):
                 out["fast"] = fast.request({"op": "sign", "key": runner_key_json, "index": index,
                                             "message": message.hex()})
@@ -204,7 +205,8 @@ def write_report(path, args, jobs, totals, requests, mismatches):
     lines = [
         "# Key generation and signing campaign", "",
         f"Parameters: {xmss.N}-byte nodes, {xmss.MSG_LEN}-byte messages, {xmss.SIG}-byte signatures; "
-        f"leanVM bindings 0.25.0 {'compared' if args.leanvm else 'not loaded'}" + ".", "",
+        f"leanVM bindings 0.25.0 {'compared' if args.leanvm else 'not loaded'}"
+        + ("; fast runner with --parallel" if args.parallel else "") + ".", "",
         f"Seed {args.seed}: {args.keys} keys of the specification's key generation, at b = {heights}, and one key",
         f"over the top 1024 leaf indices, {args.messages} messages each ({requests} signing requests, including",
         "wrong-length messages and leaf indices outside the key). Each row counts the outputs that took part in a",
@@ -235,6 +237,8 @@ def main():
     parser.add_argument("--bin", type=Path, default=BIN)
     parser.add_argument("--fast-runner", choices=["fast", "fast-native"], default="fast",
                         help="fast executable to compare; fast-native comes from python3 -m hashsig_tools.native")
+    parser.add_argument("--parallel", action="store_true",
+                        help="generate keys and sign with the fast runner's --parallel")
     parser.add_argument("--leanvm", type=Path, help="shared library linked from leanVM bindings 0.25.0")
     parser.add_argument("--mismatches", type=Path, default=FORMAL / ".lake/sign-mismatches.jsonl")
     parser.add_argument("--emit-valid", type=Path, help="write the fresh valid signatures as a verification corpus")
@@ -254,7 +258,7 @@ def main():
             log.write(json.dumps({**row, "campaign_seed": args.seed}) + "\n")
 
         futures = [pool.submit(run_job, job, args.leanvm, args.bin, args.reference_messages, args.reference_height,
-                               args.fast_runner) for job in jobs]
+                               args.fast_runner, ("--parallel",) if args.parallel else ()) for job in jobs]
         for future in futures:
             result = future.result()
             for name, n in result["comparisons"].items():

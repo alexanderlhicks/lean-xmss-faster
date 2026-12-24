@@ -6,4 +6,5 @@ import HashSigTools.Runner.CompiledCalls
 open HashSigTools HashSigTools.Runner
 
 run_cmd CompiledCalls.check ``main [``FastKeccak.permute, ``FastKeccak.wideRounds,
-  ``leanXMSS.Runner.Hex.decode, ``leanXMSS.Fast.verifyBuffer] [``Keccak.round, ``leanXMSS.Fast.verify]
+  ``leanXMSS.Runner.Hex.decode, ``leanXMSS.Fast.verifyBuffer,
+  ``leanXMSS.Fast.verifyMany] [``Keccak.round, ``leanXMSS.Fast.verify]

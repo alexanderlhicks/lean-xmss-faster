@@ -1,5 +1,6 @@
 import leanXMSS
 import Audit.Migration
+import Tests.Hex
 
 /-!
 A check, not an assumption: this file adds no axiom and no declaration. It fails to build if a headline
@@ -78,6 +79,26 @@ example (parallel : Bool) (previous : Option Fast.SigningBlock) (limit : Nat) (k
     runReviewed (Gen.signTriesWith keccak256 oracleShake limit CACHED H (2 ^ key.b) key e m) =
       .ok (Fast.signCachedUsing parallel previous limit key e m).1 :=
   Implementation.signCachedUsing_eq_reviewed parallel previous limit key e m
+
+example (parallel : Bool) (previous : Option Fast.SigningBlock) (key : SecretKey) (e : Nat)
+    (m : Bytes) :
+    runReviewed (Spec.sign key e m) =
+      .ok (Fast.signCachedUsing parallel previous ATTEMPTS key e m).1.1 :=
+  Implementation.runner_sign_eq_reviewed parallel previous key e m
+
+/-! The JSON `verify` and `verifyMany` operations: the fast runner's decoder and verifier against
+the reference runner's, on every parsed request. -/
+example (request : Lean.Json) :
+    Runner.verifyRequest Runner.Hex.fromHexBuffer Fast.verifyBuffer request =
+      Runner.verifyRequest Runner.fromHex (Ref.verify Keccak.keccakF1600) request :=
+  Runner.Hex.verifyRequest_eq request
+
+example (request : Lean.Json) :
+    Runner.verifyManyRequest Runner.Hex.fromHexBuffer
+        (fun xs ↦ Fast.verifyMany (xs.map fun (pk, m, sig) ↦ ⟨pk, m, sig⟩)) request =
+      Runner.verifyManyRequest Runner.fromHex
+        (List.map fun (pk, m, sig) ↦ Ref.verify Keccak.keccakF1600 pk m sig) request :=
+  Runner.Hex.verifyManyRequest_eq request
 
 example (data : Bytes) : runReviewed (Spec.keccak256 data) = .ok (Fast.keccak data) :=
   Implementation.keccak_eq_reviewed data

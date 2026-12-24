@@ -32,6 +32,13 @@ def cases():
         yield dict(valid, signature=value)
     yield dict(valid, pk="g0", message="0", signature=None)
     yield dict(valid, message="zz", signature="0")
+    # Batches: empty, full groups, tails, order, and the first malformed row deciding the error.
+    wrong = dict(valid, message="00" * (len(valid["message"]) // 2))
+    for rows in ([], [valid], [valid] * 8, [valid, wrong] * 8, [wrong] + [valid] * 16, [valid] * 9 + [wrong] * 2,
+                 [valid, dict(valid, signature="0g"), dict(valid, pk="x")],
+                 [valid] * 8 + [dict(valid, message=None)], [42], None, "x"):
+        yield {"op": "verifyMany", "requests": rows}
+    yield {"op": "verifyMany"}
     yield valid  # The same session must still answer a valid request after errors.
 
 
