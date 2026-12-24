@@ -7,6 +7,7 @@ public import HashSigTools.Proof.Chain8
 public import Fast.Wots
 public import Proof.Fast.Recover
 public import Proof.Fast.Tree
+public import Proof.Fast.VerifyHeader
 public import Proof.Fast.Compression
 import Mathlib.Tactic.IntervalCases
 
@@ -19,8 +20,9 @@ open Spec FastKeccak
 theorem chainTemplate_eq (P : Bytes) (leaf chainIndex : Nat) (hP : P.length = N) :
     withHeight (chainHeader P leaf) chainIndex =
       singleInit (chainPrefix P leaf chainIndex).toArray := by
+  rw [chainHeader, verifyHeader_eq]
   apply withHeight_eq
-  simp [chainHead, headerPrefix, hP, be_length, N]
+  simp [headerPrefix, hP, be_length, N]
 
 private theorem chainPrefix_length (P : Bytes) (leaf chainIndex : Nat) (h : P.length = N) :
     (chainPrefix P leaf chainIndex).length = 38 := by

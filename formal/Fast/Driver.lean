@@ -1,5 +1,6 @@
 module
 
+public import Fast.Message
 public import Fast.Search
 public import Fast.Signature
 public import Fast.VerifyPath
@@ -27,10 +28,6 @@ def digestDigits (d : Keccak.Digest256) : List Nat :=
   wordDigits d[0] <| wordDigits d[1] <|
     prependDigits d[2].toUInt8 <| prependDigits (d[2] >>> 8).toUInt8 <|
     prependDigits (d[2] >>> 16).toUInt8 (prependDigits (d[2] >>> 24).toUInt8 [])
-
-/-- The 124-byte digest input fits one block. -/
-def messageDigest (P root : Bytes) (e : Nat) (m R : Bytes) : Keccak.Digest256 :=
-  FastKeccak.keccak256Short (Gen.digestInput P root e m R)
 
 def digits (P root : Bytes) (e : Nat) (m R : Bytes) : List Nat :=
   digestDigits (messageDigest P root e m R)
