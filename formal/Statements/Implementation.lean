@@ -109,6 +109,18 @@ theorem signCachedUsing_eq_reviewed (parallel : Bool) (previous : Option Fast.Si
   rw [Fast.signCachedUsing_eq]
   exact signTriesWith_eq_reviewed limit key e message
 
+/-- The runner's `sign`, in every cache and parallel mode: it signs with the full attempt budget
+and drops the attempt count. This is the reviewed signer. -/
+theorem runner_sign_eq_reviewed (parallel : Bool) (previous : Option Fast.SigningBlock)
+    (key : SecretKey) (e : Nat) (message : Bytes) :
+    simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.sign key e message) =
+      .ok (Fast.signCachedUsing parallel previous ATTEMPTS key e message).1.1 := by
+  have h : Spec.sign key e message = Prod.fst <$>
+      Gen.signTriesWith keccak256 oracleShake ATTEMPTS CACHED H (2 ^ key.b) key e message :=
+    Gen.sign_eq key e message
+  rw [h, simulateQ_map, signCachedUsing_eq_reviewed parallel previous]
+  rfl
+
 theorem keccak_eq_reviewed (data : Bytes) :
     simulateQ (Forward.forwardOnly Keccak.keccakF1600) (Spec.keccak256 data) =
       .ok (Fast.keccak data) := by

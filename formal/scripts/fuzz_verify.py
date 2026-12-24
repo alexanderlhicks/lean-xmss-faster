@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Compare seeded XMSS mutations and record the actual reference exits."""
 
+from concurrent.futures import ProcessPoolExecutor
+import os
 from pathlib import Path
 import re
 import shutil
@@ -57,6 +59,18 @@ def regrinds(request):
                 break
         else:
             raise ValueError(f"no valid different digits for {kind} at index {index}")
+    for i in range(1, 1 << 24):
+        other = (index + i) % (1 << 32)
+        digits = xmss.digits(P, root, other, message, randomizer)
+        if sum(digits) == T and digits != signed_digits:
+            yield "leafIndexRegrind", {**request, "signature": (other.to_bytes(4, "big") + signature[4:]).hex()}
+            break
+    else:
+        raise ValueError(f"no valid different digits for another leaf index from {index}")
+
+
+def regrind_rows(request):
+    return list(regrinds(request))
 
 
 def mutations(corpus, rng, count):
@@ -64,9 +78,11 @@ def mutations(corpus, rng, count):
              if row["request"]["op"] == "verify" and row["expected"] is True]
     if not bases:
         raise ValueError("the corpus needs a valid signature")
-    for base in bases:
-        yield "valid", base
-        yield from regrinds(base)
+    # Each search takes seconds in Python and draws nothing from rng, so spreading them keeps the cases and order.
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for base, rows in zip(bases, pool.map(regrind_rows, bases), strict=True):
+            yield "valid", base
+            yield from rows
     kinds = list(RANGES)
     for i in range(count):
         if i % len(kinds) == 0:
@@ -82,13 +98,21 @@ def execute(batch, library, binaries, fast_runner="fast"):
     leanvm = load_native_verifier(library, "lpq_xmss_verify") if library else None
     with RunnerSession(binaries / "ref") as ref, RunnerSession(binaries / fast_runner) as fast:
         results = []
-        for kind, request in batch:
+        together = fast.request({"op": "verifyMany", "requests": [request for _, request in batch]})
+        for (kind, request), batched in zip(batch, together, strict=True):
             trace = ref.request({**request, "op": "verifyTrace"})
             raw = [bytes.fromhex(request[field]) for field in FIELDS]
-            answers = {"fast": fast.request(request), "python": xmss.verify(*raw)}
+            answers = {"fast": fast.request(request), "fastBatch": batched, "python": xmss.verify(*raw)}
             if leanvm is not None:
                 answers["leanVM"] = leanvm(*raw)
             results.append((kind, request, trace, answers))
+        # Most mutations fail the length or digit check, and one early rejection makes verifyMany finish
+        # its group of eight path by path. Batch the requests that reach the root on their own as well, so
+        # that whole groups climb together, with accepted and rejected paths in every lane.
+        climbing = [i for i, (_, _, trace, _) in enumerate(results) if trace["branch"] in ("root", "accept")]
+        verdicts = fast.request({"op": "verifyMany", "requests": [batch[i][1] for i in climbing]})
+        for i, verdict in zip(climbing, verdicts, strict=True):
+            results[i][3]["fastClimb"] = verdict
     return results
 
 
@@ -147,7 +171,7 @@ def main():
         mutate=mutations, execute=execute, batch_size=256, branches=BRANCHES,
         coverage_min=len(RANGES) + 2,
         coverage_notes=["The authentication path is split below height 10 and from height 10 up.",
-                        "Each regrind keeps the digit sum and changes the digit vector."],
+                        "Each regrind (randomizer, message or leaf index) keeps the digit sum and changes the digit vector."],
         expected_exit=lambda kind: "root" if kind.endswith("Regrind") else None,
         solidity_compatible=lambda request: True,
         solidity_disagreements=solidity_disagreements,

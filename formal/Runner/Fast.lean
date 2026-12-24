@@ -1,5 +1,6 @@
 import Runner.Protocol
 import Runner.Fast.Hex
+import Fast.BatchVerify
 import Fast.SigningBlock
 
 open leanXMSS leanXMSS.Runner
@@ -20,6 +21,7 @@ def main (args : List String) : IO Unit := do
     shake := Fast.shake
     signatureFromHex := Hex.fromHexBuffer
     verify := Fast.verifyBuffer
+    verifyMany := fun xs ↦ Fast.verifyMany (xs.map fun (pk, m, sig) ↦ ⟨pk, m, sig⟩)
     keygen := Fast.keygenUsing parallel
     sign := fun previous key e m ↦
       let ((signature, _), next) := signBounded previous Spec.ATTEMPTS key e m

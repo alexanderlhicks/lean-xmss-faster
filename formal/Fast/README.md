@@ -32,12 +32,12 @@ them. It also states what the compiled executable trusts beyond them.
 | `signBounded` | `Fast.signTriesWith` | `Ref.signTriesWith` | `Fast.signTriesWith_eq` | `signTriesWith_eq_reviewed` |
 | `sign` and `signBounded` under `fast --cache-block` | `Fast.signCached`, given any retained block | `Ref.signTriesWith` | `Fast.signCached_eq` | `signCached_eq_reviewed` |
 | `keygen` under `fast --parallel` | `Fast.keygenUsing true`: a complete tree of height ten or more is split into 32 subtrees, each built by its own `Task.spawn` (`Fast.BlockTree.schedule`), whose levels are joined in address order before the caller hashes the top five levels (`Fast.BlockTree.parallel`, `parallel_eq`, `levelsWith_eq`); other shapes and seed lengths use the serial builder | `Ref.keygen` | `Fast.keygenUsing_eq` | `keygenUsing_eq_reviewed` |
-| `sign` and `signBounded` under `fast --parallel`, with or without `--cache-block` | `Fast.signCachedUsing true`, which builds a new signing block with the parallel builder and searches for the randomizer in parallel (`Fast.randomizerTriesUsing`, below); on a cache miss with the full attempt budget, standard key lengths and a 1,024-leaf block it runs the search on the calling thread while the subtree tasks build the block, keeping the block only if the search succeeds (`SigningBlock.prepare`, `BlockTree.parallelWith`, `SigningBlock.prepare_eq`); without `--cache-block` the runner passes no retained block and keeps none | `Ref.signTriesWith` | `Fast.signCachedUsing_eq` | `signCachedUsing_eq_reviewed` |
+| `sign` and `signBounded` under `fast --parallel`, with or without `--cache-block` | `Fast.signCachedUsing true`, which builds a new signing block with the parallel builder and searches for the randomizer in parallel (`Fast.randomizerTriesUsing`, below); on a cache miss with the full attempt budget, standard key lengths and a 1,024-leaf block it runs the search on the calling thread while the subtree tasks build the block, keeping the block only if the search succeeds (`SigningBlock.prepare`, `BlockTree.parallelWith`, `SigningBlock.prepare_eq`); without `--cache-block` the runner passes no retained block and keeps none | `Ref.signTriesWith` | `Fast.signCachedUsing_eq` | `signCachedUsing_eq_reviewed`; for `sign` in every mode, against `Spec.sign`, `runner_sign_eq_reviewed` |
 | `randomizerTries` | `Fast.randomizerTries`, with the 124-byte input packed once per run of low 16-bit counters, a digit-weight table over the 20 digest bytes and eight candidates per `Eight.permute8` batch (`weightTest_eq`, `search8_eq`, `randomizerTries_gen`) | `Ref.randomizerTries` | `Fast.randomizerTries_eq` | `randomizerTries_eq_reviewed` |
 | `randomizerTries` under `fast --parallel` | `Fast.randomizerTriesUsing true`: for a budget above 2,048 trials, windows of 32 adjacent 2,048-trial ranges, each searched by its own `Task.spawn`, joined in counter order so the earliest hit and its logical attempt count win; the caller searches a window's partial range, and a hit stops before the next window (`ParallelSearch.loop`, `window`, `merge`) | `Fast.randomizerTries`, including across the 160-bit counter wraparound | `ParallelSearch.randomizerTriesUsing_eq` | `randomizerTriesUsing_eq_reviewed` |
 | `verify` on a byte list | `Fast.verify`, which reads the leaf index from the signature, hashes the 124-byte digest input in one block (`messageDigest`), tests the digit weight from the digest lanes before decoding the digits (`checkWeight`, `laneWeight_eq`, `digestDigits_eq`), recovers the WOTS endpoints eight or four chains at a time, each from its own digit with its own chain address (`recoverNodes`, `Recover.run`, `recover_eq`), compresses the 80 endpoints directly into 13 blocks (`VerifyCompression.leaf_eq`, `compress_eq`) and climbs the authentication path with the parent header packed once (`climbNodes`, `climbNodes_eq`) | `Ref.verify` | `Fast.verify_eq` | `verify_eq_reviewed` |
 | `verify` on a `ByteArray` (fast JSON runner) | `Fast.verifyBuffer`, with direct reads of the 80 WOTS values and 32 siblings (`Signature.bufferBody_eq`) | `Ref.verify` on `sig.data.toList` | `Fast.verifyBuffer_eq` | `verifyBuffer_eq_reviewed` |
-| batches of `verify` | `Fast.verifyMany`, with eight independent authentication paths per full group on eight-lane builds (`Batch.climb_eq`, `Batch.groups_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
+| `verifyMany` | `Fast.verifyMany`, with eight independent authentication paths per full group on eight-lane builds (`Batch.climb_eq`, `Batch.groups_eq`) | `verifyBuffer` on each element, in order | `Fast.verifyMany_eq` | `verifyMany_eq_reviewed` |
 
 The 42-byte header leaves two bytes after its five complete lanes. Each pair of 20-byte
 nodes contributes five more lanes and a two-byte carry. [VerifyCompression](VerifyCompression.lean)
@@ -47,8 +47,7 @@ checks that schedule against `Compression.digest`, including the general fallbac
 
 [Batch verification](BatchVerify.lean) reuses the individual length, weight and WOTS checks.
 Each lane keeps its own index, sibling list, header and expected root. If any lane fails
-before the climb, the others finish independently. There is no path cache. For the earlier
-143-bit layouts see the [historical measurements](../README.md#earlier-measurements).
+before the climb, the others finish independently. There is no path cache.
 
 ## Eight leaves per vector
 
@@ -110,7 +109,7 @@ from a definition.
   `main` reaches `Keccak.round` and avoids both `Hex.decode` and `Fast.verifyBuffer`.
   Its import graph contains no packed permutation.
 - [Tests/FastRunnerCalls.lean](../Tests/FastRunnerCalls.lean): the `fast` runner's `main`
-  reaches `Hex.decode`, `Fast.verifyBuffer`, `FastKeccak.permute` and the four-way `wideRounds`.
+  reaches `Hex.decode`, `Fast.verifyBuffer`, `Fast.verifyMany`, `FastKeccak.permute` and the four-way `wideRounds`.
   It never reaches the list verifier `Fast.verify` or `Keccak.round`.
 
 The differential campaigns therefore compare two separately compiled programs.
@@ -130,7 +129,8 @@ trusts the following:
   `HashSigTools.Runner.Protocol`, which parses hex JSON requests, carries the signing cache
   between requests, and prints results. [Tests/Hex.lean](../Tests/Hex.lean) proves that the
   fast signature decoder agrees with the shared decoder on every string and that the two
-  `verifyRequest` handlers return identical verdicts or errors for every parsed request.
+  `verifyRequest` handlers, and the two `verifyManyRequest` handlers, return identical verdicts or
+  errors for every parsed request. `StatementsCheck.lean` pins both.
   JSON parsing, operation dispatch, cache handling and output remain outside this proof.
 
 | Check | Where it runs | It fails when |
