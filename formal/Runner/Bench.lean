@@ -75,9 +75,21 @@ private def timePair {α : Type} (i : Nat) (left right : Unit → α) :
 `N`-byte public seed and a 22-byte address: at the middle length the input fills one block exactly. -/
 private def rateSeeds : List Nat := [135, 136, 137].map (· - (N + 22))
 
+/-- Check the complete prefix before height and step fields are added. -/
+private def checkHeaders : IO Unit := do
+  for size in [N - 1, N, N + 1] do
+    let P := (List.range size).map fun i ↦ (31 * i + 127).toUInt8
+    for kind in [CHAIN, TREE, 255, 256, 257] do
+      for leaf in [0, 255, 256, 2^16, 2^24, 2^32 - 1, 2^32 + 7] do
+        let actual := Fast.verifyHeader P kind leaf
+        let expected := FastKeccak.singleInit (Fast.headerPrefix P kind leaf).toArray
+        unless FastKeccak.unpack actual == FastKeccak.unpack expected do
+          throw (IO.userError s!"header mismatch for seed length {size}, kind {kind}, leaf {leaf}")
+
 /-- Compare the entire
 ordered list, including tails and SHAKE inputs on either side of one rate block. -/
 private def benchLeaves : IO Unit := do
+  checkHeaders
   let P := (List.range N).map Nat.toUInt8
   let S := (List.range 32).map Nat.toUInt8
   let one := fun p s first count ↦ (List.range count).map fun i ↦ Fast.wotsPkNode p s (first + i)

@@ -92,7 +92,7 @@ private theorem pk_eq (P : Bytes) (hp : P.length = N) (i : Nat) :
 private theorem chain_eq (P : Bytes) (hp : P.length = N) (i : Nat) :
     withLeaf (chainHeader P 0) i = chainHeader P i := by
   have := withLeaf_singleInit _ (prefix_length P hp CHAIN) i
-  simpa [chainHeader, chainHead, headerPrefix, indexBytes, be4_bytes] using this
+  simpa [chainHeader, verifyHeader_eq, headerPrefix, indexBytes, be4_bytes] using this
 
 private theorem carry_eq (P : Bytes) (hp : P.length = N) (i : Nat) :
     Compression.headerCarry (P ++ adrs WOTS_PK 0) = Compression.headerCarry (P ++ adrs WOTS_PK i) := by
