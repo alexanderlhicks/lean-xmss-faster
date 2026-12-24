@@ -2,11 +2,12 @@
 
 Rows identify the mutation. Columns count the exit reported by the reference runner.
 The authentication path is split below height 10 and from height 10 up.
-Each regrind keeps the digit sum and changes the digit vector.
+Each regrind (randomizer, message or leaf index) keeps the digit sum and changes the digit vector.
 
 | Region | pkLength | messageLength | signatureLength | digits | root | accept | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | leafIndex | 0 | 0 | 0 | 1490 | 0 | 0 | 1490 |
+| leafIndexRegrind | 0 | 0 | 0 | 0 | 61 | 0 | 61 |
 | message | 0 | 0 | 0 | 1489 | 0 | 0 | 1489 |
 | messageLength | 0 | 1490 | 0 | 0 | 0 | 0 | 1490 |
 | messageRegrind | 0 | 0 | 0 | 0 | 61 | 0 | 61 |
@@ -20,4 +21,4 @@ Each regrind keeps the digit sum and changes the digit vector.
 | signatureLength | 0 | 0 | 1489 | 0 | 0 | 0 | 1489 |
 | valid | 0 | 0 | 0 | 0 | 0 | 61 | 61 |
 | wotsChains | 0 | 0 | 0 | 0 | 1489 | 0 | 1489 |
-| **Total** | 1489 | 1490 | 1489 | 7449 | 4589 | 61 | 16567 |
+| **Total** | 1489 | 1490 | 1489 | 7449 | 4650 | 61 | 16628 |

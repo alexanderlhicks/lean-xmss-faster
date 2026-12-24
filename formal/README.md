@@ -327,10 +327,11 @@ Seed 20261215 of the signing stage found no disagreements:
 - 54 fresh signatures, accepted by all four verifiers.
 
 See the [signing table](Tests/SigningCampaign.md). Seed 829 of the verification stage ran 16,384
-mutations, 122 regrinds and 61 valid controls, and found no disagreements: 16,567 comparisons each for
-fast Lean, Python, leanVM and the Solidity ABI. Every regrind passed the digit check and was rejected at
-the root. The same seeds with the native runner (`--fast-runner fast-native`) also found no
-disagreements.
+mutations, 183 regrinds and 61 valid controls, and found no disagreements: 16,628 comparisons each for
+fast Lean, `verifyMany` on mixed batches, Python, leanVM and the Solidity ABI, and 4,711 for `verifyMany` on
+the requests that reach the root. Every regrind passed the digit check and was rejected at
+the root. The same seeds with the native runner (`--fast-runner fast-native`, with
+`--parallel` for signing) also found no disagreements.
 
 `.github/workflows/formal-campaign.yml` runs both stages every night, with the date as the seed and
 six keys, six messages per key and 8,192 mutations. It uploads the reports
