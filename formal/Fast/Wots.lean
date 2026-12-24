@@ -5,6 +5,7 @@ public import HashSigTools.Fast.Chain8
 public import HashSigTools.Fast.ShakeChains
 public import Fast.Recover
 public import Fast.Compression
+public import Fast.VerifyHeader
 
 @[expose] public section
 
@@ -17,7 +18,7 @@ def chainHead (P : Bytes) (leaf : Nat) : Bytes :=
   headerPrefix P CHAIN leaf
 
 def chainHeader (P : Bytes) (leaf : Nat) : Packed :=
-  singleInit (chainHead P leaf).toArray
+  verifyHeader P CHAIN leaf
 
 def chainPrefix (P : Bytes) (leaf chainIndex : Nat) : Bytes :=
   chainHead P leaf ++ be 4 chainIndex
