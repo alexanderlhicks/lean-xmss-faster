@@ -288,6 +288,48 @@ disagreements.
 six keys, six messages per key and 8,192 mutations. It uploads the reports
 and any mismatches. A pull request that changes the campaign scripts runs a short version.
 
+### 160-bit verification inputs
+
+For a 20-byte public seed, the [header reader](Fast/VerifyHeader.lean)
+constructs the first five lanes directly for the WOTS chains and
+authentication path. The layer and tree fields are zero. Bytes 29–33
+hold the kind and key-pair index. The [proof](Proof/Fast/VerifyHeader.lean)
+equates the result to `singleInit` for arbitrary addresses and seed lengths.
+Unusual seed lengths still use the general initializer.
+
+The [digest reader](Fast/Message.lean) consumes three groups of 40 bytes.
+The first contains the randomizer and public seed, the second the root
+and frame, and the third the message. The next word holds the four-byte
+index followed by the first padding byte. The [proof](Proof/Fast/Message.lean)
+compares the entire padded state with the general one-block initializer
+and covers the fallback for other field lengths. The reference stays unchanged.
+
+To exercise both layouts, run the commands below from `formal/`. The leaf
+check also compares the compiled headers and digests against the general
+paths for boundary lengths, oversized indices and all digest words.
+
+```sh
+PYTHONPATH=vendor/hashsig-tools/python python3 -m hashsig_tools.native --bench
+.lake/build/bin/benchVerify-native --leaves
+taskset -c 4 .lake/build/bin/benchVerify-native Tests/VerificationCorpus.jsonl --check
+```
+
+On a shared AVX-512 VM, we alternated the native build at `d7df59e` with
+the two input changes on CPUs 4, 16, 22 and 25. Each CPU ran six rounds
+with seven valid signatures, giving 168 pairs. Times are medians of
+the per-signature medians over 200 timed calls. The last column takes
+the median percentage reduction paired by CPU, round and signature.
+JSON and process startup are outside the timed region.
+
+| Input | Baseline (µs) | Updated (µs) | Paired reduction |
+| --- | ---: | ---: | ---: |
+| Byte list | 209.0 | 194.3 | 4.3% |
+| Byte array | 253.4 | 241.9 | 5.9% |
+
+These numbers include the conversion of the byte array to a list in the
+baseline verifier. The byte-array reduction ranged from 2.6% to 8.6%
+across CPUs. Host load varied throughout.
+
 ### Earlier measurements
 
 The measurements and experiments in the following sections were taken on the 143-bit parameters
